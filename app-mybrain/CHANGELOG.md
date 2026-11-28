@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6
+
+**After updating:** nothing to do.
+
+- **🎲 Surprise me** on the Inbox and the Library (or the key `r`): opens one item at random from those the page shows, so with a search or filter set it picks from those. `r` again in the item for another.
+- **The Inbox has the Library's tools:** a search box (`/`), the same order menu (newest, oldest, ★ first, by date, last changed) and cards or a list.
+- **Typing in a search box is never undone:** a redraw while you typed (every few seconds during an import) could put the old words back.
+
 ## 0.1.5
 
 **After updating:** nothing to do. Items the rules sorted while the AI failed can be sorted by it with **✦ Sort again**.

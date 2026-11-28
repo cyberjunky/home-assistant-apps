@@ -420,11 +420,25 @@ document.addEventListener('keydown', (e) => {
         const status = {d: 'done', l: 'later', a: 'archived', i: 'inbox'}[e.key];
         if (status) { saveField({status}); e.preventDefault(); }
         else if (e.key === 'h') { saveField({priority: sheetItem.priority === 2 ? 1 : 2}); e.preventDefault(); }
+        else if (e.key === 'r' && document.getElementById(activeTab === 'inbox' ? 'in-surprise' : 'lib-surprise')) {
+            e.preventDefault();
+            document.getElementById(activeTab === 'inbox' ? 'in-surprise' : 'lib-surprise').click();
+        }
         else if (e.key === 'o' && sheetItem.url) { window.open(sheetItem.url, '_blank', 'noopener'); apiPost('item/open', {id: sheetItem.id}).catch(() => {}); }
         return;
     }
     if (e.key === 'n') { e.preventDefault(); openAdd(); }
-    if (e.key === '/') { e.preventDefault(); switchTab('library'); setTimeout(() => { const q = document.getElementById('lib-q'); if (q) q.focus(); }, 0); }
+    // "/" searches the inbox when it is open, the library from anywhere else; "r" picks at random
+    if (e.key === '/') {
+        e.preventDefault();
+        const id = activeTab === 'inbox' ? 'in-q' : 'lib-q';
+        if (activeTab !== 'inbox') switchTab('library');
+        setTimeout(() => { const q = document.getElementById(id); if (q) q.focus(); }, 0);
+    }
+    if (e.key === 'r') {
+        const button = document.getElementById(activeTab === 'inbox' ? 'in-surprise' : activeTab === 'library' ? 'lib-surprise' : '');
+        if (button) { e.preventDefault(); button.click(); }
+    }
 });
 
 // =====================================================================
