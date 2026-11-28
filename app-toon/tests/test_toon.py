@@ -192,9 +192,11 @@ def test_parse_system_output():
         "78731.21 1000.00\n0.86 0.5 0.4 1/135 23888\nMemFree:  2940 kB\nCached:  38328 kB\nNow: 1794134794\n"
         "VmRSS:\t   67516 kB\nWeb: VmRSS:\t 2276 kB\nBusThreads: Threads:\t36\nBusFds: 22\n"
         "Wifi: wlan0: 0000   76.   78.    0.  0 0 0 0 0 0\n"
+        "Rssi: RSSI=-45\n"
         " wlan0:       0 3380618    0 4448    0     0   0  0  0   91060\n"
     )
     values = parse_system(output)
+    assert values["wifi_rssi"] == -45
     assert values["uptime_seconds"] == 78731.21
     assert values["load"] == 0.86
     assert values["memory_free"] == 2.9
@@ -222,7 +224,7 @@ def test_parse_system_output_of_a_toon_2():
 
 def test_parse_system_survives_garbage():
     assert parse_system("") == {}
-    assert parse_system("nonsense\nmore\nWeb:\nWifi: x\n") == {}
+    assert parse_system("nonsense\nmore\nWeb:\nWifi: x\nRssi: RSSI=\n") == {}
 
 
 def test_history_request_and_rows():

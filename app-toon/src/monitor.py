@@ -54,6 +54,8 @@ SYSTEM_COMMAND = (
     '[ -n "$P" ] && echo "BusThreads: $(grep Threads /proc/$P/status)" && '
     'echo "BusFds: $(ls /proc/$P/fd | wc -l)"; '
     'echo "Wifi: $(grep wlan0 /proc/net/wireless)"; '
+    # Not on the login PATH; a Toon 2 has no /proc/net/wireless
+    'echo "Rssi: $(/usr/sbin/wpa_cli -i wlan0 signal_poll 2>/dev/null | grep RSSI=)"; '
     "grep wlan0 /proc/net/dev"
 )
 
@@ -108,6 +110,8 @@ def parse_system(output: str) -> dict[str, float]:
                 values["bus_fds"] = int(fields[0])
             elif name == "Wifi":
                 values["wifi_signal"] = float(fields[3].rstrip("."))
+            elif name == "Rssi":
+                values["wifi_rssi"] = int(fields[0].removeprefix("RSSI="))
             elif name == "wlan0":
                 values["wifi_rx_dropped"] = int(fields[3])
     return values

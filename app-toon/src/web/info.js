@@ -6,6 +6,7 @@ const HEALTH_RANGES = [{key: '24', label: '24 hours'}, {key: '168', label: '7 da
 const HEALTH_CHARTS = [
     {title: 'Toon memory', unit: 'MB', series: ['memory_free', 'memory_cached', 'memory_gui', 'memory_web'], format: v => `${num(v, 1)} MB`},
     {title: 'Bus threads and open files', unit: 'count', series: ['bus_threads', 'bus_fds'], format: v => num(v)},
+    {title: 'WiFi RSSI', unit: 'dBm', series: ['wifi_rssi'], format: v => `${num(v)} dBm`},
     {title: 'WiFi signal', unit: '%', series: ['wifi_signal'], format: v => `${num(v)}%`},
     {title: 'WiFi packets dropped', unit: 'count since boot', series: ['wifi_rx_dropped'], format: v => num(v)},
     {title: 'Toon uptime', unit: 'hours', series: ['uptime'], format: v => `${num(v, 1)} h`},
@@ -19,7 +20,7 @@ function renderHealth() {
     document.getElementById('health-tiles').innerHTML = [
         tile('Uptime', unit(value('uptime'), 1, 'h')),
         tile('Clock offset', missing(offset) ? '–' : withUnit(num(offset), 's'), Math.abs(offset) > 120 ? `${fmtDuration(Math.abs(offset))} off` : 'on time', Math.abs(offset) > 120 ? 'warn' : ''),
-        tile('WiFi signal', unit(value('wifi_signal'), 0, '%')),
+        tile('WiFi signal', unit(value('wifi_rssi'), 0, 'dBm'), missing(value('wifi_signal')) ? '' : `${num(value('wifi_signal'))}%`),
         tile('WiFi dropped', num(value('wifi_rx_dropped')), 'packets since boot'),
         tile('Memory free', unit(value('memory_free'), 1, 'MB'), `cached ${num(value('memory_cached'), 1)} MB`),
         tile('Screen software', unit(value('memory_gui'), 1, 'MB')),
