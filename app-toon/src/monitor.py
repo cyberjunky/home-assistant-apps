@@ -55,6 +55,15 @@ SYSTEM_COMMAND = (
 )
 
 
+# Package feed per model, as update-rooted.sh tells them apart
+TOON_MODELS = (("nxt", "Toon 2"), ("qb2", "Toon 1"))
+
+
+def toon_model(arch_conf: str) -> str | None:
+    """The Toon's model from its opkg arch.conf, or None if unknown."""
+    return next((model for arch, model in TOON_MODELS if arch in arch_conf.split()), None)
+
+
 def classify_outage(duration: float, toon_uptime: float | None) -> str:
     """What happened in an outage: the Toon restarted, or only the connection was gone."""
     if toon_uptime is None:
@@ -121,6 +130,7 @@ class ToonMonitor:
         self.last_error = ""
         self.connected_since: float | None = None
         self.host_name = ""
+        self.model: str | None = None
         self.info: dict[str, str] = {}
         self.adapters: dict[str, dict[str, str]] = {}
         # What comes next in the week program, from the thermostat's dataset
@@ -502,6 +512,7 @@ class ToonMonitor:
     async def _read_identity(self, session: ToonSession, bus: BoxTalkClient) -> None:
         """Who this Toon is. The name is what bus actions to its daemons are addressed with."""
         self.host_name = (await session.run("hostname")).strip()
+        self.model = toon_model(await session.run("cat /etc/opkg/arch.conf"))
         with contextlib.suppress(TimeoutError):
             self.info.update(await bus.action(f"{self.host_name}:hcb_config", "specific1", "GetVersionInfo"))
         for name, destination, service in (

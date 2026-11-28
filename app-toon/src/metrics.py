@@ -25,6 +25,8 @@ class Metric:
     text: bool = False
     # Only for the dashboard's own use: no entity in Home Assistant
     published: bool = True
+    # The one model that has this value; None for every model
+    only_on: str | None = None
 
 
 _C = {"unit": "°C", "device_class": "temperature"}
@@ -132,7 +134,8 @@ METRICS: tuple[Metric, ...] = (
     # Health of the Toon itself
     Metric("meter_adapter_connected", "Meter adapter connected", state_class=None, binary=True, **_DIAG),
     Metric("meter_adapter_health", "Meter adapter health", icon="mdi:heart-pulse", **_DIAG),
-    Metric("wifi_signal", "WiFi signal", unit="%", icon="mdi:wifi", **_DIAG),
+    # A Toon 2 has no /proc/net/wireless
+    Metric("wifi_signal", "WiFi signal", unit="%", icon="mdi:wifi", only_on="Toon 1", **_DIAG),
     Metric("wifi_rx_dropped", "WiFi packets dropped", state_class="total_increasing", icon="mdi:wifi-alert", **_DIAG),
     Metric("clock_offset", "Toon clock offset", unit="s", device_class="duration", icon="mdi:clock-alert", **_DIAG),
     Metric("uptime", "Toon uptime", unit="h", icon="mdi:timer-outline", **_DIAG),

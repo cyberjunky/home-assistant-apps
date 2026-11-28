@@ -64,6 +64,8 @@ class FakeToon:
     def command(self, process):
         if process.command == "hostname":
             process.stdout.write("faketoon\n")
+        elif process.command == "cat /etc/opkg/arch.conf":
+            process.stdout.write("arch all 1\narch nxt_display 61\narch nxt 66\narch nxt-priv 71\n")
         else:
             process.stdout.write(f"{self.uptime} 0\n0.1 0.1 0.1 1/1 1\nMemFree: 2048 kB\nNow: {int(time.time())}\n")
         process.exit(0)
@@ -173,6 +175,7 @@ async def test_silent_outage_is_noticed_and_classified(toon, database, tmp_path,
     task = asyncio.create_task(monitor.run())
     try:
         await until(lambda: monitor.connected and monitor.host_name == "faketoon")
+        assert monitor.model == "Toon 2"
 
         # Nothing closes the connection: only the keepalives can tell it's gone
         network.dark = True

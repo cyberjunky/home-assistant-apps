@@ -134,6 +134,7 @@ class WebUI:
                 "error": monitor.last_error,
                 "now": time.time(),
                 "info": {k: monitor.info.get(k) for k in ("vers", "serialNumber", "partNumber") if k in monitor.info},
+                "model": monitor.model,
                 "adapters": monitor.adapters,
                 "values": monitor.values,
                 "next": next_change(monitor),
