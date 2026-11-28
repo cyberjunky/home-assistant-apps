@@ -367,6 +367,15 @@ def test_mqtt_missing_value_is_no_value():
     assert "value_json.get('active_state')" in climate["preset_mode_value_template"]
 
 
+def test_mqtt_binary_device_classes():
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    binary = "homeassistant/binary_sensor/toon_00_00_000_000/{}/config".format
+    assert messages[binary("boiler_module_connected")]["device_class"] == "connectivity"
+    assert messages[binary("meter_adapter_connected")]["device_class"] == "connectivity"
+    assert messages[binary("opentherm_error")]["device_class"] == "problem"
+    assert "icon" not in messages[binary("opentherm_error")]
+
+
 @pytest.mark.parametrize(
     ("arch_conf", "model"),
     [

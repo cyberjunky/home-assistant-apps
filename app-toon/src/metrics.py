@@ -132,9 +132,16 @@ METRICS: tuple[Metric, ...] = (
         "boiler_error_code", "Boiler error code", state_class=None, whole=True, icon="mdi:alert-circle-outline", **_DIAG
     ),
     Metric("slave_state", "Boiler status flags", state_class=None, whole=True, icon="mdi:flag-outline", **_DIAG),
-    Metric("opentherm_error", "OpenTherm error", state_class=None, binary=True, icon="mdi:alert", **_DIAG),
+    Metric("opentherm_error", "OpenTherm error", device_class="problem", state_class=None, binary=True, **_DIAG),
     Metric("boiler_fault", "Boiler fault", device_class="problem", state_class=None, binary=True),
-    Metric("boiler_module_connected", "Boiler module connected", state_class=None, binary=True, **_DIAG),
+    Metric(
+        "boiler_module_connected",
+        "Boiler module connected",
+        device_class="connectivity",
+        state_class=None,
+        binary=True,
+        **_DIAG,
+    ),
     Metric("dhw_enabled", "Hot water enabled", state_class=None, binary=True, icon="mdi:water-boiler"),
     Metric("dhw_setpoint", "Hot water setpoint", state_class=None, **_C),
     Metric("max_heater_temperature", "Maximum boiler temperature", state_class=None, **_C, **_DIAG),
@@ -176,7 +183,14 @@ METRICS: tuple[Metric, ...] = (
         published=False,
     ),
     # Health of the Toon itself
-    Metric("meter_adapter_connected", "Meter adapter connected", state_class=None, binary=True, **_DIAG),
+    Metric(
+        "meter_adapter_connected",
+        "Meter adapter connected",
+        device_class="connectivity",
+        state_class=None,
+        binary=True,
+        **_DIAG,
+    ),
     Metric("meter_adapter_health", "Meter adapter health", whole=True, icon="mdi:heart-pulse", **_DIAG),
     # A Toon 2 has no /proc/net/wireless
     Metric("wifi_signal", "WiFi signal", unit="%", icon="mdi:wifi", only_on="Toon 1", **_DIAG),
