@@ -421,6 +421,17 @@ class Brain:
         self._remove_thumb(item.get("image"))
         self._sensor_dirty.set()
 
+    async def delete_all(self, user: str) -> int:
+        """Every item of this user, with their history and thumbnails. Others' items stay."""
+        if not user:
+            raise PermissionError("Home Assistant did not say who you are")
+        count, images = await asyncio.to_thread(self.store.delete_all_of, user)
+        for name in images:
+            self._remove_thumb(name)
+        self._sensor_dirty.set()
+        logger.info(f"Deleted all {count} items of {self.name_of(user)}")
+        return count
+
     async def copy(self, item_id: int, user: str) -> list[int]:
         """Save someone else's public item to your own: the link (read again) or the note."""
         item = await asyncio.to_thread(self.store.get, item_id)

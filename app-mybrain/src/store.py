@@ -278,6 +278,15 @@ class Store:
                 self._db.commit()
         return item
 
+    def delete_all_of(self, owner: str) -> tuple[int, list[str]]:
+        """The danger zone: every item of one user and their history. Returns (items, thumbnails)."""
+        with self._lock:
+            rows = self._db.execute("SELECT image FROM items WHERE owner = ?", (owner,)).fetchall()
+            self._db.execute("DELETE FROM items WHERE owner = ?", (owner,))
+            self._db.execute("DELETE FROM events WHERE owner = ?", (owner,))
+            self._db.commit()
+        return len(rows), [r[0] for r in rows if r[0]]
+
     def waiting(self) -> list[int]:
         """Items whose page is still to be read or that are still to be sorted (after a restart)."""
         with self._lock:
