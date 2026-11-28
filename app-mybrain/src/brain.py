@@ -25,8 +25,10 @@ logger = logging.getLogger(__name__)
 _DATE_NAMES = {"due": "due", "happens_on": "on"}
 
 WORKERS = 3
-# After an AI Task failure, rules only for a while (the integration may be down or out of credit)
-AI_PAUSE_SECONDS = 300
+# After an AI Task failure (rate limit, out of credit, the integration down) the items wait for the
+# AI, and it is tried again after 30 s, then 1, 2, 4 ... minutes, at most every 15 minutes
+AI_RETRY_FIRST = 30.0
+AI_RETRY_MAX = 900.0
 
 
 class Brain:
@@ -39,7 +41,10 @@ class Brain:
         self._queued: set[int] = set()
         self._ai_lock = asyncio.Lock()
         self._sensor_dirty = asyncio.Event()
-        self.ai = {"error": "", "error_at": 0.0, "answers": 0}
+        self.ai = {"error": "", "error_at": 0.0, "answers": 0, "retry_at": 0.0, "delay": 0.0}
+        # Items waiting for the AI to answer again, and a nudge for the loop that hands them back
+        self._ai_waiting: set[int] = set()
+        self._ai_wake = asyncio.Event()
         self.last_share: dict = {}
         self.agenda: Agenda | None = None
         # Home Assistant user id → name: from the person entities, and from who opened the page
@@ -175,6 +180,7 @@ class Brain:
         await self.refresh_people()
         tasks = [asyncio.create_task(self._worker(n), name=f"worker-{n}") for n in range(WORKERS)]
         tasks.append(asyncio.create_task(self._sensor_loop(), name="sensor"))
+        tasks.append(asyncio.create_task(self._ai_retry_loop(), name="ai-retry"))
         if self.config.listen_shares and self.ha.available:
             tasks.append(asyncio.create_task(self.ha.listen(self.on_share), name="shares"))
         try:
@@ -275,31 +281,58 @@ class Brain:
     # Sorting
     # ------------------------------------------------------------------
     def ai_entity(self) -> str | None:
-        """The AI Task entity set in the options, unless it failed a moment ago. None: the rules sort."""
+        """The AI Task entity set in the options. None: the rules sort."""
         entity = self.config.ai_task_entity
         if not entity or not self.ha.available:
             return None
-        if self.ai["error_at"] and time.time() - self.ai["error_at"] < AI_PAUSE_SECONDS:
-            return None
         return entity
+
+    def _ai_paused(self) -> bool:
+        return self.ai["retry_at"] > time.time()
+
+    def _wait_for_ai(self, item_id: int) -> None:
+        self._ai_waiting.add(item_id)
+        self._ai_wake.set()
+
+    async def _ai_retry_loop(self) -> None:
+        """Hand the waiting items back to the workers when the pause is over. The first of them tries
+        the AI; if it fails again, the others go back to waiting without asking it."""
+        while True:
+            await self._ai_wake.wait()
+            self._ai_wake.clear()
+            while self._ai_waiting:
+                while (pause := self.ai["retry_at"] - time.time()) > 0:
+                    await asyncio.sleep(pause)
+                waiting, self._ai_waiting = sorted(self._ai_waiting), set()
+                for item_id in waiting:
+                    self._enqueue(item_id, False)
+                await asyncio.sleep(1)
 
     async def _sort(self, item: dict) -> None:
         rules = classify.by_rules(item, self.config.categories)
         result = rules
         entity = self.ai_entity()
         if entity:
+            if self._ai_paused():
+                self._wait_for_ai(item["id"])
+                return
             known = await asyncio.to_thread(self.store.known_tags, item.get("owner") or "")
             async with self._ai_lock:
+                if self._ai_paused():  # it failed for another item while this one waited for its turn
+                    self._wait_for_ai(item["id"])
+                    return
                 try:
                     answer = await self.ha.generate_data(
                         entity, classify.ai_instructions(item, known), classify.ai_structure(self.config.categories)
                     )
-                    result = classify.from_ai(answer, self.config.categories, rules)
-                    self.ai["answers"] += 1
-                    self.ai["error"], self.ai["error_at"] = "", 0.0
                 except HAError as e:
-                    self.ai["error"], self.ai["error_at"] = str(e), time.time()
-                    logger.warning(f"AI Task {entity}: {e}; sorting by the rules for now")
+                    delay = min(max(self.ai["delay"] * 2, AI_RETRY_FIRST), AI_RETRY_MAX)
+                    self.ai.update(error=str(e), error_at=time.time(), delay=delay, retry_at=time.time() + delay)
+                    logger.warning(f"AI Task {entity}: {e}; trying again in {delay:.0f} s, the items wait")
+                    self._wait_for_ai(item["id"])
+                    return
+                result = classify.from_ai(answer, self.config.categories, rules)
+                self.ai.update(answers=self.ai["answers"] + 1, error="", error_at=0.0, delay=0.0, retry_at=0.0)
         fields = {
             "category": result.category,
             "tags": result.tags,
@@ -490,6 +523,8 @@ class Brain:
                 "entity": self.config.ai_task_entity,
                 "error": self.ai["error"] if self.ai["error_at"] else "",
                 "answers": self.ai["answers"],
+                "retry_at": self.ai["retry_at"] if self._ai_paused() else 0,
+                "waiting": len(self._ai_waiting),
             },
         }
 

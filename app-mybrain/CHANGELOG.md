@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+**After updating:** nothing to do. Items the rules sorted while the AI failed can be sorted by it with **✦ Sort again**.
+
+- **When the AI fails, the items wait for it:** a rate limit, no credit or the service down no longer hands them to the rules. The AI is tried again after 30 seconds, then 1, 2, 4 … minutes, at most every 15 minutes, with one item first; its first answer sorts everything that waited. The status bar shows how many wait and when the next try is.
+- **Show more stays:** while a big batch was being read (an import), the list went back to its first page every few seconds, undoing Show more. It now keeps what you opened, and redraws at most every 10 seconds while the batch runs.
+
 ## 0.1.4
 
 **After updating:** to merge shop items saved twice before this version, open one and press **⟳ Read again**.

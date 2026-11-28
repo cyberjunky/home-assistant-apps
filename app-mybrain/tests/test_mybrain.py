@@ -1,5 +1,6 @@
 """Tests for MyBrain: links, sorting, the database and what happens to a share. No network."""
 
+import asyncio
 import datetime as dt
 import time
 
@@ -335,13 +336,33 @@ async def test_unreadable_page_is_kept(brain, store):
     assert item["fetch_state"] == "dead" and item["sorted_by"] == "rules"
 
 
-async def test_failing_ai_falls_back_to_rules_and_pauses(brain, store):
+async def test_failing_ai_backs_off_and_the_items_wait_for_it(brain, store):
     b = brain(ai="broken")
     await b.add(text="first note")
     await b.add(text="second note")
     await run_queue(b)
-    assert {i["sorted_by"] for i in store.search()["items"]} == {"rules"}
-    assert len(b.ha.asked) == 1  # after one failure the AI is left alone for a while
+    # Not sorted by the rules: both wait, and the AI was asked once, not once per item
+    assert {i["sorted_by"] for i in store.search()["items"]} == {""}
+    assert len(b._ai_waiting) == 2 and len(b.ha.asked) == 1
+    assert b.ai["delay"] == 30
+
+    # Failing again doubles the wait, up to 15 minutes
+    b.ai["retry_at"] = 0
+    await b.process(min(b._ai_waiting), False)
+    assert b.ai["delay"] == 60
+    b.ai["delay"] = 800
+    b.ai["retry_at"] = 0
+    await b.process(min(b._ai_waiting), False)
+    assert b.ai["delay"] == 900
+
+    # The AI answers again: the waiting items are sorted by it, and the wait starts over
+    b.ha.ai = True
+    b.ai["retry_at"] = 0
+    for item_id in sorted(b._ai_waiting):
+        b._ai_waiting.discard(item_id)
+        await b.process(item_id, False)
+    assert {i["sorted_by"] for i in store.search()["items"]} == {"ai"}
+    assert b.ai["delay"] == 0 and not b.ai["error"]
 
 
 async def test_edit_checks_values_and_logs(brain, store):
@@ -593,3 +614,20 @@ async def test_delete_all_takes_only_your_own_items(brain, store, tmp_path):
     assert not any(e["what"] == "saved" for e in store.history("u-ron", 50, None) if e.get("owner") == "u-ron")
     with pytest.raises(PermissionError):
         await b.delete_all("")  # an unknown viewer would otherwise take everyone's ownerless items
+
+
+async def test_retry_loop_hands_the_waiting_items_back_after_the_pause(brain, store):
+    b = brain(ai="broken")
+    [item_id] = await b.add(text="a note")
+    await run_queue(b)
+    assert b._ai_waiting == {item_id}
+    b.ai["retry_at"] = time.time() + 0.2  # a short pause instead of 30 s
+    loop = asyncio.create_task(b._ai_retry_loop())
+    try:
+        await asyncio.sleep(0.05)
+        assert b.queue.empty()  # still paused
+        await asyncio.sleep(0.3)
+        assert b.queue.get_nowait() == (item_id, False)  # back to a worker, without reading the page again
+        assert not b._ai_waiting
+    finally:
+        loop.cancel()
