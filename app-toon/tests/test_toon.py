@@ -328,6 +328,16 @@ def test_mqtt_payload_and_discovery(database):
     assert connected["state_topic"] == "toon/00-00-000-000/link"
 
 
+def test_mqtt_missing_value_is_no_value():
+    """A numeric sensor refuses the text "unknown"; "None" is no value."""
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    signal = messages["homeassistant/sensor/toon_00_00_000_000/wifi_signal/config"]
+    assert signal["value_template"] == "{{ value_json.wifi_signal | default('None') }}"
+    climate = messages["homeassistant/climate/toon_00_00_000_000/thermostat/config"]
+    assert "value_json.get('program_state')" in climate["mode_state_template"]
+    assert "value_json.get('active_state')" in climate["preset_mode_value_template"]
+
+
 @pytest.mark.parametrize(
     ("arch_conf", "model"),
     [

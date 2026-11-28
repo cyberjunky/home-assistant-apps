@@ -60,7 +60,7 @@ def climate_config(node: str, base: str, serial: str, device: dict, origin: dict
         "temperature_state_topic": state,
         "temperature_state_template": "{{ value_json.setpoint }}",
         "mode_state_topic": state,
-        "mode_state_template": "{{ 'heat' if (value_json.program_state | int(1)) == 0 else 'auto' }}",
+        "mode_state_template": "{{ 'heat' if (value_json.get('program_state') | int(1)) == 0 else 'auto' }}",
         "modes": list(CLIMATE_MODES),
         "action_topic": state,
         "action_template": "{{ 'heating' if value_json.burner_state in ('heating', 'preheating') else 'idle' }}",
@@ -76,7 +76,9 @@ def climate_config(node: str, base: str, serial: str, device: dict, origin: dict
         config["mode_command_topic"] = f"{base}/{serial}/set/mode"
         # Home Assistant shows presets only with a command topic
         config["preset_mode_state_topic"] = state
-        config["preset_mode_value_template"] = f"{{{{ {presets}.get(value_json.active_state | int(-1), 'none') }}}}"
+        config["preset_mode_value_template"] = (
+            f"{{{{ {presets}.get(value_json.get('active_state') | int(-1), 'none') }}}}"
+        )
         config["preset_modes"] = list(CLIMATE_PRESETS)
     return config
 
@@ -123,7 +125,8 @@ def discovery_messages(
             **common,
             "name": metric.name,
             "unique_id": f"{node}_{metric.key}",
-            "value_template": f"{{{{ value_json.{metric.key} | default('unknown') }}}}",
+            # "None" is the payload MQTT entities take as "no value"
+            "value_template": f"{{{{ value_json.{metric.key} | default('None') }}}}",
         }
         if metric.device_class:
             config["device_class"] = metric.device_class
