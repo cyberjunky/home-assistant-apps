@@ -85,6 +85,9 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px s
 .tagchip.size1 { font-size: 12px; } .tagchip.size2 { font-size: 13.5px; } .tagchip.size3 { font-size: 15.5px; } .tagchip.size4 { font-size: 18px; font-weight: 600; }
 .donut-legend .row.clickable { cursor: pointer; }
 .donut-legend .row.clickable:hover .name { color: var(--primary-color); }
+/* In an item's history the time goes with the day */
+.item-sheet .event { grid-template-columns: 116px 72px minmax(0, 1fr); }
+.item-sheet .event .k { justify-self: start; }
 .event.clickable { cursor: pointer; }
 .event.clickable:hover .x { color: var(--primary-color); }
 .event .x .src-dot { margin-right: 6px; }

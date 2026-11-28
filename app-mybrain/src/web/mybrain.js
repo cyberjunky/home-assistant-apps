@@ -20,6 +20,32 @@ const EVENT_LABELS = {
     inbox: ['To inbox', 'warn'], deleted: ['Deleted', 'bad'],
 };
 
+// How an item came in, in words: "shared from Pixel 8", "from the browser", "added with + Add"
+function savedHow(via, item) {
+    const extra = (item && item.extra) || {};
+    if (via === 'share') {
+        if (extra.device) return `shared from ${extra.device}`;
+        if (item && item.caller === 'browser') return 'from the browser';
+        return 'shared to Home Assistant';
+    }
+    if (via === 'add') return 'added with + Add';
+    if (via === 'copy') return 'copied to yours';
+    return via || '';
+}
+
+const capitalize = text => text ? text[0].toUpperCase() + text.slice(1) : '';
+
+const SORTED_BY = {ai: 'by the AI', rules: 'by the rules', you: 'by you'};
+
+// The detail of a history line, readable: "Crypto & Finance · by the AI" instead of "· by ai"
+function eventDetail(ev, item) {
+    const detail = ev.detail || '';
+    if (ev.what === 'saved') return savedHow(detail, item);
+    if (ev.what === 'shared again') return detail ? `saved ${detail} in all` : '';
+    if (ev.what === 'sorted') return detail.replace(/· by (ai|rules|you)$/, (_, by) => '· ' + SORTED_BY[by]);
+    return detail;
+}
+
 const sourceColor = s => SOURCE_COLORS[s] || SOURCE_COLORS.web;
 const sourceName = s => (app.status && app.status.source_names[s]) || (s ? s[0].toUpperCase() + s.slice(1) : 'Web');
 const purposeLabel = p => (PURPOSES[p] || ['•', p])[1];
@@ -242,7 +268,7 @@ function renderSheet() {
         ['Source', `<span class="src-dot" style="background:${sourceColor(item.source)}"></span>${escapeHtml(sourceName(item.source))}${item.detail ? ' · ' + escapeHtml(item.detail) : ''}`],
         item.author ? ['By', escapeHtml(item.author)] : null,
         item.site ? ['Site', escapeHtml(extra.site_name || item.site)] : null,
-        ['Saved', `${fmtDateTime(item.created_at)} <span class="muted">(${fmtAge(item.created_at)}, ${item.via === 'share' ? 'shared' + (extra.device ? ' from ' + escapeHtml(extra.device) : '') : item.via === 'add' ? 'added here' : escapeHtml(item.via)})</span>`],
+        ['Saved', `${fmtDateTime(item.created_at)} <span class="muted">(${fmtAge(item.created_at)}, ${escapeHtml(savedHow(item.via, item))})</span>`],
         item.shares > 1 ? ['Saved', `${item.shares} times`] : null,
         extra.linked_url ? ['Links to', `<a href="${escapeHtml(extra.linked_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(extra.linked_url.slice(0, 70))} ↗</a>`] : null,
         ['Sorted', item.sorted_by === 'ai' ? 'by the AI' : item.sorted_by === 'you' ? 'by you' : item.sorted_by === 'rules' ? 'by the rules' : 'not yet'],
@@ -250,7 +276,7 @@ function renderSheet() {
     ].filter(Boolean);
     const history = (item.history || []).map(ev => {
         const [label, kind] = EVENT_LABELS[ev.what] || [ev.what, ''];
-        return `<div class="event"><span class="t">${fmtDay(ev.at)}</span><span class="k ${kind}">${escapeHtml(label)}</span><span class="x">${escapeHtml(ev.detail || '')}</span></div>`;
+        return `<div class="event"><span class="t">${fmtDateTime(ev.at)}</span><span class="k ${kind}">${escapeHtml(label)}</span><span class="x">${escapeHtml(capitalize(eventDetail(ev, item)))}</span></div>`;
     }).join('');
 
     document.getElementById('sheet-root').innerHTML = `

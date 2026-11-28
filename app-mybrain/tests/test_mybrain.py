@@ -33,6 +33,22 @@ def test_find_urls_strips_sentence_punctuation():
         ("https://m.youtube.com/watch?v=dQw4w9WgXcQ&feature=share", "https://youtube.com/watch?v=dQw4w9WgXcQ"),
         ("https://twitter.com/user/status/1?s=46&t=abc", "https://x.com/user/status/1"),
         ("https://old.reddit.com/r/a/comments/b/c/?share_id=1", "https://www.reddit.com/r/a/comments/b/c"),
+        # Shops: the product, not how you got there
+        (
+            "https://nl.aliexpress.com/item/1005013380622727.html?spm=a2g0n.productlist.0.0&aff_trace_key=cc39"
+            "&algo_pvid=db29&pdp_npi=6%40dis%21EUR&search_p4p_id=2026",
+            "https://www.aliexpress.com/item/1005013380622727.html?gatewayAdapt=glo2nld",
+        ),
+        ("https://m.aliexpress.com/item/1005013380622727.html", "https://aliexpress.com/item/1005013380622727.html"),
+        (
+            "https://www.amazon.nl/Some-Product-Title/dp/B0D1XD1ZV3/ref=sr_1_3?crid=2X&keywords=x&qid=17&sr=8-3",
+            "https://amazon.nl/dp/B0D1XD1ZV3",
+        ),
+        ("https://www.amazon.nl/gp/product/B0D1XD1ZV3?psc=1", "https://www.amazon.nl/dp/B0D1XD1ZV3/"),
+        (
+            "https://www.bol.com/nl/nl/p/airpods/9300000188754541/?bltgh=abc&cid=1",
+            "https://bol.com/nl/nl/p/airpods/9300000188754541",
+        ),
     ],
 )
 def test_normalize_makes_the_same_link_the_same(a, b):
@@ -43,6 +59,11 @@ def test_normalize_keeps_what_matters():
     # A YouTube timestamp and a GitHub ref are part of what was shared
     assert "t=42" in urls.normalize("https://www.youtube.com/watch?v=x&t=42")
     assert "ref=main" in urls.normalize("https://github.com/a/b/blob/x?ref=main")
+    # Two products are two products, and the same ASIN in another Amazon country is another shop
+    assert urls.normalize("https://aliexpress.com/item/1.html") != urls.normalize("https://aliexpress.com/item/2.html")
+    assert urls.normalize("https://amazon.nl/dp/B0D1XD1ZV3") != urls.normalize("https://amazon.de/dp/B0D1XD1ZV3")
+    # Only shops lose their query: elsewhere it can be the page itself
+    assert "id=3" in urls.normalize("https://example.com/page?id=3")
 
 
 @pytest.mark.parametrize(
@@ -73,6 +94,8 @@ def test_short_links():
     assert urls.is_short_link("https://t.co/abc")
     assert urls.is_short_link("https://www.reddit.com/r/homeassistant/s/AbC123")
     assert not urls.is_short_link("https://www.reddit.com/r/homeassistant/comments/1/x")
+    assert urls.is_short_link("https://a.aliexpress.com/_mKqWxyz")
+    assert urls.is_short_link("https://amzn.eu/d/abc")
 
 
 # ----------------------------------------------------------------------
@@ -551,3 +574,22 @@ def test_extension_zip_matches_the_folder():
     folder = {f"{FOLDER}/{p.relative_to(SOURCE).as_posix()}": p.read_bytes() for p in extension_files()}
     assert packed.keys() == folder.keys(), "files differ: run python3 -m tools.make_extension_zip"
     assert packed == folder, "contents differ: run python3 -m tools.make_extension_zip"
+
+
+async def test_delete_all_takes_only_your_own_items(brain, store, tmp_path):
+    b = brain()
+    [mine] = await b.add(text="https://example.com/mine", owner="u-ron")
+    await b.add(text="a note of mine", owner="u-ron")
+    [theirs] = await b.add(text="https://example.com/theirs", owner="u-anne")
+    thumb = tmp_path / "thumbs" / "x.webp"
+    thumb.parent.mkdir(exist_ok=True)
+    thumb.write_bytes(b"x")
+    store.update(mine, {"image": "x.webp"})
+
+    assert await b.delete_all("u-ron") == 2
+    assert store.search(viewer="u-ron")["total"] == 0
+    assert store.get(theirs)
+    assert not thumb.exists()
+    assert not any(e["what"] == "saved" for e in store.history("u-ron", 50, None) if e.get("owner") == "u-ron")
+    with pytest.raises(PermissionError):
+        await b.delete_all("")  # an unknown viewer would otherwise take everyone's ownerless items
