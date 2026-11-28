@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from src.boxtalk import BoxTalkClient, BoxTalkError, leaf_values, parse_devices, parse_head
+from src.boxtalk import BoxTalkClient, BoxTalkError, Device, leaf_values, parse_devices, parse_head
 from src.config import Config
 from src.database import Database
 from src.history import ARCHIVES, parse_rows, rrd_arguments
@@ -420,6 +420,46 @@ def test_mqtt_discovery_per_model(model, device_model, wifi_signal):
     assert load["device"]["model"] == device_model
     signal = messages["homeassistant/sensor/toon_00_00_000_000/wifi_signal/config"]
     assert (signal is not None) is wifi_signal
+
+
+class FakeBus:
+    """Devices as a Toon 2 announces them; records subscriptions."""
+
+    def __init__(self, devices):
+        self.devices = {device.uuid: device for device in devices}
+        self.subscribed = []
+
+    def subscribe(self, uuid, service):
+        self.subscribed.append((uuid, service))
+
+
+def test_air_sensors_of_a_toon_2(database):
+    """Humidity is Primary's at room temperature: TSC gave 42.9 for this."""
+    sensors = ["TemperatureSensor", "HumiditySensor", "FaultReporting", "HardwareSpecific"]
+    bus = FakeBus(
+        [
+            Device("ambient", "temperatureHumidityAmbient", "temperatureHumidityAmbient", sensors[:2]),
+            Device("primary", "temperatureHumidityPrimary", "/sys/bus/i2c/devices/3-0043", sensors),
+            Device("voc", "vocSensor", "vocSensor", ["vocSensor"]),
+        ]
+    )
+    monitor = make_monitor(database)
+    monitor._subscribe_new(bus)
+    assert ("voc", "vocSensor") in bus.subscribed
+    assert not [uuid for uuid, _ in bus.subscribed if uuid == "ambient"]
+    monitor._on_notify("ambient", {"CurrentHumidity": "NaN"})
+    monitor._on_notify("primary", {"CurrentHumidity": "34.37"})
+    assert "humidity" not in monitor.values
+    monitor.set_value("room_temperature", "19.66")
+    monitor._on_notify("primary", {"CurrentTemperature": "23.27"})
+    monitor._on_notify("voc", {"tvoc": "8", "eco2": "461", "m4ADC": "1792"})
+    assert {key: monitor.values[key] for key in ("humidity", "eco2", "tvoc")} == {
+        "humidity": 42.9,
+        "eco2": 461,
+        "tvoc": 8,
+    }
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon", model="Toon 1"))
+    assert messages["homeassistant/sensor/toon_00_00_000_000/humidity/config"] is None
 
 
 def test_gas_flow_is_litres_per_five_minutes():

@@ -145,6 +145,13 @@ METRICS: tuple[Metric, ...] = (
     Metric("dhw_enabled", "Hot water enabled", state_class=None, binary=True, icon="mdi:water-boiler"),
     Metric("dhw_setpoint", "Hot water setpoint", state_class=None, **_C),
     Metric("max_heater_temperature", "Maximum boiler temperature", state_class=None, **_C, **_DIAG),
+    # Air in the room, from the sensors a Toon 2 has
+    Metric("humidity", "Humidity", unit="%", device_class="humidity", only_on="Toon 2"),
+    Metric("sensor_humidity", "Air sensor humidity", unit="%", published=False),
+    Metric("sensor_temperature", "Air sensor temperature", published=False, **_C),
+    # Estimated from the VOC sensor, not measured
+    Metric("eco2", "eCO2", unit="ppm", device_class="carbon_dioxide", whole=True, only_on="Toon 2"),
+    Metric("tvoc", "TVOC", unit="ppb", device_class="volatile_organic_compounds_parts", whole=True, only_on="Toon 2"),
     # Energy; lt and nt are the low and normal tariff
     Metric("power_import", "Power from grid", **_W),
     Metric("power_export", "Power to grid", **_W),
@@ -276,6 +283,11 @@ BINDINGS: tuple[Binding, ...] = (
     Binding(_ADAPTER_GAS, "GasFlowMeter", "CurrentGasFlow", "gas_flow"),
     Binding(_ADAPTER, "ConnectedState", "IsConnected", "meter_adapter_connected"),
     Binding(_ADAPTER, "NetworkHealth", "HealthValue", "meter_adapter_health"),
+    # Ambient has no humidity; Primary's is converted to the room (monitor)
+    Binding("temperatureHumidityPrimary", "HumiditySensor", "CurrentHumidity", "sensor_humidity"),
+    Binding("temperatureHumidityPrimary", "TemperatureSensor", "CurrentTemperature", "sensor_temperature"),
+    Binding("vocSensor", "vocSensor", "eco2", "eco2"),
+    Binding("vocSensor", "vocSensor", "tvoc", "tvoc"),
 )
 
 
@@ -299,6 +311,16 @@ def convert(metric: Metric, raw) -> float | str | None:
     if metric.whole:
         return round(number * metric.scale)
     return round(number * metric.scale, 6)
+
+
+def vapour_pressure(temperature: float) -> float:
+    """Saturation vapour pressure in hPa, by the Magnus formula."""
+    return 6.11 * 10 ** (7.5 * temperature / (237.7 + temperature))
+
+
+def room_humidity(humidity: float, sensor_temperature: float, room_temperature: float) -> float:
+    """The air sensor's humidity at room temperature, as TSC works it out."""
+    return round(humidity * vapour_pressure(sensor_temperature) / vapour_pressure(room_temperature), 1)
 
 
 # What burnerInfo in the thermostatInfo dataset means

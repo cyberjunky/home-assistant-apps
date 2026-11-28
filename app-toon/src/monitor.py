@@ -17,7 +17,7 @@ from .boxtalk import BoxTalkClient, BoxTalkError, ConfigRefused, Device
 from .config import Config
 from .database import Database
 from .history import HistoryImporter
-from .metrics import BINDINGS, BURNER_STATES, METRIC_BY_KEY, Binding, convert, device_matches
+from .metrics import BINDINGS, BURNER_STATES, METRIC_BY_KEY, Binding, convert, device_matches, room_humidity
 from .toon_link import CredentialsRejected, HostKeyChanged, ToonLink, ToonSession
 
 logger = logging.getLogger(__name__)
@@ -497,6 +497,13 @@ class ToonMonitor:
             metric = self._dispatch.get((uuid, variable))
             if metric:
                 self.set_value(metric, raw)
+        self._derive_humidity()
+
+    def _derive_humidity(self) -> None:
+        """The room's humidity, from the air sensor's and both temperatures."""
+        inputs = [self.values.get(key) for key in ("sensor_humidity", "sensor_temperature", "room_temperature")]
+        if None not in inputs:
+            self.set_value("humidity", room_humidity(*inputs))
 
     def _devices_of(self, bus: BoxTalkClient, binding: Binding) -> list[Device]:
         return [
@@ -513,6 +520,7 @@ class ToonMonitor:
                 except TimeoutError:
                     logger.debug(f"No answer for {binding.variable} of {device.address}")
                 await asyncio.sleep(0.05)
+        self._derive_humidity()
 
     # The web server and the system, through the session
 
