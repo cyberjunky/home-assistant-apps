@@ -227,12 +227,17 @@ onTab('inbox', async () => {
         });
         bindItems(document.getElementById('in-grid'), settleInbox);
     }
-    await loadInbox();
+    await loadInbox(false, true);
 });
 
-async function loadInbox(more) {
+// Fresh lists show the first page. keep: the same view drawn again (the poll, back to this tab, after
+// handling an item) loads as many as were shown, so "Show more" isn't undone
+const keepCount = (items, page) => String(Math.min(500, Math.max(page, items ? items.length : 0)));
+
+async function loadInbox(more, keep) {
     const offset = more ? inbox.items.length : 0;
-    const params = new URLSearchParams({status: 'inbox', sort: inbox.sort, limit: '48', offset: String(offset)});
+    const limit = keep ? keepCount(inbox.items, 48) : '48';
+    const params = new URLSearchParams({status: 'inbox', sort: inbox.sort, limit, offset: String(offset)});
     if (inbox.purpose) params.set('purpose', inbox.purpose);
     const result = await api('items?' + params);
     inbox.items = more ? inbox.items.concat(result.items) : result.items;
@@ -307,18 +312,19 @@ onTab('library', async () => {
             document.getElementById('lib-' + k).onchange = (e) => { library[k] = e.target.value; loadLibrary(); };
         });
         buildChips('lib-view', [{key: 'grid', label: '▦'}, {key: 'list', label: '☰'}], library.view, (k) => { library.view = k; store('view', k); drawLibrary(); });
-        bindItems(document.getElementById('lib-grid'), () => setTimeout(() => loadLibrary(), 260));
+        bindItems(document.getElementById('lib-grid'), () => setTimeout(() => loadLibrary(false, true), 260));
         document.getElementById('lib-whose').onchange = (e) => { library.whose = e.target.value; loadLibrary(); };
         document.getElementById('lib-dated').onclick = () => { library.dated = !library.dated; loadLibrary(); };
     }
     document.getElementById('lib-q').value = library.q;
     document.getElementById('lib-sort').value = library.sort;
-    await loadLibrary();
+    await loadLibrary(false, true);
 });
 
-async function loadLibrary(more) {
+async function loadLibrary(more, keep) {
     const offset = more ? library.items.length : 0;
-    const params = new URLSearchParams({sort: library.sort, limit: '60', offset: String(offset)});
+    const limit = keep ? keepCount(library.items, 60) : '60';
+    const params = new URLSearchParams({sort: library.sort, limit, offset: String(offset)});
     ['q', 'whose', 'status', 'category', 'source', 'purpose', 'tag'].forEach(k => { if (library[k]) params.set(k, library[k]); });
     if (library.dated) params.set('dated', '1');
     const result = await api('items?' + params);
@@ -427,7 +433,7 @@ onTab('info', () => {
     const s = app.status;
     const c = s.counts;
     const ai = s.ai;
-    const aiText = ai.entity ? `Sorting with <b>${escapeHtml(ai.entity)}</b>${ai.answers ? ` (${num(ai.answers)} answers since the app started)` : ''}.${ai.error ? `<div class="note warn">Last try failed: ${escapeHtml(ai.error)}. The rules sort for now; it tries again in a few minutes.</div>` : ''}`
+    const aiText = ai.entity ? `Sorting with <b>${escapeHtml(ai.entity)}</b>${ai.answers ? ` (${num(ai.answers)} answers since the app started)` : ''}.${ai.error ? `<div class="note warn">Last try failed: ${escapeHtml(ai.error)}. ${ai.waiting ? `${num(ai.waiting)} items wait for it` : 'New items wait for it'}${ai.retry_at ? `; the next try is at ${fmtTime(ai.retry_at)}` : ''}. After each failure the wait doubles, from 30 seconds up to 15 minutes; the first answer starts it over.</div>` : ''}`
         : 'No AI Task entity set, so the built-in rules sort everything. Add an AI integration to Home Assistant (DeepSeek, OpenAI, Google Generative AI, Anthropic or Ollama) and put its AI Task entity, such as ai_task.deepseek, in the app option <b>AI Task entity</b>.';
     fill('tab-info', `
     <div class="info-grid">

@@ -100,7 +100,7 @@ Every item gets:
 
 A Home Assistant Yellow or Green can't run a language model itself, so use a cloud service with a small model: sorting needs no big one. The cheapest that does it well is DeepSeek, through the [DeepSeek integration](https://github.com/cyberjunky/home-assistant-deepseek) (HACS) with its default `deepseek-flash`: one item is about 1,500 tokens in and 150 out, so a thousand items cost about 30 cents. Google Gemini's Flash models are similar; a paid key, since free tiers may use what you send for training.
 
-What you change by hand (category, tags, for, priority) stays; **✦ Sort again** in an item asks again. When the AI fails (no credit, the service is down), the rules sort for five minutes and then the AI is tried again.
+What you change by hand (category, tags, for, priority) stays; **✦ Sort again** in an item asks again. When the AI fails (a rate limit, no credit, the service down), the items wait for it instead of being sorted by the rules: it is tried again after 30 seconds, then 1, 2, 4 … minutes, at most every 15 minutes, and the first answer sorts everything that waited. The status bar shows how many wait and when the next try is. Waiting items are already in the inbox and searchable.
 
 ## Working through it
 
