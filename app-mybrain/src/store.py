@@ -20,6 +20,7 @@ SORTS = {
     "old": "i.created_at ASC",
     "priority": "i.priority DESC, i.created_at DESC",
     "touched": "i.updated_at DESC",
+    "random": "RANDOM()",  # Surprise me: one item, any of those that match
 }
 # Columns the page may change
 EDITABLE = {

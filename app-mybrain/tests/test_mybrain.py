@@ -631,3 +631,12 @@ async def test_retry_loop_hands_the_waiting_items_back_after_the_pause(brain, st
         assert not b._ai_waiting
     finally:
         loop.cancel()
+
+
+def test_surprise_me_picks_one_of_those_that_match(store):
+    for n in range(20):
+        store.add({"kind": "note", "title": f"note {n}", "note": "garden" if n % 2 else "kitchen", "owner": "u-ron"})
+    store.add({"kind": "note", "title": "someone else's", "note": "garden", "owner": "u-anne", "private": 1})
+    picks = {store.search(viewer="u-ron", q="garden", sort="random", limit=1)["items"][0]["title"] for _ in range(40)}
+    assert len(picks) > 1  # not always the same one
+    assert all(int(t.split()[1]) % 2 for t in picks)  # only matching items, and only your own

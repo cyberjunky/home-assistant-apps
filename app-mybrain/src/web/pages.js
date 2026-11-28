@@ -207,26 +207,62 @@ function eventRow(ev) {
 // =====================================================================
 // Inbox: what came in and was not looked at yet
 // =====================================================================
-const inbox = {sort: stored('inbox_sort') || 'new', purpose: '', items: [], total: 0};
+const inbox = {sort: stored('inbox_sort') || 'new', view: stored('inbox_view') || 'grid', q: '', purpose: '', items: [], total: 0};
+
+// The order menu of the inbox and the library
+const SORT_OPTIONS = `
+    <option value="new">Newest first</option><option value="old">Oldest first</option>
+    <option value="priority">★ First</option><option value="date">By date</option><option value="touched">Last changed</option>`;
+
+// Search as you type, Esc clears
+function bindSearch(input, set) {
+    let timer = null;
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => set(input.value), 250); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input.value = ''; set(''); input.blur(); } });
+}
+
+// The search box shows the search, but never while someone types in it: a redraw (the poll) could
+// otherwise put back the old words before the typing is picked up
+function showSearch(id, value) {
+    const input = document.getElementById(id);
+    if (input && input !== document.activeElement && input.value !== value) input.value = value;
+}
+
+// Surprise me: one random item of those the page shows (its search and filters), opened
+async function surprise(params) {
+    params.set('sort', 'random');
+    params.set('limit', '1');
+    params.set('offset', '0');
+    const result = await api('items?' + params);
+    if (!result.items.length) { toast('Nothing here to pick from'); return; }
+    itemCache.set(result.items[0].id, result.items[0]);
+    openItem(result.items[0].id);
+}
 
 onTab('inbox', async () => {
     if (skeleton('inbox', `
         <div class="page-head">
             <div><h1>Inbox</h1><div class="muted" id="in-sub"></div></div>
             <span class="spacer"></span>
-            <div class="tabs" id="in-sort"></div>
+            <button type="button" class="btn" id="in-surprise" title="Open a random item from the inbox (r)">🎲 Surprise me</button>
+        </div>
+        <div class="search-row">
+            <input class="input" id="in-q" type="search" placeholder="Search the inbox…  ( / )" autocomplete="off" spellcheck="false">
+            <select class="select" id="in-sort" aria-label="Order">${SORT_OPTIONS}</select>
+            <div class="tabs" id="in-view"></div>
         </div>
         <div class="chips-row" id="in-purpose"></div>
         <div id="in-grid" class="card-grid"></div>
         <div class="pager" id="in-more"></div>
-        <div class="muted key-hint">Open an item and press <kbd>d</kbd> done · <kbd>l</kbd> later · <kbd>a</kbd> archive · <kbd>h</kbd> high priority · <kbd>o</kbd> open the link · <kbd>Esc</kbd> close</div>`)) {
-        buildChips('in-sort', [{key: 'new', label: 'Newest'}, {key: 'old', label: 'Oldest'}, {key: 'priority', label: '★ First'}], inbox.sort, (k) => {
-            inbox.sort = k;
-            store('inbox_sort', k);
-            loadInbox();
-        });
+        <div class="muted key-hint">Open an item and press <kbd>d</kbd> done · <kbd>l</kbd> later · <kbd>a</kbd> archive · <kbd>h</kbd> high priority · <kbd>o</kbd> open the link · <kbd>Esc</kbd> close · <kbd>r</kbd> surprise me</div>`)) {
+        bindSearch(document.getElementById('in-q'), (q) => { inbox.q = q; loadInbox(); });
+        document.getElementById('in-sort').onchange = (e) => { inbox.sort = e.target.value; store('inbox_sort', inbox.sort); loadInbox(); };
+        buildChips('in-view', [{key: 'grid', label: '▦'}, {key: 'list', label: '☰'}], inbox.view, (k) => { inbox.view = k; store('inbox_view', k); drawInbox(); });
+        document.getElementById('in-surprise').onclick = () => surprise(inboxParams()).catch(e => toast(e.message));
         bindItems(document.getElementById('in-grid'), settleInbox);
     }
+    showSearch('in-q', inbox.q);
+    document.getElementById('in-sort').value = SORTS_KNOWN.has(inbox.sort) ? inbox.sort : 'new';
     await loadInbox(false, true);
 });
 
@@ -234,11 +270,20 @@ onTab('inbox', async () => {
 // handling an item) loads as many as were shown, so "Show more" isn't undone
 const keepCount = (items, page) => String(Math.min(500, Math.max(page, items ? items.length : 0)));
 
+const SORTS_KNOWN = new Set(['new', 'old', 'priority', 'date', 'touched']);
+
+function inboxParams() {
+    const params = new URLSearchParams({status: 'inbox', sort: SORTS_KNOWN.has(inbox.sort) ? inbox.sort : 'new'});
+    if (inbox.q) params.set('q', inbox.q);
+    if (inbox.purpose) params.set('purpose', inbox.purpose);
+    return params;
+}
+
 async function loadInbox(more, keep) {
     const offset = more ? inbox.items.length : 0;
-    const limit = keep ? keepCount(inbox.items, 48) : '48';
-    const params = new URLSearchParams({status: 'inbox', sort: inbox.sort, limit, offset: String(offset)});
-    if (inbox.purpose) params.set('purpose', inbox.purpose);
+    const params = inboxParams();
+    params.set('limit', keep ? keepCount(inbox.items, 48) : '48');
+    params.set('offset', String(offset));
     const result = await api('items?' + params);
     inbox.items = more ? inbox.items.concat(result.items) : result.items;
     inbox.total = result.total;
@@ -247,15 +292,23 @@ async function loadInbox(more, keep) {
     fill('in-sub', inboxCount ? `${num(inboxCount)} waiting to be looked at` : '');
     const purposeOptions = [{key: '', label: 'All'}].concat(Object.keys(PURPOSES).filter(p => facets[p]).map(p => ({key: p, label: `${purposeIcon(p)} ${purposeLabel(p)}`})));
     buildChips('in-purpose', purposeOptions, inbox.purpose, (k) => { inbox.purpose = k; loadInbox(); });
-    fill('in-grid', inbox.items.length ? inbox.items.map(it => card(it)).join('')
-        : `<div class="empty-state big">🎉<br>Inbox zero.<br><span class="muted">Share something to the Home Assistant app on your phone to fill it again.</span></div>`);
+    drawInbox();
+}
+
+function drawInbox() {
+    const grid = document.getElementById('in-grid');
+    grid.className = inbox.view === 'list' ? 'row-list boxed' : 'card-grid';
+    const empty = inbox.q || inbox.purpose
+        ? '<div class="empty-state">Nothing in the inbox matches.</div>'
+        : `<div class="empty-state big">🎉<br>Inbox zero.<br><span class="muted">Share something to the Home Assistant app on your phone to fill it again.</span></div>`;
+    fill('in-grid', inbox.items.length ? inbox.items.map(it => inbox.view === 'list' ? rowItem(it, {dates: true}) : card(it)).join('') : empty);
     pager('in-more', inbox.items.length, inbox.total, () => loadInbox(true));
 }
 
 function settleInbox() {
     // A card that was handled slides out; the rest close up
     setTimeout(() => {
-        document.querySelectorAll('#in-grid .card.leaving').forEach(el => {
+        document.querySelectorAll('#in-grid [data-id].leaving').forEach(el => {
             inbox.items = inbox.items.filter(it => it.id !== Number(el.dataset.id));
             el.remove();
         });
@@ -284,11 +337,9 @@ onTab('library', async () => {
     if (skeleton('library', `
         <div class="search-row">
             <input class="input" id="lib-q" type="search" placeholder="Search titles, notes, summaries and the saved text of every page…  ( / )" autocomplete="off" spellcheck="false">
-            <select class="select" id="lib-sort" aria-label="Order">
-                <option value="new">Newest first</option><option value="old">Oldest first</option>
-                <option value="priority">★ First</option><option value="date">By date</option><option value="touched">Last changed</option>
-            </select>
+            <select class="select" id="lib-sort" aria-label="Order">${SORT_OPTIONS}</select>
             <div class="tabs" id="lib-view"></div>
+            <button type="button" class="btn" id="lib-surprise" title="Open a random item of those shown (r)">🎲 Surprise me</button>
         </div>
         <div class="filters lib-filters">
             <select class="select" id="lib-whose" aria-label="Whose"></select>
@@ -303,10 +354,8 @@ onTab('library', async () => {
         </div>
         <div id="lib-grid"></div>
         <div class="pager" id="lib-more"></div>`)) {
-        const q = document.getElementById('lib-q');
-        let timer = null;
-        q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { library.q = q.value; loadLibrary(); }, 250); });
-        q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { q.value = ''; library.q = ''; loadLibrary(); q.blur(); } });
+        bindSearch(document.getElementById('lib-q'), (q) => { library.q = q; loadLibrary(); });
+        document.getElementById('lib-surprise').onclick = () => surprise(libraryParams()).catch(e => toast(e.message));
         document.getElementById('lib-sort').onchange = (e) => { library.sort = e.target.value; loadLibrary(); };
         ['category', 'source', 'purpose'].forEach(k => {
             document.getElementById('lib-' + k).onchange = (e) => { library[k] = e.target.value; loadLibrary(); };
@@ -316,17 +365,23 @@ onTab('library', async () => {
         document.getElementById('lib-whose').onchange = (e) => { library.whose = e.target.value; loadLibrary(); };
         document.getElementById('lib-dated').onclick = () => { library.dated = !library.dated; loadLibrary(); };
     }
-    document.getElementById('lib-q').value = library.q;
+    showSearch('lib-q', library.q);
     document.getElementById('lib-sort').value = library.sort;
     await loadLibrary(false, true);
 });
 
-async function loadLibrary(more, keep) {
-    const offset = more ? library.items.length : 0;
-    const limit = keep ? keepCount(library.items, 60) : '60';
-    const params = new URLSearchParams({sort: library.sort, limit, offset: String(offset)});
+function libraryParams() {
+    const params = new URLSearchParams({sort: library.sort});
     ['q', 'whose', 'status', 'category', 'source', 'purpose', 'tag'].forEach(k => { if (library[k]) params.set(k, library[k]); });
     if (library.dated) params.set('dated', '1');
+    return params;
+}
+
+async function loadLibrary(more, keep) {
+    const offset = more ? library.items.length : 0;
+    const params = libraryParams();
+    params.set('limit', keep ? keepCount(library.items, 60) : '60');
+    params.set('offset', String(offset));
     const result = await api('items?' + params);
     library.items = more ? library.items.concat(result.items) : result.items;
     library.total = result.total;
