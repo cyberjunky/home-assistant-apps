@@ -207,6 +207,19 @@ def test_parse_system_output():
     assert values["wifi_rx_dropped"] == 4448
 
 
+def test_parse_system_output_of_a_toon_2():
+    """A Toon 2 has no /proc/net/wireless, and its bus may not be found."""
+    output = (
+        "1000.00 900.00\n1.21 1.1 1.0 1/135 23888\nMemFree:  161000 kB\nNow: 1794134794\n"
+        "Wifi: \n wlan0: 637624126 1512153    0    7    0     0          0     60009\n"
+    )
+    values = parse_system(output)
+    assert values["wifi_rx_dropped"] == 7
+    assert "wifi_signal" not in values
+    assert "bus_threads" not in values
+    assert "bus_fds" not in values
+
+
 def test_parse_system_survives_garbage():
     assert parse_system("") == {}
     assert parse_system("nonsense\nmore\nWeb:\nWifi: x\n") == {}

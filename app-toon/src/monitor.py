@@ -47,8 +47,11 @@ SYSTEM_COMMAND = (
     'echo "Now: $(date +%s)"; '
     "grep VmRSS /proc/$(pidof qt-gui)/status; "
     'echo "Web: $(grep VmRSS /proc/$(pidof lighttpd)/status)"; '
-    "P=$(ps | awk '/[{]hcb_comm[}]/ {print $1; exit}'); "
-    'echo "BusThreads: $(grep Threads /proc/$P/status)"; '
+    # A Toon 2's ps shows plain hcb_comm, a Toon 1's shows {hcb_comm}
+    "P=$(pidof hcb_comm); P=${P%% *}; "
+    "[ -n \"$P\" ] || P=$(ps | awk '/[{]hcb_comm[}]/ {print $1; exit}'); "
+    # Without the bus's PID, ls /proc//fd would count 0 open files
+    '[ -n "$P" ] && echo "BusThreads: $(grep Threads /proc/$P/status)" && '
     'echo "BusFds: $(ls /proc/$P/fd | wc -l)"; '
     'echo "Wifi: $(grep wlan0 /proc/net/wireless)"; '
     "grep wlan0 /proc/net/dev"
