@@ -328,6 +328,35 @@ def test_mqtt_payload_and_discovery(database):
     assert connected["state_topic"] == "toon/00-00-000-000/link"
 
 
+def test_mqtt_codes_are_whole_or_named(database):
+    monitor = make_monitor(database)
+    monitor.set_value("program_state", "2")
+    monitor.set_value("active_state", "-1")
+    monitor.set_value("boiler_error_code", "255")
+    monitor.set_value("bus_threads", 36)
+    payload = state_payload(monitor)
+    assert payload == {
+        "program_state": "temporary_change",
+        "active_state": "manual",
+        "boiler_error_code": 255,
+        "bus_threads": 36,
+    }
+    assert isinstance(payload["boiler_error_code"], int)
+    monitor.set_value("active_state", "7")
+    assert "active_state" not in state_payload(monitor)
+
+
+def test_mqtt_discovery_of_named_codes():
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    preset = messages["homeassistant/sensor/toon_00_00_000_000/active_state/config"]
+    assert preset["device_class"] == "enum"
+    assert preset["options"] == ["manual", "comfort", "home", "sleep", "away", "holiday"]
+    assert "state_class" not in preset
+    climate = messages["homeassistant/climate/toon_00_00_000_000/thermostat/config"]
+    assert "== 'off'" in climate["mode_state_template"]
+    assert "['comfort', 'home', 'sleep', 'away']" in climate["preset_mode_value_template"]
+
+
 def test_mqtt_missing_value_is_no_value():
     """A numeric sensor refuses the text "unknown"; "None" is no value."""
     messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
