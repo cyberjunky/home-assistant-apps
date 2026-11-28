@@ -150,7 +150,7 @@ async function loadHealthCharts() {
     HEALTH_CHARTS.forEach((c, i) => {
         const metrics = app.status.metrics;
         const series = c.series.map((key, s) => ({
-            name: metrics[key].name.replace(/^Toon /, ''), color: color(SERIES_COLORS[s]),
+            name: metrics[key].name, color: color(SERIES_COLORS[s]),
             values: grid(data[key], start, end, step, Math.max(1800, step * 2)),
         }));
         lineChart(document.getElementById(`health-${i}`), {x: xs, series, xTicks: ticks, formatX: fmtDateTime, formatY: c.format, height: 150, empty: 'No values in this period yet'});

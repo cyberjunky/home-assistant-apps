@@ -376,6 +376,12 @@ def test_mqtt_binary_device_classes():
     assert "icon" not in messages[binary("opentherm_error")]
 
 
+def test_mqtt_names_dont_repeat_the_device_name():
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    assert messages["homeassistant/sensor/toon_00_00_000_000/uptime/config"]["name"] == "Uptime"
+    assert not [config["name"] for config in messages.values() if config["name"].startswith("Toon")]
+
+
 @pytest.mark.parametrize(
     ("arch_conf", "model"),
     [
