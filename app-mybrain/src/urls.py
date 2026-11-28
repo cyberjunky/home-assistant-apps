@@ -46,6 +46,23 @@ SITE_TRACKING = {
     "youtube.com": {"pp", "ab_channel", "feature"},
 }
 
+# Shops whose product is in the path: everything after "?" is about how you got there (search,
+# affiliate, ads), so it is left out when comparing. AliExpress and Amazon are written as their
+# product number, since the same product has many paths there
+SHOP_PATH_ONLY = {
+    "bol.com",
+    "coolblue.nl",
+    "coolblue.be",
+    "marktplaats.nl",
+    "ebay.com",
+    "ebay.nl",
+    "ebay.de",
+    "ebay.co.uk",
+}
+ALIEXPRESS_ITEM = re.compile(r"/item/(\d+)\.html")
+AMAZON_HOST = re.compile(r"^amazon\.(com|nl|de|co\.uk|fr|es|it|be|se|pl|com\.be)$")
+AMAZON_PRODUCT = re.compile(r"/(?:dp|gp/product|gp/aw/d)/([A-Z0-9]{10})(?:[/?]|$)")
+
 # Hosts written one way: the mobile, old and short forms of a site point at the same thing
 HOST_ALIASES = {
     "twitter.com": "x.com",
@@ -202,6 +219,14 @@ def normalize(url: str) -> str:
         query = [("v", path.split("/")[2]), *query]
         path = "/watch"
 
+    aliexpress = host in ("aliexpress.com", "aliexpress.us") or host.endswith(".aliexpress.com")
+    if aliexpress and (match := ALIEXPRESS_ITEM.search(path)):
+        return f"https://aliexpress.com/item/{match.group(1)}.html"
+    if AMAZON_HOST.match(host) and (match := AMAZON_PRODUCT.search(path)):
+        return f"https://{host}/dp/{match.group(1)}"
+    if host in SHOP_PATH_ONLY:
+        query = []
+
     site_drop = next((SITE_TRACKING[p] for p in _parents(host) if p in SITE_TRACKING), set())
     kept = [
         (k, v)
@@ -245,6 +270,9 @@ SHORTENERS = {
     "cutt.ly",
     "s.id",
     "amzn.to",
+    "amzn.eu",
+    "a.aliexpress.com",
+    "s.click.aliexpress.com",
     "a.co",
     "dlvr.it",
     "trib.al",

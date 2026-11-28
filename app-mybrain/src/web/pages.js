@@ -201,7 +201,7 @@ function eventRow(ev) {
     const clickable = ev.item_id && ev.title !== null && ev.title !== undefined;
     return `<div class="event${clickable ? ' clickable' : ''}"${clickable ? ` data-item="${ev.item_id}"` : ''}>
         <span class="t">${fmtTime(ev.at)}</span><span class="k ${kind}">${escapeHtml(label)}</span>
-        <span class="x">${ev.source ? `<span class="src-dot" style="background:${sourceColor(ev.source)}"></span>` : ''}${escapeHtml(title.slice(0, 120))}${ev.what === 'sorted' || ev.what === 'edited' || ev.what === 'shared again' ? ` <span class="muted">· ${escapeHtml(ev.detail)}</span>` : ''}</span></div>`;
+        <span class="x">${ev.source ? `<span class="src-dot" style="background:${sourceColor(ev.source)}"></span>` : ''}${escapeHtml(title.slice(0, 120))}${ev.what === 'sorted' || ev.what === 'edited' || ev.what === 'shared again' ? ` <span class="muted">· ${escapeHtml(eventDetail(ev))}</span>` : ''}</span></div>`;
 }
 
 // =====================================================================
@@ -466,9 +466,35 @@ onTab('info', () => {
             ${infoRow('Being read', num(s.queue))}
             ${infoRow('Database', fmtBytes(s.database_size))}
             ${infoRow('Read pages', s.config.fetch_pages ? 'yes: title, picture and text are kept, so a link that dies is still findable' : 'off in the options')}
-            <div class="detail-actions"><a class="btn btn-small" href="api/export" download>⇩ Export everything (JSON)</a></div>
+            <div class="detail-actions"><a class="btn btn-small" href="api/export.csv" download>⇩ Export to CSV</a><a class="btn btn-small" href="api/export" download>⇩ Export everything (JSON)</a></div>
+            <p class="muted">CSV is for a spreadsheet: one row per item with its link, note, category, tags and dates. JSON has everything, the page text too.</p>
             <p class="muted">Everything stays in this app's storage on your Home Assistant, and is in its backups. Links into your home network are never fetched.</p>
+            <div class="danger-zone">
+                <div class="section-title">Danger zone</div>
+                <p class="panel-sub">Deletes all your items, with their pictures and history. What others in the household saved stays, and so do the app options. Export first if you may want them back.</p>
+                <button type="button" class="btn btn-danger" id="delete-all">Delete all my items</button>
+            </div>
         </div></div>
     </div>
     <div class="muted version-line">MyBrain ${escapeHtml(s.version)}</div>`);
+    document.getElementById('delete-all').onclick = deleteAllMine;
 });
+
+// Danger zone: all of this person's items. Others' items and the options stay
+async function deleteAllMine() {
+    const ok = await confirmDialog({
+        title: 'Delete all your items?',
+        message: 'Every item you saved is removed, with its picture, its history and its calendar entry. <b>This cannot be undone.</b><br><br>What others in the household saved stays, and so do the app options. Shares from your phone after this start a new collection.',
+        confirmLabel: 'Delete all my items', danger: true, typeToConfirm: 'DELETE',
+    });
+    if (!ok) return;
+    try {
+        const result = await apiPost('data/delete', {confirm: 'DELETE'});
+        toast(`Deleted ${num(result.deleted)} items`, 'success');
+    } catch (e) {
+        toast(e.message);
+        return;
+    }
+    await refreshStatus();
+    renderActive();
+}

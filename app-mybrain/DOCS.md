@@ -180,7 +180,7 @@ categories:
 
 ## Your data
 
-Everything is in the app's own storage: a SQLite database and a folder of thumbnails, part of Home Assistant's backups of the app. A few thousand items with their page text take some tens of megabytes. **Info → Export everything** downloads all your items as JSON. Private means private from the other users in the app; whoever can make or read backups of Home Assistant can read everything.
+Everything is in the app's own storage: a SQLite database and a folder of thumbnails, part of Home Assistant's backups of the app. A few thousand items with their page text take some tens of megabytes. **Info → Export to CSV** downloads your items as a spreadsheet (one row per item: link, note, category, tags, dates); **Export everything (JSON)** has all of it, the page text too. The **Danger zone** on Info deletes all your own items, with their pictures and history, after you type DELETE; what others saved stays. Private means private from the other users in the app; whoever can make or read backups of Home Assistant can read everything.
 
 See [SECURITY.md](SECURITY.md) for what leaves your Home Assistant: the sites of the links you save, FixTweet for posts on X, and with AI sorting on, the start of each item to the AI service you chose.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+**After updating:** to merge shop items saved twice before this version, open one and press **⟳ Read again**.
+
+- **The same product is one item:** AliExpress and Amazon links are compared by product number, and bol.com, Coolblue, eBay and Marktplaats links without what comes after "?", so a product found through two searches is no longer saved twice. AliExpress' and Amazon's short share links (a.aliexpress.com, amzn.eu) are followed.
+- **Export to CSV** on Info: one row per item with its link, note, category, tags and dates, for a spreadsheet.
+- **Danger zone** on Info: delete all your own items, with their pictures and history, after typing DELETE. What others saved stays.
+- **An item's history is readable:** each line has the time, and says "Shared from <your phone>", "From the browser" or "Added with + Add" instead of "share", and "by the AI" instead of "by ai".
+
 ## 0.1.3
 
 **After updating:** open an item that has no picture (AliExpress, for example) and press **⟳ Read again**.

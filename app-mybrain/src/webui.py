@@ -6,6 +6,8 @@ their private items. Changes are accepted as JSON only, so another site can't se
 """
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import os
@@ -38,6 +40,44 @@ async def ingress_only(request: web.Request, handler):
     return await handler(request)
 
 
+CSV_COLUMNS = [
+    ("id", lambda i: i.get("id")),
+    ("saved", lambda i: _when(i.get("created_at"))),
+    ("status", lambda i: i.get("status")),
+    ("title", lambda i: i.get("title")),
+    ("link", lambda i: i.get("url")),
+    ("note", lambda i: i.get("note")),
+    ("summary", lambda i: i.get("summary")),
+    ("category", lambda i: i.get("category")),
+    ("tags", lambda i: " ".join(f"#{t}" for t in i.get("tags") or [])),
+    ("purpose", lambda i: i.get("purpose")),
+    ("priority", lambda i: {0: "low", 2: "high"}.get(i.get("priority"), "normal")),
+    ("due", lambda i: i.get("due")),
+    ("on", lambda i: i.get("happens_on")),
+    ("source", lambda i: i.get("source")),
+    ("site", lambda i: i.get("site")),
+    ("author", lambda i: i.get("author")),
+    ("household", lambda i: "" if i.get("private") else "shared"),
+    ("times saved", lambda i: i.get("shares")),
+    ("opened", lambda i: _when(i.get("opened_at"))),
+    ("done", lambda i: _when(i.get("done_at"))),
+]
+
+
+def _when(ts) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)) if ts else ""
+
+
+def items_csv(items: list[dict]) -> str:
+    """Items as CSV: a header row, then one row per item, local times, tags as #words."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([name for name, _ in CSV_COLUMNS])
+    for item in items:
+        writer.writerow(["" if (v := get(item)) is None else v for _, get in CSV_COLUMNS])
+    return out.getvalue()
+
+
 def viewer(request: web.Request) -> tuple[str, str]:
     """The Home Assistant user looking at the page: (id, name), or ('', '') when unknown."""
     user = request.headers.get("X-Remote-User-Id", "")
@@ -65,6 +105,7 @@ class WebUI:
         add("/api/stats", self._stats)
         add("/api/history", self._history)
         add("/api/export", self._export)
+        add("/api/export.csv", self._export_csv)
         add("/thumbs/{name}", self._thumb)
         post = self.app.router.add_post
         post("/api/add", self._add)
@@ -74,6 +115,7 @@ class WebUI:
         post("/api/item/delete", self._delete)
         post("/api/item/copy", self._copy)
         post("/api/bulk", self._bulk)
+        post("/api/data/delete", self._delete_all)
         DonatePrompt(DATA_DIR / "donate_prompt.json").add_routes(self.app)
         self.app.router.add_static("/static", WEB_DIR)
 
@@ -187,8 +229,8 @@ class WebUI:
         user = self._who(request)
         return web.json_response({"events": await asyncio.to_thread(self.store.history, user, limit, before_at)})
 
-    async def _export(self, request: web.Request) -> web.Response:
-        """Everything this user saved, as one JSON file to keep."""
+    async def _all_mine(self, request: web.Request) -> list[dict]:
+        """Everything this user saved, in pages of 500."""
         user = self._who(request)
         result = await asyncio.to_thread(self.store.search, viewer=user, limit=500)
         items, offset = list(result["items"]), 500
@@ -196,11 +238,27 @@ class WebUI:
             more = await asyncio.to_thread(self.store.search, viewer=user, limit=500, offset=offset)
             items += more["items"]
             offset += 500
+        return items
+
+    async def _export(self, request: web.Request) -> web.Response:
+        """Everything this user saved, as one JSON file to keep."""
+        items = await self._all_mine(request)
         stamp = time.strftime("%Y%m%d-%H%M")
         return web.Response(
             text=json.dumps({"app": "MyBrain", "version": APP_VERSION, "exported_at": time.time(), "items": items}),
             content_type="application/json",
             headers={"Content-Disposition": f'attachment; filename="mybrain-{stamp}.json"'},
+        )
+
+    async def _export_csv(self, request: web.Request) -> web.Response:
+        """Everything this user saved, one row per item, for a spreadsheet."""
+        items = await self._all_mine(request)
+        stamp = time.strftime("%Y%m%d-%H%M")
+        return web.Response(
+            body=items_csv(items).encode("utf-8-sig"),  # the BOM makes Excel read it as UTF-8
+            content_type="text/csv",
+            charset="utf-8",
+            headers={"Content-Disposition": f'attachment; filename="mybrain-{stamp}.csv"'},
         )
 
     async def _thumb(self, request: web.Request) -> web.StreamResponse:
@@ -286,6 +344,17 @@ class WebUI:
         except LookupError as e:
             return web.json_response({"error": str(e)}, status=404)
         return web.json_response({"ok": True})
+
+    async def _delete_all(self, request: web.Request) -> web.Response:
+        """The danger zone: delete all of this user's items. The page asks for DELETE to be typed; so does this."""
+        body = await self._change_body(request)
+        if body.get("confirm") != "DELETE":
+            return web.json_response({"error": "Type DELETE to confirm"}, status=400)
+        try:
+            count = await self.brain.delete_all(self._who(request))
+        except PermissionError as e:
+            return web.json_response({"error": str(e)}, status=403)
+        return web.json_response({"ok": True, "deleted": count})
 
     async def _copy(self, request: web.Request) -> web.Response:
         """Save someone else's public item to your own collection."""
