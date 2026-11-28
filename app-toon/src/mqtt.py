@@ -92,16 +92,16 @@ def state_payload(monitor: ToonMonitor) -> dict:
 
 
 def discovery_messages(
-    serial: str, version: str, prefix: str, base: str, controls: bool = True
-) -> list[tuple[str, dict]]:
-    """Topic and payload of every entity."""
+    serial: str, version: str, prefix: str, base: str, controls: bool = True, model: str | None = None
+) -> list[tuple[str, dict | None]]:
+    """Topic and payload of every entity; None removes it."""
     node = "toon_" + "".join(c if c.isalnum() else "_" for c in serial).lower()
     state_topic = f"{base}/{serial}/state"
     device = {
         "identifiers": [node],
         "name": "Toon",
         "manufacturer": "Quby",
-        "model": "Toon",
+        "model": model or "Toon",
         "serial_number": serial,
         "sw_version": version,
     }
@@ -114,6 +114,11 @@ def discovery_messages(
     }
     messages = []
     for metric in PUBLISHED:
+        component = "binary_sensor" if metric.binary else "sensor"
+        topic = f"{prefix}/{component}/{node}/{metric.key}/config"
+        if model and metric.only_on and metric.only_on != model:
+            messages.append((topic, None))
+            continue
         config = {
             **common,
             "name": metric.name,
@@ -132,8 +137,7 @@ def discovery_messages(
             config["entity_category"] = "diagnostic"
         if not metric.enabled:
             config["enabled_by_default"] = False
-        component = "binary_sensor" if metric.binary else "sensor"
-        messages.append((f"{prefix}/{component}/{node}/{metric.key}/config", config))
+        messages.append((topic, config))
     messages.append(
         (
             f"{prefix}/binary_sensor/{node}/connected/config",
@@ -278,13 +282,15 @@ class MqttPublisher:
         if not serial:
             return
         version = self.monitor.info.get("vers", "")
-        if self._discovered != f"{serial}/{version}":
-            self._discovered = f"{serial}/{version}"
+        model = self.monitor.model
+        if self._discovered != f"{serial}/{version}/{model}":
+            self._discovered = f"{serial}/{version}/{model}"
             messages = discovery_messages(
-                serial, version, self.config.mqtt_discovery_prefix, self.base, not self.config.read_only
+                serial, version, self.config.mqtt_discovery_prefix, self.base, not self.config.read_only, model
             )
+            # An empty retained config removes the entity from Home Assistant
             for topic, config in messages:
-                self._client.publish(topic, json.dumps(config), qos=1, retain=True)
+                self._client.publish(topic, "" if config is None else json.dumps(config), qos=1, retain=True)
 
         link = "online" if self.monitor.connected else "offline"
         if link != self._link:
