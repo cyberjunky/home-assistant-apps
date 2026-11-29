@@ -202,3 +202,9 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px s
     .mm-part { height: auto; max-height: none; }
 }
 .mm-part-tools .tagchip { border: var(--card-border); border-radius: 12px; padding: 2px 10px; font-size: 12px; }
+
+/* The search row: the order menu, the view buttons and Surprise me as tall as the search box (36px) */
+.search-row { align-items: center; }
+.search-row .select, .search-row .btn { height: 36px; }
+.search-row .select { font-size: 13px; padding: 0 8px 0 12px; }
+.search-row .tabs .tab { height: 30px; }
