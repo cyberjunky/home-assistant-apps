@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9
+
+**After updating:** reload the MyBrain page once.
+
+- **The search row lines up:** on the Inbox and the Library the order menu, the view buttons and Surprise me are as tall as the search box.
+
 ## 0.1.8
 
 **After updating:** reload the MyBrain page once.
