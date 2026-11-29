@@ -518,3 +518,6 @@ table.data.bk-cal td.bk-cell { text-align: center; padding: 4px 2px; }
     .topbar > nav.tabs { order: 1; flex: 1 1 100%; }
     nav.tabs .tab { flex: 1 0 auto; padding: 0 8px; }
 }
+
+/* SMART: an attribute at its failure threshold */
+table.data tr.row-bad td { color: var(--danger-color); font-weight: 500; }

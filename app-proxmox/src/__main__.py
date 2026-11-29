@@ -35,6 +35,7 @@ async def main() -> int:
     services = [
         asyncio.create_task(webui.start(), name="webui"),
         asyncio.create_task(cluster.run(), name="cluster"),
+        asyncio.create_task(cluster.run_smart(), name="smart"),
         *(asyncio.create_task(server.run(), name=f"pbs-{server.name}") for server in backup_servers),
     ]
 

@@ -27,6 +27,16 @@ configuration:
       Change nothing on the cluster. Turn off to start and stop guests, edit
       firewall rules and move guests to another VLAN from the dashboard (the
       token needs the rights for it too).
+  smart_temp_warning:
+    name: Disk temperature warning (°C)
+    description: >-
+      A disk at this temperature or warmer is a warning; 10 °C more is a
+      problem. Most disks are rated for 60 to 70 °C.
+  smart_wear_warning:
+    name: SSD wear warning (% used)
+    description: >-
+      An SSD that has used this much of its rated writes is a warning; 100 %
+      is a problem.
   pbs:
     name: Proxmox Backup Servers
     description: >-

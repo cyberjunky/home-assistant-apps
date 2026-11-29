@@ -29,6 +29,10 @@ So you know what is at stake:
   app does.
 - **A token for a Proxmox Backup Server** (optional), kept and used the same
   way, only sent to that server. The `Audit` role DOCS.md gives it only reads.
+- **Home Assistant.** The app sets `sensor.proxmox_disk_health` and fires the
+  `proxmox_disk_problem` event through Home Assistant's API (`homeassistant_api`),
+  with the disks' node names, models, serial numbers and SMART problems. It
+  reads nothing from Home Assistant.
 - **Certificates.** Proxmox nodes use self-signed certificates, so by default
   the app does not check them (`verify_ssl: false`). Anyone who can intercept
   traffic between Home Assistant and the nodes could then read the token. Keep

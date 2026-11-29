@@ -75,6 +75,7 @@ twice.
 ## Supported Features
 
 - 🏢 **Datacenter at a glance** — Quorum, nodes, guests, CPU, memory and storage, Ceph and HA, and the cluster's history from an hour to a year
+- 💽 **Disk health** — smartctl's view of every disk every hour: reallocated and pending sectors, uncorrectable errors, cable errors, NVMe warnings, wear and temperature against thresholds you set; a sensor in Home Assistant and an event when a disk gets worse
 - 🩺 **Health checks** — Failing or worn disks, degraded or full ZFS pools, stopped services, failed tasks and replication, guests in no backup job, updates
 - 🖥️ **Nodes and guests** — Every number Proxmox has, with history; hardware, disks, services and updates per node; network devices, addresses, disks, snapshots and backups per guest
 - 💾 **Storage** — Usage with a forecast of when it is full, replication jobs
