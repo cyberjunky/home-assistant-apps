@@ -22,6 +22,7 @@
             <button type="button" class="tab" data-tab="overview" onclick="switchTab('overview')">Overview</button>
             <button type="button" class="tab" data-tab="inbox" onclick="switchTab('inbox')">Inbox<span class="tab-count" id="nav-inbox"></span></button>
             <button type="button" class="tab" data-tab="library" onclick="switchTab('library')">Library</button>
+            <button type="button" class="tab" data-tab="mindmap" onclick="switchTab('mindmap')">Mind map</button>
             <button type="button" class="tab" data-tab="history" onclick="switchTab('history')">History</button>
             <span class="tab-sep" aria-hidden="true"></span>
             <button type="button" class="tab" data-tab="info" onclick="switchTab('info')" title="Info"><span class="tab-label">Info</span><span class="tab-icon" aria-hidden="true">ⓘ</span></button>
@@ -43,6 +44,7 @@
                 <div id="tab-overview" class="tab-content"></div>
                 <div id="tab-inbox" class="tab-content"></div>
                 <div id="tab-library" class="tab-content"></div>
+                <div id="tab-mindmap" class="tab-content"></div>
                 <div id="tab-history" class="tab-content"></div>
                 <div id="tab-info" class="tab-content"></div>
             </div>
@@ -58,6 +60,7 @@
     <script src="static/charts.js?v=__VERSION__"></script>
     <script src="static/mybrain.js?v=__VERSION__"></script>
     <script src="static/pages.js?v=__VERSION__"></script>
+    <script src="static/mindmap.js?v=__VERSION__"></script>
     <script src="static/main.js?v=__VERSION__"></script>
     <script src="static/donate.js?v=__VERSION__" data-app="MyBrain" data-api="api/donate"></script>
 </body>

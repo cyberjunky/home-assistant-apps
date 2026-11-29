@@ -640,3 +640,32 @@ def test_surprise_me_picks_one_of_those_that_match(store):
     picks = {store.search(viewer="u-ron", q="garden", sort="random", limit=1)["items"][0]["title"] for _ in range(40)}
     assert len(picks) > 1  # not always the same one
     assert all(int(t.split()[1]) % 2 for t in picks)  # only matching items, and only your own
+
+
+def test_mind_map_counts_tags_and_latest_per_category(store):
+    for n in range(5):
+        store.add(
+            {
+                "kind": "note",
+                "title": f"tech {n}",
+                "category": "Tech",
+                "tags": ["python", "ai"] if n % 2 else ["python"],
+                "owner": "u-ron",
+            }
+        )
+    store.add({"kind": "note", "title": "work", "category": "Work", "tags": ["planning"], "owner": "u-ron"})
+    store.add({"kind": "note", "title": "anne's", "category": "Tech", "owner": "u-anne", "private": 1})
+    result = store.mind_map("u-ron", per_category=3)
+    cats = {c["name"]: c for c in result["categories"]}
+    assert result["total"] == 6 and cats["Tech"]["n"] == 5 and cats["Work"]["n"] == 1
+    assert [t["name"] for t in cats["Tech"]["tags"]] == ["python", "ai"]
+    assert len(cats["Tech"]["items"]) == 3  # the latest few, for the beads
+    assert all(i["title"].startswith("tech") for i in cats["Tech"]["items"])  # never someone else's private item
+
+
+def test_search_takes_several_categories(store):
+    for cat in ("Tech", "Work", "News"):
+        store.add({"kind": "note", "title": cat, "category": cat, "owner": "u-ron"})
+    assert store.search(viewer="u-ron", category=["Tech", "Work"])["total"] == 2
+    assert store.search(viewer="u-ron", category=["News"])["total"] == 1
+    assert store.search(viewer="u-ron", category="News")["total"] == 1

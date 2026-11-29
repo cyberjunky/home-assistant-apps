@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.7
+
+**After updating:** reload the MyBrain page once, so the browser picks up the new pages.
+
+- **🧠 Mind map:** a new page with your library on a 3D brain you turn all the way round. Every category sits on the part of the brain that does that kind of work (Tech on the prefrontal cortex, Home Assistant on the brainstem that runs everything on its own, recipes on the insula that tastes), each with its name and what it does; each saved item is a bead on its part. It opens in X-ray, so the parts inside show. Click a part and its items open on the right half, to search, filter by topic and open.
+- **Compact view:** besides cards and a list, the Inbox and the Library show compact cards, five across: the picture, the title and the category, with the buttons as icons.
+- **The Library has a header** like the other pages, with how many items there are; on the Inbox, Surprise me sits at the end of the search row, as on the Library.
+
 ## 0.1.6
 
 **After updating:** nothing to do.

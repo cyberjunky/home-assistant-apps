@@ -153,13 +153,13 @@ function card(item, opts) {
     const lock = !mine ? '' : item.private && sharing ? '<span class="badge private" title="Private: only you see it">🔒</span>'
         : !item.private && !sharing && item.owner ? '<span class="badge shared" title="Shared with the household">👪</span>' : '';
     const actions = !mine
-        ? `<button type="button" class="act" data-act="copy" title="Save it to your own MyBrain">+ Save to mine</button>`
+        ? `<button type="button" class="act" data-act="copy" title="Save it to your own MyBrain">+<span class="lbl"> Save to mine</span></button>`
         : item.status === 'done' || item.status === 'archived'
-        ? `<button type="button" class="act" data-act="inbox" title="Back to the inbox (i)">↩ Inbox</button>`
-        : `<button type="button" class="act" data-act="done" title="Done with it (d)">✓ Done</button>`
-          + (item.status === 'later' ? `<button type="button" class="act" data-act="inbox" title="Back to the inbox (i)">↩ Inbox</button>`
-                                     : `<button type="button" class="act" data-act="later" title="Keep for later (l)">⏱ Later</button>`)
-          + `<button type="button" class="act" data-act="archived" title="Not needed (a)">🗄 Archive</button>`;
+        ? `<button type="button" class="act" data-act="inbox" title="Back to the inbox (i)">↩<span class="lbl"> Inbox</span></button>`
+        : `<button type="button" class="act" data-act="done" title="Done with it (d)">✓<span class="lbl"> Done</span></button>`
+          + (item.status === 'later' ? `<button type="button" class="act" data-act="inbox" title="Back to the inbox (i)">↩<span class="lbl"> Inbox</span></button>`
+                                     : `<button type="button" class="act" data-act="later" title="Keep for later (l)">⏱<span class="lbl"> Later</span></button>`)
+          + `<button type="button" class="act" data-act="archived" title="Not needed (a)">🗄<span class="lbl"> Archive</span></button>`;
     return `<article class="card${item.status === 'done' || item.status === 'archived' ? ' handled' : ''}" data-id="${item.id}" tabindex="0">
         <div class="card-media">${thumbHtml(item)}${prio}</div>
         <div class="card-body">

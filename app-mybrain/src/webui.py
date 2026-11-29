@@ -105,6 +105,7 @@ class WebUI:
         add("/api/stats", self._stats)
         add("/api/history", self._history)
         add("/api/export", self._export)
+        add("/api/mindmap", self._mind_map)
         add("/api/export.csv", self._export_csv)
         add("/thumbs/{name}", self._thumb)
         post = self.app.router.add_post
@@ -191,7 +192,7 @@ class WebUI:
             whose=whose,
             q=q.get("q", "")[:300],
             status=q.get("status", ""),
-            category=q.get("category", ""),
+            category=q.getall("category", []),
             source=q.get("source", ""),
             tag=q.get("tag", ""),
             purpose=q.get("purpose", ""),
@@ -228,6 +229,12 @@ class WebUI:
         limit = self._int(request.query.get("limit"), 200) or 200
         user = self._who(request)
         return web.json_response({"events": await asyncio.to_thread(self.store.history, user, limit, before_at)})
+
+    async def _mind_map(self, request: web.Request) -> web.Response:
+        whose = request.query.get("whose", "mine")
+        if whose not in ("mine", "everyone"):
+            raise web.HTTPBadRequest(text="whose must be mine or everyone")
+        return web.json_response(await asyncio.to_thread(self.store.mind_map, self._who(request), whose))
 
     async def _all_mine(self, request: web.Request) -> list[dict]:
         """Everything this user saved, in pages of 500."""

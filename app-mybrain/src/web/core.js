@@ -144,7 +144,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', app
 // Views. Each page gives a function that draws it; it runs when the page
 // opens and again after every poll while the page is open
 // =====================================================================
-const TABS = ['overview', 'inbox', 'library', 'history', 'info'];
+const TABS = ['overview', 'inbox', 'library', 'mindmap', 'history', 'info'];
 const pageHooks = {};
 let activeTab = null;
 
@@ -172,7 +172,7 @@ function buildChips(containerId, options, current, onChange) {
     const el = document.getElementById(containerId);
     if (!el) return;
     el.innerHTML = options.map(o =>
-        `<button type="button" class="tab chip${o.key === current ? ' active' : ''}" data-key="${o.key}">${escapeHtml(o.label)}</button>`
+        `<button type="button" class="tab chip${o.key === current ? ' active' : ''}" data-key="${o.key}"${o.title ? ` title="${escapeHtml(o.title)}" aria-label="${escapeHtml(o.title)}"` : ''}>${escapeHtml(o.label)}</button>`
     ).join('');
     el.onclick = (e) => {
         const button = e.target.closest('[data-key]');
