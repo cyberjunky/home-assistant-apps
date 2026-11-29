@@ -104,7 +104,7 @@ What you change by hand (category, tags, for, priority) stays; **✦ Sort again*
 
 ## Working through it
 
-**Inbox** — everything new, as cards or a list, with its own search box and order (newest, oldest, ★ first, by date, last changed). Each card has **✓ Done**, **⏱ Later** and **🗄 Archive**, and ★ for high priority. Open an item for all of it; there the keys `d` done, `l` later, `a` archive, `i` back to the inbox, `h` high priority, `o` open the link and `Esc` close.
+**Inbox** — everything new, as cards, compact cards (five across: picture, title and category) or a list, with its own search box and order (newest, oldest, ★ first, by date, last changed). Each card has **✓ Done**, **⏱ Later** and **🗄 Archive**, and ★ for high priority. Open an item for all of it; there the keys `d` done, `l` later, `a` archive, `i` back to the inbox, `h` high priority, `o` open the link and `Esc` close.
 
 **🎲 Surprise me** (on the Inbox and the Library, or the key `r`) opens one item at random from those the page shows, so with a search or a filter set it picks from those. Press `r` again in the item for another.
 
@@ -113,7 +113,26 @@ What you change by hand (category, tags, for, priority) stays; **✦ Sort again*
 - **Archive** — not needed after all, but findable.
 - **Delete** — gone for good (in the item).
 
-**Library** — everything, newest first, as cards or a list. The search box finds words in titles, notes, summaries, tags and the saved text of every page; each word as the start of a word, `"quoted words"` together. Filter by status, category, source, what it is for, a tag (click any #tag), or only items with a date. `/` jumps to the search box (the inbox's, when the Inbox is open).
+**Library** — everything, newest first, as cards, compact cards or a list. The search box finds words in titles, notes, summaries, tags and the saved text of every page; each word as the start of a word, `"quoted words"` together. Filter by status, category, source, what it is for, a tag (click any #tag), or only items with a date. `/` jumps to the search box (the inbox's, when the Inbox is open).
+
+**Mind map** — your library on a brain you can turn all the way round. Every category belongs to the part of the brain that does that kind of work, and each saved item is a bead on its part (hover one for its title, click it to open it). It opens in X-ray, so the parts inside show through; the button shows the solid brain.
+
+| Part | What it does | Holds |
+|---|---|---|
+| Prefrontal cortex | Reasoning and planning | Tech, Work |
+| Orbitofrontal cortex | Value and reward | Crypto & Finance, Shopping |
+| Motor cortex | Doing with your hands | Home & DIY |
+| Parietal lobe | Space and places | Travel |
+| Occipital lobe | Seeing | Entertainment |
+| Temporal lobe | Language and hearing | News |
+| Insula | Taste and gut feeling | Recipes & Food |
+| Cerebellum | Balance and practice | Health & Sport |
+| Brainstem | Runs on its own | Home Assistant |
+| Hippocampus (inside) | Making memories | Learning |
+| Amygdala (inside) | Feelings | Personal |
+| Default mode network (inside) | The wandering mind | Other, and categories of your own |
+
+Click a part (on the brain, its name or the list) and its items open on the right half: search them, filter by topic, open one, or open its category in the Library. **Topics** shows each part's most used tags instead of the beads; **Household** maps what everyone shared.
 
 **Overview** — how much is saved and handled per day or week, what is waiting by what it is for, how old the inbox is, the categories and sources (click to browse them), a row of forgotten items to rediscover (saved weeks ago, never opened, different each time), what is coming up, what is ★, the latest saves, activity and the most used tags.
 

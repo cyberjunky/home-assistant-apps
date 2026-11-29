@@ -209,6 +209,10 @@ function eventRow(ev) {
 // =====================================================================
 const inbox = {sort: stored('inbox_sort') || 'new', view: stored('inbox_view') || 'grid', q: '', purpose: '', items: [], total: 0};
 
+// How the inbox and the library show items: cards, compact cards (five across) or a list
+const VIEW_OPTIONS = [{key: 'grid', label: '▦', title: 'Cards'}, {key: 'compact', label: '⊞', title: 'Compact: more at once'}, {key: 'list', label: '☰', title: 'List'}];
+const gridClass = view => view === 'list' ? 'row-list boxed' : view === 'compact' ? 'card-grid compact' : 'card-grid';
+
 // The order menu of the inbox and the library
 const SORT_OPTIONS = `
     <option value="new">Newest first</option><option value="old">Oldest first</option>
@@ -241,15 +245,12 @@ async function surprise(params) {
 
 onTab('inbox', async () => {
     if (skeleton('inbox', `
-        <div class="page-head">
-            <div><h1>Inbox</h1><div class="muted" id="in-sub"></div></div>
-            <span class="spacer"></span>
-            <button type="button" class="btn" id="in-surprise" title="Open a random item from the inbox (r)">🎲 Surprise me</button>
-        </div>
+        <div class="page-head"><div><h1>Inbox</h1><div class="muted" id="in-sub"></div></div></div>
         <div class="search-row">
             <input class="input" id="in-q" type="search" placeholder="Search the inbox…  ( / )" autocomplete="off" spellcheck="false">
             <select class="select" id="in-sort" aria-label="Order">${SORT_OPTIONS}</select>
             <div class="tabs" id="in-view"></div>
+            <button type="button" class="btn" id="in-surprise" title="Open a random item from the inbox (r)">🎲 Surprise me</button>
         </div>
         <div class="chips-row" id="in-purpose"></div>
         <div id="in-grid" class="card-grid"></div>
@@ -257,7 +258,7 @@ onTab('inbox', async () => {
         <div class="muted key-hint">Open an item and press <kbd>d</kbd> done · <kbd>l</kbd> later · <kbd>a</kbd> archive · <kbd>h</kbd> high priority · <kbd>o</kbd> open the link · <kbd>Esc</kbd> close · <kbd>r</kbd> surprise me</div>`)) {
         bindSearch(document.getElementById('in-q'), (q) => { inbox.q = q; loadInbox(); });
         document.getElementById('in-sort').onchange = (e) => { inbox.sort = e.target.value; store('inbox_sort', inbox.sort); loadInbox(); };
-        buildChips('in-view', [{key: 'grid', label: '▦'}, {key: 'list', label: '☰'}], inbox.view, (k) => { inbox.view = k; store('inbox_view', k); drawInbox(); });
+        buildChips('in-view', VIEW_OPTIONS, inbox.view, (k) => { inbox.view = k; store('inbox_view', k); drawInbox(); });
         document.getElementById('in-surprise').onclick = () => surprise(inboxParams()).catch(e => toast(e.message));
         bindItems(document.getElementById('in-grid'), settleInbox);
     }
@@ -297,7 +298,7 @@ async function loadInbox(more, keep) {
 
 function drawInbox() {
     const grid = document.getElementById('in-grid');
-    grid.className = inbox.view === 'list' ? 'row-list boxed' : 'card-grid';
+    grid.className = gridClass(inbox.view);
     const empty = inbox.q || inbox.purpose
         ? '<div class="empty-state">Nothing in the inbox matches.</div>'
         : `<div class="empty-state big">🎉<br>Inbox zero.<br><span class="muted">Share something to the Home Assistant app on your phone to fill it again.</span></div>`;
@@ -335,6 +336,7 @@ function browse(filters) {
 
 onTab('library', async () => {
     if (skeleton('library', `
+        <div class="page-head"><div><h1>Library</h1><div class="muted" id="lib-sub"></div></div></div>
         <div class="search-row">
             <input class="input" id="lib-q" type="search" placeholder="Search titles, notes, summaries and the saved text of every page…  ( / )" autocomplete="off" spellcheck="false">
             <select class="select" id="lib-sort" aria-label="Order">${SORT_OPTIONS}</select>
@@ -360,7 +362,7 @@ onTab('library', async () => {
         ['category', 'source', 'purpose'].forEach(k => {
             document.getElementById('lib-' + k).onchange = (e) => { library[k] = e.target.value; loadLibrary(); };
         });
-        buildChips('lib-view', [{key: 'grid', label: '▦'}, {key: 'list', label: '☰'}], library.view, (k) => { library.view = k; store('view', k); drawLibrary(); });
+        buildChips('lib-view', VIEW_OPTIONS, library.view, (k) => { library.view = k; store('view', k); drawLibrary(); });
         bindItems(document.getElementById('lib-grid'), () => setTimeout(() => loadLibrary(false, true), 260));
         document.getElementById('lib-whose').onchange = (e) => { library.whose = e.target.value; loadLibrary(); };
         document.getElementById('lib-dated').onclick = () => { library.dated = !library.dated; loadLibrary(); };
@@ -393,6 +395,7 @@ function drawLibrary() {
     const f = library.facets || {};
     const sc = f.status || {};
     const all = Object.values(sc).reduce((a, b) => a + b, 0);
+    fill('lib-sub', library.q ? `${num(all)} ${all === 1 ? 'item' : 'items'} with “${escapeHtml(library.q)}”` : `${num(all)} ${all === 1 ? 'item' : 'items'} in all`);
     buildChips('lib-status', [
         {key: 'open', label: `Open ${num((sc.inbox || 0) + (sc.later || 0))}`},
         {key: 'inbox', label: `Inbox ${num(sc.inbox || 0)}`},
@@ -426,7 +429,7 @@ function drawLibrary() {
     tagEl.onclick = () => { library.tag = ''; loadLibrary(); };
     fill('lib-count', `${num(library.total)} ${library.total === 1 ? 'item' : 'items'}${library.q ? ` for “${escapeHtml(library.q)}”` : ''}`);
     const grid = document.getElementById('lib-grid');
-    grid.className = library.view === 'list' ? 'row-list boxed' : 'card-grid';
+    grid.className = gridClass(library.view);
     fill('lib-grid', library.items.length
         ? library.items.map(it => library.view === 'list' ? rowItem(it, {dates: true}) : card(it, {showStatus: true})).join('')
         : `<div class="empty-state big">${library.q ? 'Nothing matches. Words are matched as the start of a word; try fewer.' : 'Nothing here.'}</div>`);

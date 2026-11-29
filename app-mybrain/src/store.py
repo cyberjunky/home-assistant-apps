@@ -279,6 +279,37 @@ class Store:
                 self._db.commit()
         return item
 
+    def mind_map(self, viewer: str, whose: str = "mine", per_category: int = 60) -> dict:
+        """For the mind map: per category how many items, its most used tags and its latest items."""
+        sql, scope_args = self.scope(viewer, whose)
+        with self._lock:
+            counts = self._db.execute(
+                f"SELECT category, COUNT(*) FROM items WHERE {sql} GROUP BY category", scope_args
+            ).fetchall()
+            tags = self._db.execute(
+                f"SELECT i.category, j.value, COUNT(*) AS n FROM items i, json_each(i.tags) j "
+                f"WHERE {sql.replace('owner', 'i.owner').replace('private', 'i.private')} "
+                "GROUP BY i.category, j.value ORDER BY n DESC",
+                scope_args,
+            ).fetchall()
+            latest = self._db.execute(
+                "SELECT id, category, title, url, site, source, created_at FROM ("
+                "SELECT id, category, title, url, site, source, created_at, "
+                "ROW_NUMBER() OVER (PARTITION BY category ORDER BY created_at DESC) AS rn "
+                f"FROM items WHERE {sql}) WHERE rn <= ?",
+                [*scope_args, per_category],
+            ).fetchall()
+        out = {c: {"name": c, "n": n, "tags": [], "items": []} for c, n in counts}
+        for category, tag, n in tags:
+            if category in out and len(out[category]["tags"]) < 8:
+                out[category]["tags"].append({"name": tag, "n": n})
+        for row in latest:
+            if row["category"] in out:
+                out[row["category"]]["items"].append(
+                    {k: row[k] for k in ("id", "title", "url", "site", "source", "created_at")}
+                )
+        return {"total": sum(n for _, n in counts), "categories": list(out.values())}
+
     def delete_all_of(self, owner: str) -> tuple[int, list[str]]:
         """The danger zone: every item of one user and their history. Returns (items, thumbnails)."""
         with self._lock:
@@ -355,9 +386,12 @@ class Store:
             where.append("i.status = ?")
             args.append(status)
         for column, value in (("category", category), ("source", source), ("purpose", purpose)):
-            if value:
+            if isinstance(value, (list, tuple)) and len(value) > 1:  # several categories: a part of the mind map
+                where.append(f"i.{column} IN ({', '.join('?' for _ in value)})")
+                args.extend(value)
+            elif value:
                 where.append(f"i.{column} = ?")
-                args.append(value)
+                args.append(value[0] if isinstance(value, (list, tuple)) else value)
         if tag:
             where.append("EXISTS (SELECT 1 FROM json_each(i.tags) WHERE value = ?)")
             args.append(tag)
