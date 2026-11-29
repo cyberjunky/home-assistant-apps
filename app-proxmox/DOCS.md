@@ -38,6 +38,8 @@ pbs:
 | `verify_ssl` | `false` | Check the nodes' certificates. Proxmox's own are self-signed; turn this on when your nodes have a trusted certificate |
 | `poll_seconds` | `10` | How often the cluster's state is read. The configuration (network, firewall, disks, updates) is read every 5 minutes and right after a change |
 | `read_only` | `true` | Change nothing. Off: the power buttons, the firewall editing and the VLAN moves work (the token needs the rights for it too) |
+| `smart_temp_warning` | `55` | °C from which a disk's temperature is a warning; 10 °C more is a problem (see [Disk health](#disk-health)) |
+| `smart_wear_warning` | `80` | % of an SSD's rated writes used from which its wear is a warning; 100 % is a problem |
 | `pbs` | | Optional: Proxmox Backup Servers to show on the Backups page, each with its own token (see [A Proxmox Backup Server](#a-proxmox-backup-server)) |
 | `pbs[].host` | | Its address; without a port it is `8007` |
 | `pbs[].token_id`, `pbs[].token_secret` | | Its API token, `user@realm!tokenname` and the secret |
@@ -121,6 +123,46 @@ Without a token the app still knows which backup servers the cluster uses (from 
   - **Options:** the datacenter's and nodes' firewall options, and per guest whether its firewall is on, which network devices bypass it, its policies and filters.
 - **Tasks.** The cluster's task log per day, to filter by node, type and status; click one for its log.
 - **Info.** The connection, the options, what the token can't read, how to make a token.
+
+## Disk health
+
+Every hour the app asks Proxmox for the SMART data of every disk on every node. Proxmox runs `smartctl` on the node for it (`/nodes/{node}/disks/smart`), so the token's `Sys.Audit` is enough: no SSH, no login on the nodes. **Nodes → Disks → Read SMART now** reads it at once; click a disk for everything smartctl said.
+
+What counts:
+
+| Check | Level |
+|---|---|
+| SMART overall health not PASSED | problem |
+| An attribute at or below its failure threshold (the disk itself says it is failing) | problem |
+| Sectors that could not be read (offline uncorrectable, attribute 198) or errors the disk could not correct (187) | problem |
+| Reallocated sectors (5), reallocation events (196), sectors waiting to be reallocated (197) | warning |
+| Interface CRC errors (199): usually the cable or the connector | warning |
+| An attribute that was at its failure threshold before | warning |
+| NVMe: a critical warning, media and data integrity errors, spare blocks at or below their threshold | problem |
+| Wear: `smart_wear_warning` % of the rated writes used (SSD, NVMe) | warning; 100 % is a problem |
+| Temperature from `smart_temp_warning` °C | warning; 10 °C more is a problem |
+
+A problem shows on every page, a warning on the Overview.
+
+**In Home Assistant** (the app needs `homeassistant_api` for it, which it asks for):
+
+- `sensor.proxmox_disk_health`: `ok`, `warning` or `problem`, with every disk that needs attention under `problems` (node, disk, model and what is wrong). It is set after every reading and every 10 minutes.
+- The event `proxmox_disk_problem` fires once when a disk gets worse (ok → warning, or → problem), with `node`, `disk`, `model`, `serial`, `level` and `problems`. The app remembers what it announced, so a restart doesn't announce it again.
+
+A notification when a disk gets worse:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: proxmox_disk_problem
+actions:
+  - action: notify.notify
+    data:
+      title: "Disk {{ trigger.event.data.level }} on {{ trigger.event.data.node }}"
+      message: "{{ trigger.event.data.disk }} ({{ trigger.event.data.model }}): {{ trigger.event.data.problems | join('; ') }}"
+```
+
+The app can't start a self-test: Proxmox's API has no call for it. `smartd` on each node runs the self-tests on its own schedule (Proxmox ships it on), and a failed one shows in the overall health. A disk behind a USB bridge or a RAID controller often hides its SMART data; then only Proxmox's own health is shown.
 
 ## RPO and RTO
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+**After updating:** the app now asks for access to Home Assistant's API, for the disk health sensor; allow it. Nothing else to do: the token's `Sys.Audit` is enough for SMART.
+
+- **Disk health from SMART:** every hour the app reads what smartctl says about every disk on every node (through Proxmox, no login on the nodes), and checks it: failed health, attributes at their failure threshold, reallocated, pending and uncorrectable sectors, cable errors, NVMe warnings and media errors, wear and temperature. **Nodes → Disks** shows each disk's state, temperature, time powered on and life left; click a disk for all of smartctl's answer; **Read SMART now** reads it at once. A problem shows on every page, a warning on the Overview.
+- **In Home Assistant:** `sensor.proxmox_disk_health` (ok, warning or problem, with each disk's problems), and the event `proxmox_disk_problem` once when a disk gets worse, for a notification. DOCS has an example automation.
+- **New options:** `smart_temp_warning` (55 °C) and `smart_wear_warning` (80 % of the rated writes used).
+
 ## 0.1.2
 
 - **Backup server tasks open from every row**: clicking a Proxmox Backup Server task whose name has a `/` or `-` in it (a host backup such as `host/freqle-org`, a restore) gave "Bad Request". PBS writes such characters in a task's ID as `\x3a`, which the click turned into `:`; the ID now reaches PBS unchanged

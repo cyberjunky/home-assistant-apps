@@ -620,6 +620,13 @@ function clusterAlerts() {
         const checks = Object.values(ceph.health.checks || {}).map(c => (c.summary && c.summary.message) || '').filter(Boolean);
         out.push({kind: ceph.health.status === 'HEALTH_ERR' ? 'bad' : 'warn', text: `Ceph <b>${escapeHtml(ceph.health.status.replace('HEALTH_', ''))}</b>${checks.length ? ': ' + checks.map(escapeHtml).join(' · ') : ''}`});
     }
+    // SMART: a failing disk is shown on every page, a warning on the overview
+    const disks = Object.entries(s.smart || {}).flatMap(([node, list]) => list.filter(d => d.level !== 'ok').map(d => ({node, ...d})));
+    for (const level of ['bad', 'warn']) {
+        const these = disks.filter(d => d.level === level);
+        if (these.length) out.push({kind: level, text: `${level === 'bad' ? 'Disk problem' : 'Disk warning'}: ${these.map(d =>
+            `<b>${escapeHtml(d.devpath)}</b> on <b>${escapeHtml(d.node)}</b> (${d.checks.map(ch => escapeHtml(ch.text)).join('; ')})`).join(' · ')}`});
+    }
     const full = storages().filter(st => st.status === 'available' && st.maxdisk && st.disk / st.maxdisk >= 0.9);
     if (full.length) out.push({kind: 'warn', text: `Storage almost full: ${full.map(st => `<b>${escapeHtml(st.shared ? st.storage : `${st.storage} on ${st.node}`)}</b> ${plainPct(st.disk / st.maxdisk, 0)}`).join(', ')}`});
     return out;

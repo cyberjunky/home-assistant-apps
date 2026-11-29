@@ -103,6 +103,9 @@ class Config:
     poll_seconds: int = 10
     # Leave out everything that can change the cluster
     read_only: bool = True
+    # SMART: °C from which a disk's temperature is a warning (10 more is bad), and % of the rated writes used
+    smart_temp_warning: int = 55
+    smart_wear_warning: int = 80
     log_level: str = "info"
     pbs: list[PBSConfig] = field(default_factory=list)
 
@@ -143,6 +146,8 @@ class Config:
             verify_ssl=bool(options.get("verify_ssl", False)),
             poll_seconds=min(300, max(5, int(options.get("poll_seconds") or 10))),
             read_only=bool(options.get("read_only", True)),
+            smart_temp_warning=min(90, max(30, int(options.get("smart_temp_warning") or 55))),
+            smart_wear_warning=min(100, max(10, int(options.get("smart_wear_warning") or 80))),
             log_level=str(options.get("log_level") or "info"),
             pbs=parse_pbs(options.get("pbs") or []),
         )

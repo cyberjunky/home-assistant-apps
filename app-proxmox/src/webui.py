@@ -36,6 +36,8 @@ def public_config(config: Config) -> dict:
         "verify_ssl": config.verify_ssl,
         "poll_seconds": config.poll_seconds,
         "read_only": config.read_only,
+        "smart_temp_warning": config.smart_temp_warning,
+        "smart_wear_warning": config.smart_wear_warning,
         "log_level": config.log_level,
         "configured": config.configured,
         "pbs": [
@@ -78,6 +80,8 @@ class WebUI:
         r.add_post("/api/guest/{vmid}/vlan", self._vlan)
         r.add_post("/api/firewall/rule", self._rule)
         r.add_post("/api/refresh", self._refresh)
+        r.add_get("/api/smart", self._smart)
+        r.add_post("/api/smart/refresh", self._smart_refresh)
         DonatePrompt(DATA_DIR / "donate_prompt.json").add_routes(self.app)
         r.add_static("/static", WEB_DIR)
 
@@ -243,6 +247,21 @@ class WebUI:
         tmp = LAYOUT_FILE.with_name(LAYOUT_FILE.name + ".tmp")
         await asyncio.to_thread(tmp.write_text, text)
         await asyncio.to_thread(os.replace, tmp, LAYOUT_FILE)
+        return web.json_response({"ok": True})
+
+    async def _smart(self, request: web.Request) -> web.Response:
+        """One disk's whole SMART answer: the attribute table, or smartctl's text for NVMe."""
+        disk = self.cluster.smart.get(request.query.get("node", ""), {}).get(request.query.get("disk", ""))
+        if disk is None:
+            return web.json_response({"error": "No such disk, or its SMART was not read yet"}, status=404)
+        return web.json_response(disk)
+
+    async def _smart_refresh(self, request: web.Request) -> web.Response:
+        """Read SMART again now (it only reads; it runs no self-test)."""
+        await self._change_body(request)
+        if time.time() - self.cluster.smart_at < 30:
+            return web.json_response({"ok": True, "smart_at": self.cluster.smart_at})
+        self.cluster.reread_smart()
         return web.json_response({"ok": True})
 
     async def _refresh(self, request: web.Request) -> web.Response:

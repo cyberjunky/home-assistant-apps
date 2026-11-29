@@ -50,7 +50,7 @@ function renderNodes(fresh) {
                 ${panel('Guests on this node', '', '<div id="nd-guests" class="table-wrap"></div>')}
             </div>
             <div class="section" data-section="disks">
-                ${panel('Disks', 'SMART health and SSD wear, as Proxmox reads them', '<div id="nd-disks" class="table-wrap"></div>')}
+                ${panel('Disks', '<span id="nd-smart-hint"></span>', '<div id="nd-disks" class="table-wrap"></div>')}
                 ${panel('ZFS pools', '', '<div id="nd-zfs" class="table-wrap"></div>')}
                 ${panel('Storage on this node', '', '<div id="nd-storage" class="table-wrap"></div>')}
             </div>
@@ -171,22 +171,32 @@ function renderNdDisks(n) {
     if (!c) {
         ['nd-disks', 'nd-zfs'].forEach(id => { document.getElementById(id).innerHTML = '<div class="empty-state">Reading the configuration…</div>'; });
     } else {
+        const s = app.status;
+        const smartOf = Object.fromEntries(((s.smart || {})[n.name] || []).map(d => [d.devpath, d]));
+        document.getElementById('nd-smart-hint').innerHTML = `smartctl's view of each disk, read every hour${s.smart_at ? ` · last ${escapeHtml(fmtAgo(s.smart_at))}` : ''}
+            <button type="button" class="btn btn-small" onclick="smartRefresh(this)">Read SMART now</button>`;
         const rows = (c.disks || []).map(d => {
+            const sm = smartOf[d.devpath];
             const health = String(d.health || '').toUpperCase();
-            const wear = typeof d.wearout === 'number' ? d.wearout : null;
-            return `<tr>
+            const wear = typeof d.wearout === 'number' ? d.wearout : sm && typeof sm.life_left === 'number' ? sm.life_left : null;
+            const smartCell = !sm ? (health === 'PASSED' || health === 'OK' ? stateLabel('ok', health) : health ? stateLabel('bad', health) : '<span class="muted">–</span>')
+                : `${stateLabel(sm.level, sm.level === 'ok' ? 'OK' : sm.level === 'warn' ? 'Warning' : 'Problem')}${sm.checks.map(ch => `<span class="sub ${ch.level === 'bad' ? 'neg' : 'warn-text'}">${escapeHtml(ch.text)}</span>`).join('')}${sm.read ? '' : '<span class="sub muted">SMART could not be read; Proxmox\'s own health only</span>'}`;
+            return `<tr class="${sm ? 'clickable' : ''}"${sm ? ` onclick="showSmart('${jsq(n.name)}', '${jsq(d.devpath)}')" title="All of smartctl's answer"` : ''}>
                 ${td(`<span class="name mono">${escapeHtml(d.devpath)}</span><span class="sub">${escapeHtml(d.serial || '')}</span>`)}
                 ${td(badge((d.type || '').toUpperCase() || 'DISK', 'mode'))}
                 ${td(escapeHtml(d.model || d.vendor || ''))}
                 ${td(escapeHtml(fmtBytes(d.size)), 'n')}
                 ${td(escapeHtml(d.used || 'unused'), d.used ? '' : 'muted')}
-                ${td(health === 'PASSED' || health === 'OK' ? stateLabel('ok', health) : health ? stateLabel('bad', health) : '<span class="muted">–</span>')}
+                ${td(smartCell, 'wrap-cell')}
+                ${td(sm && sm.temperature != null ? `${num(sm.temperature)} °C` : '<span class="muted">–</span>', 'n')}
+                ${td(sm && sm.power_on_hours != null ? `<span title="${num(sm.power_on_hours)} hours">${escapeHtml(fmtPowerOn(sm.power_on_hours))}</span>` : '<span class="muted">–</span>', 'n')}
                 ${td(wear === null ? '<span class="muted">–</span>' : meter(wear / 100, `${wear}%`, {warn: 2, bad: 2, title: 'life left', cls: wear <= 20 ? 'low' : ''}))}
             </tr>`;
         });
-        document.getElementById('nd-disks').innerHTML = permissionNote(`disks:${n.name}`, 'Disks') + table([
-            {label: 'Device'}, {label: 'Type'}, {label: 'Model'}, {label: 'Size', n: true}, {label: 'Used by'}, {label: 'SMART'}, {label: 'Life left', title: 'SSD wear: 100% is new'},
-        ], rows, {empty: 'No disks reported'});
+        document.getElementById('nd-disks').innerHTML = permissionNote(`disks:${n.name}`, 'Disks') + permissionNote(`smart:${n.name}`, 'SMART') + table([
+            {label: 'Device'}, {label: 'Type'}, {label: 'Model'}, {label: 'Size', n: true}, {label: 'Used by'}, {label: 'SMART'},
+            {label: 'Temp', n: true}, {label: 'Powered on', n: true, title: 'Power-on hours'}, {label: 'Life left', title: 'SSD wear: 100% is new'},
+        ], rows, {cls: 'hover', empty: 'No disks reported'});
         const zrows = (c.zfs || []).map(z => `<tr>
             ${td(`<span class="name">${escapeHtml(z.name)}</span>`)}
             ${td(stateLabel(z.health === 'ONLINE' ? 'ok' : 'bad', z.health || '?'))}
@@ -277,3 +287,81 @@ function renderNdRrd() {
 }
 
 onTab('nodes', showNodes, () => renderNodes(false));
+
+
+// SMART: years and days a disk has been running
+function fmtPowerOn(hours) {
+    const days = hours / 24;
+    return days >= 365 ? `${num(days / 365, 1)} y` : days >= 2 ? `${num(Math.floor(days))} d` : `${num(hours)} h`;
+}
+
+async function smartRefresh(button) {
+    button.disabled = true;
+    button.textContent = 'Reading…';
+    try {
+        const before = app.status.smart_at || 0;
+        const answer = await apiPost('smart/refresh', {});
+        if (answer.smart_at) {  // read less than half a minute ago: that reading stands
+            toast(`SMART was read ${fmtAgo(answer.smart_at)}`, 'success');
+            renderActive();
+            return;
+        }
+        // Proxmox runs smartctl for every disk; it takes a few seconds per node
+        for (let i = 0; i < 30 && (app.status.smart_at || 0) === before; i++) {
+            await new Promise(r => setTimeout(r, 1000));
+            app.status = await api('status');
+        }
+        toast((app.status.smart_at || 0) !== before ? 'SMART read' : 'SMART was read a moment ago', 'success');
+        renderActive();
+    } catch (e) {
+        toast(e.message);
+        button.disabled = false;
+        button.textContent = 'Read SMART now';
+    }
+}
+
+// One disk: everything smartctl said, with what needs attention on top
+async function showSmart(node, devpath) {
+    const root = document.getElementById('modal-root');
+    root.innerHTML = `
+        <div class="modal-overlay">
+            <div class="modal wide" role="dialog" aria-modal="true" aria-label="SMART">
+                <div class="modal-head"><span>SMART · ${escapeHtml(devpath)} on ${escapeHtml(node)}</span><button class="modal-close" data-close aria-label="Close">✕</button></div>
+                <div class="modal-body" data-body>Reading…</div>
+                <div class="modal-foot"><button class="btn" data-close>Close</button></div>
+            </div>
+        </div>`;
+    const close = () => { root.innerHTML = ''; document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    root.querySelector('.modal-overlay').addEventListener('click', (e) => {
+        if (e.target.classList.contains('modal-overlay') || e.target.hasAttribute('data-close')) close();
+    });
+    const body = root.querySelector('[data-body]');
+    try {
+        const d = await api(`smart?node=${encodeURIComponent(node)}&disk=${encodeURIComponent(devpath)}`);
+        const facts = [
+            infoRow('Model', `${escapeHtml(d.model || '–')} <span class="muted">${escapeHtml(d.serial || '')}</span>`),
+            infoRow('Overall health', escapeHtml(d.health || '–')),
+            infoRow('Temperature', d.temperature != null ? `${num(d.temperature)} °C` : '–'),
+            infoRow('Powered on', d.power_on_hours != null ? `${num(d.power_on_hours)} hours (${escapeHtml(fmtPowerOn(d.power_on_hours))})` : '–'),
+            infoRow('Life left', d.life_left != null ? `${num(d.life_left)}%` : '–'),
+            infoRow('Read', escapeHtml(fmtDateTime(d.read_at))),
+        ].join('');
+        const checks = d.checks.length
+            ? d.checks.map(ch => setupHint(escapeHtml(ch.text), ch.level === 'bad' ? 'bad' : '')).join('')
+            : setupHint('Nothing needs attention.', 'info');
+        const attrs = (d.attributes || []).length ? table(
+            [{label: 'ID', n: true}, {label: 'Attribute'}, {label: 'Value', n: true}, {label: 'Worst', n: true}, {label: 'Threshold', n: true}, {label: 'Raw'}, {label: 'Failed'}],
+            d.attributes.map(a => {
+                const failing = a.threshold && a.value != null && a.value <= a.threshold;
+                return `<tr class="${failing ? 'row-bad' : ''}">${td(a.id ?? '', 'n mono')}${td(escapeHtml(a.name.replace(/_/g, ' ')))}${td(a.value ?? '–', 'n mono')}${td(a.worst ?? '–', 'n mono')}${td(a.threshold ?? '–', 'n mono')}${td(escapeHtml(a.raw), 'mono')}${td(escapeHtml(a.fail === '-' ? '' : a.fail))}</tr>`;
+            })) : '';
+        const lines = (d.lines || []).length ? `<pre class="task-log">${escapeHtml(d.lines.join('\n'))}</pre>` : '';
+        body.innerHTML = `${checks}<div class="info-rows">${facts}</div>${attrs ? `<div class="table-wrap">${attrs}</div>` : ''}${lines}
+            ${!d.read ? '<p class="muted">Proxmox could not read SMART for this disk (a USB bridge or a RAID controller often hides it); only its own health is shown.</p>' : ''}
+            <p class="muted">Proxmox reads this with smartctl on the node. Self-tests run there by smartd on its own schedule; their result is part of the overall health.</p>`;
+    } catch (e) {
+        body.innerHTML = `<span class="neg">${escapeHtml(e.message)}</span>`;
+    }
+}

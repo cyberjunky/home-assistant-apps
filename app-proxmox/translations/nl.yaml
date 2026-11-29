@@ -28,6 +28,16 @@ configuration:
       Verander niets aan het cluster. Zet uit om vanaf het dashboard guests te
       starten en stoppen, firewallregels te wijzigen en guests naar een ander
       VLAN te verplaatsen (het token heeft daar ook de rechten voor nodig).
+  smart_temp_warning:
+    name: Waarschuwing schijftemperatuur (°C)
+    description: >-
+      Een schijf van deze temperatuur of warmer is een waarschuwing; 10 °C
+      meer is een probleem. De meeste schijven kunnen 60 tot 70 °C aan.
+  smart_wear_warning:
+    name: Waarschuwing SSD-slijtage (% gebruikt)
+    description: >-
+      Een SSD die zoveel van zijn opgegeven schrijfvolume heeft gebruikt is
+      een waarschuwing; 100 % is een probleem.
   pbs:
     name: Proxmox Backup Servers
     description: >-
