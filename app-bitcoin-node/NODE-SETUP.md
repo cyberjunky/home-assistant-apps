@@ -66,14 +66,30 @@ sudo apt install -y qemu-guest-agent ufw gnupg curl wget git jq xxd python3
 
 ### Network at boot
 
-Bitcoin Core, LND and Tor listen on the VM's LAN address for the app. Debian's installer marks the network card `allow-hotplug`, and then services start before the address is there: they fail to bind it at boot. Make the system wait for the address:
+Bitcoin Core, LND and Tor listen on the VM's LAN address for the app. At boot a service can start before the VM has that address. The bind then fails with `Cannot assign requested address`, and the service runs on `127.0.0.1` only. Bitcoin Core logs this as a warning and keeps running, so `systemctl` says `active` while the app gets a connection timeout.
+
+Waiting for the network is not always enough. Let services bind the LAN address even before it is up:
+
+```bash
+echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/90-nonlocal-bind.conf
+sudo sysctl --system
+```
+
+Also have Debian bring the network card up at boot rather than on hotplug:
 
 ```bash
 grep -n "hotplug\|^auto\|iface" /etc/network/interfaces
 sudo sed -i 's/^allow-hotplug /auto /' /etc/network/interfaces
 ```
 
-It takes effect at the next reboot. After any reboot, check `systemctl is-active tor@default bitcoind lnd`.
+After any reboot, check that the services are up and listening on the LAN address, not only on `127.0.0.1`:
+
+```bash
+systemctl is-active tor@default bitcoind lnd
+sudo ss -tlnp | grep -E ':8332|:8080|:9051'
+```
+
+If one shows only `127.0.0.1`, restart it (for example `sudo systemctl restart bitcoind`).
 
 ### Data disks
 
