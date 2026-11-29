@@ -49,6 +49,7 @@ on date go into a calendar in Home Assistant, and a sensor tells what is next.
 - 🏷️ **Sorted by itself** — Category, tags, what it is for and a priority; by an AI Task entity in Home Assistant, or by built-in rules
 - 🧭 **Where it came from** — Reddit (with the subreddit), X, YouTube, GitHub, Wikipedia, shops, Keep and more
 - 📥 **An inbox** — What wasn't looked at yet; done, later, archive or ★ with one tap or one key
+- 🧠 **Mind map** — Your library on a 3D brain you turn all the way round: each category on the part of the brain that does that kind of work, each item a bead; click a part for its items
 - 🔍 **Search everything** — Titles, notes, summaries and page text, with filters for status, category, source, purpose and tag
 - 📊 **An overview** — Saved and handled per week, what is waiting, the inbox by age, categories, sources, topics and forgotten items to rediscover
 - 🕘 **History** — Every save, open, sort and status change, per item and for everything
