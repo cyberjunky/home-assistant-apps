@@ -126,4 +126,4 @@ DASHBOARD_DATA_DIR=/tmp/dashboard python3 -m src
 
 Against a real Home Assistant, with a long-lived access token: `DASHBOARD_HA_URL=http://homeassistant.local:8123 SUPERVISOR_TOKEN=<token> DASHBOARD_DEV=1 DASHBOARD_DATA_DIR=/tmp/dashboard python3 -m src`.
 
-The tests (`pytest`) use the same stand-in. `python3 -m tools.make_icons ../app-tesla/icon.png` draws the icon and logo.
+The tests (`pytest`) use the same stand-in.
