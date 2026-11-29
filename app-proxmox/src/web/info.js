@@ -1,7 +1,7 @@
 // Proxmox dashboard - Info: the connection, the app's options, what the token may read, and about.
 
 const NOTE_LABELS = {
-    version: 'Version', tasks: 'Task log', ha: 'HA status', ceph: 'Ceph', node: 'Node status', network: 'Network', disks: 'Disks', zfs: 'ZFS',
+    version: 'Version', tasks: 'Task log', ha: 'HA status', ceph: 'Ceph', node: 'Node status', network: 'Network', disks: 'Disks', smart: 'SMART', zfs: 'ZFS',
     services: 'Services', updates: 'Updates (needs Sys.Modify)', subscription: 'Subscription', fwnode: 'Node firewall rules', fwnodeopt: 'Node firewall options',
     replication: 'Replication', fwopt: 'Firewall options', fwrules: 'Firewall rules', fwgroups: 'Security groups', fwipsets: 'IP sets', fwaliases: 'Aliases',
     fwmacros: 'Firewall macros', fwgroup: 'Security group', ipset: 'IP set', config: 'Guest configuration', fw: 'Guest firewall rules', fwopt_guest: 'Guest firewall options',

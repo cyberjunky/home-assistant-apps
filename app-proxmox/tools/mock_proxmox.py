@@ -1367,6 +1367,80 @@ def build_app(cluster: MockCluster) -> web.Application:
             body["changes"] = cluster.pending_network[node]
         return web.json_response(body)
 
+    async def smart(request):
+        """smartctl as Proxmox gives it: NVMe as text, SATA as attributes. Node 3's sdb is failing, node 2's
+        hard disk is warm with cable errors, node 1's sda has reallocated a few sectors."""
+        i = list(NODES).index(request.match_info["node"])
+        disk = request.query.get("disk", "")
+        if disk.startswith("/dev/nvme"):
+            used = 3 + i * 6
+            return {
+                "type": "text",
+                "health": "PASSED",
+                "text": "\n".join(
+                    [
+                        "SMART/Health Information (NVMe Log 0x02)",
+                        "Critical Warning:                   0x00",
+                        f"Temperature:                        {41 + i * 3} Celsius",
+                        "Available Spare:                    100%",
+                        "Available Spare Threshold:          10%",
+                        f"Percentage Used:                    {used}%",
+                        f"Data Units Written:                 {48_123_456 + i * 9_000_000:,} [24.6 TB]",
+                        f"Power On Hours:                     {8_760 + i * 1_200:,}",
+                        "Unsafe Shutdowns:                   14",
+                        "Media and Data Integrity Errors:    0",
+                        "Error Information Log Entries:      0",
+                    ]
+                ),
+            }
+
+        def attr(id_, name, value, worst, threshold, raw, fail="-"):
+            return {
+                "id": f"{id_:3d}",
+                "name": name,
+                "value": f"{value:03d}",
+                "worst": f"{worst:03d}",
+                "threshold": f"{threshold:03d}",
+                "raw": str(raw),
+                "fail": fail,
+                "flags": "PO--CK",
+                "normalized": value,
+            }
+
+        if disk == "/dev/sdc":
+            return {
+                "type": "ata",
+                "health": "PASSED",
+                "attributes": [
+                    attr(1, "Raw_Read_Error_Rate", 100, 100, 16, 0),
+                    attr(5, "Reallocated_Sector_Ct", 100, 100, 5, 0),
+                    attr(9, "Power_On_Hours", 96, 96, 0, 31_456 + i * 100),
+                    attr(194, "Temperature_Celsius", 45, 37, 0, f"{48 + i * 4} (Min/Max 22/{58 + i})"),
+                    attr(197, "Current_Pending_Sector", 100, 100, 0, 0),
+                    attr(199, "UDMA_CRC_Error_Count", 200, 200, 0, 12 if i == 1 else 0),
+                ],
+            }
+        failing = i == 2 and disk == "/dev/sdb"
+        return {
+            "type": "ata",
+            "health": "FAILED" if failing else "PASSED",
+            "attributes": [
+                attr(
+                    5,
+                    "Reallocated_Sector_Ct",
+                    100 if not failing else 3,
+                    100 if not failing else 3,
+                    10,
+                    8 if (i == 0 and disk == "/dev/sda") else 1_912 if failing else 0,
+                ),
+                attr(9, "Power_On_Hours", 100, 100, 0, 21_000 + i * 500),
+                attr(173, "Ave_Block-Erase_Count", 99, 99, 0, 41),
+                attr(194, "Temperature_Celsius", 67, 51, 0, f"{33 + i} (Min/Max 21/49)"),
+                attr(197, "Current_Pending_ECC_Count", 100, 100, 0, 23 if failing else 0),
+                attr(202, "Percent_Lifetime_Remain", 99 if not failing else 41, 99, 1, 1 if not failing else 59),
+            ],
+        }
+
     async def disks(request):
         i = list(NODES).index(request.match_info["node"])
         return [
@@ -1716,6 +1790,7 @@ def build_app(cluster: MockCluster) -> web.Application:
         ("GET", "/nodes/{node}/status", node_status),
         ("GET", "/nodes/{node}/network", node_network),
         ("GET", "/nodes/{node}/disks/list", disks),
+        ("GET", "/nodes/{node}/disks/smart", smart),
         ("GET", "/nodes/{node}/disks/zfs", zfs),
         ("GET", "/nodes/{node}/services", services),
         ("GET", "/nodes/{node}/apt/update", updates),

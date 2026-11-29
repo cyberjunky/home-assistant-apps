@@ -507,3 +507,136 @@ def test_a_plain_text_error_from_the_backup_server_is_shown():
             await server.close()
 
     asyncio.run(main())
+
+
+# ----------------------------------------------------------------------
+# SMART
+# ----------------------------------------------------------------------
+def _attr(id_, name, value, threshold, raw, fail="-"):
+    return {
+        "id": f"{id_:3d}",
+        "name": name,
+        "value": f"{value:03d}",
+        "worst": f"{value:03d}",
+        "threshold": f"{threshold:03d}",
+        "raw": raw,
+        "fail": fail,
+    }
+
+
+def test_smart_ata_counters_temperature_and_wear():
+    from src import smart
+
+    parsed = smart.parse(
+        {
+            "type": "ata",
+            "health": "PASSED",
+            "attributes": [
+                _attr(5, "Reallocated_Sector_Ct", 100, 10, "8"),
+                _attr(9, "Power_On_Hours", 98, 0, "12,345h+04m"),
+                _attr(194, "Temperature_Celsius", 40, 0, "57 (Min/Max 20/60)"),
+                _attr(199, "UDMA_CRC_Error_Count", 200, 0, "3"),
+                _attr(202, "Percent_Lifetime_Remain", 15, 1, "85"),
+            ],
+        }
+    )
+    assert (parsed["temperature"], parsed["power_on_hours"], parsed["life_left"]) == (57, 12345, 15)
+    checks = smart.check(parsed)
+    texts = " | ".join(c["text"] for c in checks)
+    assert "8 reallocated sectors" in texts and "3 interface CRC errors" in texts
+    assert "85% of the rated writes used" in texts and "57 °C" in texts
+    assert smart.level_of(checks) == "warn"
+    # Proxmox's own wear figure wins over the attribute, and the options move the lines
+    assert not any("rated writes" in c["text"] for c in smart.check(parsed, wearout=90))
+    assert not any("°C" in c["text"] for c in smart.check(parsed, temp_warning=60))
+
+
+def test_smart_failing_disk_is_bad():
+    from src import smart
+
+    parsed = smart.parse(
+        {
+            "type": "ata",
+            "health": "FAILED",
+            "attributes": [
+                _attr(5, "Reallocated_Sector_Ct", 3, 10, "1912"),
+                _attr(198, "Offline_Uncorrectable", 100, 0, "4"),
+            ],
+        }
+    )
+    checks = smart.check(parsed)
+    assert smart.level_of(checks) == "bad"
+    texts = " | ".join(c["text"] for c in checks)
+    assert (
+        "overall health: FAILED" in texts
+        and "failure threshold (3 ≤ 10)" in texts
+        and "4 sectors that could not be read" in texts
+    )
+
+
+def test_smart_nvme_text():
+    from src import smart
+
+    text = "\n".join(
+        [
+            "Critical Warning:                   0x04",
+            "Temperature:                        39 Celsius",
+            "Available Spare:                    8%",
+            "Available Spare Threshold:          10%",
+            "Percentage Used:                    101%",
+            "Power On Hours:                     1,234",
+            "Media and Data Integrity Errors:    2",
+        ]
+    )
+    parsed = smart.parse({"type": "text", "health": "PASSED", "text": text})
+    assert (parsed["temperature"], parsed["power_on_hours"], parsed["life_left"]) == (39, 1234, 0)
+    texts = " | ".join(c["text"] for c in smart.check(parsed))
+    assert "critical warning (0x04)" in texts and "2 media and data integrity errors" in texts
+    assert "Spare blocks down to 8%" in texts and "Worn out" in texts
+    healthy = smart.parse(
+        {
+            "type": "text",
+            "health": "PASSED",
+            "text": "Critical Warning: 0x00\nPercentage Used: 3%\nTemperature: 40 Celsius",
+        }
+    )
+    assert smart.check(healthy) == []
+
+
+async def test_smart_read_publish_and_one_event_per_worse_disk(cluster, tmp_path, monkeypatch):
+    from src import proxmox
+
+    monkeypatch.setattr(proxmox, "SMART_LEVELS_FILE", tmp_path / "levels.json")
+    sent = []
+
+    async def set_state(entity_id, state, attributes):
+        sent.append(("state", entity_id, state, attributes))
+        return True
+
+    async def fire(event, data):
+        sent.append(("event", event, data))
+        return True
+
+    monkeypatch.setattr(cluster.ha, "set_state", set_state)
+    monkeypatch.setattr(cluster.ha, "fire", fire)
+    await cluster.refresh_smart()
+    levels = {(n, d["devpath"]): d["level"] for n, items in cluster.smart.items() for d in items.values()}
+    nodes = sorted(cluster.smart)
+    assert levels[(nodes[2], "/dev/sdb")] == "bad"  # the failing SSD
+    assert levels[(nodes[0], "/dev/sda")] == "warn"  # a few reallocated sectors
+    assert levels[(nodes[0], "/dev/nvme0n1")] == "ok"
+    assert cluster.smart[nodes[0]]["/dev/nvme0n1"]["power_on_hours"] == 8760
+
+    await cluster.publish_smart(notify=True)
+    state = next(s for s in sent if s[0] == "state")
+    assert state[1] == "sensor.proxmox_disk_health" and state[2] == "problem"
+    events = [s for s in sent if s[0] == "event"]
+    assert {(e[2]["node"], e[2]["disk"]) for e in events} == {(n, d) for (n, d), lvl in levels.items() if lvl != "ok"}
+    assert all(e[1] == "proxmox_disk_problem" and e[2]["problems"] for e in events)
+
+    # Read again (or after a restart): nothing new is announced
+    sent.clear()
+    await cluster.refresh_smart()
+    await cluster.publish_smart(notify=True)
+    assert not [s for s in sent if s[0] == "event"]
+    assert cluster.smart_summary()[nodes[2]][0].get("attributes") is None  # the tables stay out of /api/status

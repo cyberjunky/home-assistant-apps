@@ -8,6 +8,7 @@ backups, a task's log) are read when a page asks for them.
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import time
@@ -16,11 +17,19 @@ from urllib.parse import quote
 
 import aiohttp
 
-from .config import Config
+from . import smart
+from .config import DATA_DIR, Config
+from .ha import HomeAssistant
 
 logger = logging.getLogger(__name__)
 
 CONFIG_SECONDS = 300
+# SMART is read every hour (Proxmox runs smartctl for every disk), and at once from the Disks page
+SMART_SECONDS = 3600
+# Home Assistant forgets states set by an app when it restarts: the sensor is set again this often
+SENSOR_SECONDS = 600
+SMART_LEVELS_FILE = DATA_DIR / "smart_levels.json"
+LEVEL_RANK = {"ok": 0, "warn": 1, "bad": 2}
 TIMEOUT = aiohttp.ClientTimeout(total=20, connect=6)
 GUEST_TYPES = ("qemu", "lxc")
 TIMEFRAMES = ("hour", "day", "week", "month", "year")
@@ -428,6 +437,11 @@ class Cluster:
         # What the token may not read, or what this cluster doesn't have: {part: message}
         self.notes: dict[str, str] = {}
         self._conf_due = asyncio.Event()
+        # SMART per node and disk: {node: {devpath: {...}}}
+        self.smart: dict[str, dict[str, dict]] = {}
+        self.smart_at = 0.0
+        self._smart_due = asyncio.Event()
+        self.ha = HomeAssistant()
         self._cache: dict[str, tuple[float, object]] = {}
         self._sem = asyncio.Semaphore(8)
 
@@ -460,6 +474,153 @@ class Cluster:
                     await asyncio.wait_for(self._conf_due.wait(), wait)
         finally:
             await self.api.close()
+
+    async def run_smart(self) -> None:
+        """Read SMART every hour (or when asked), and keep Home Assistant's sensor set."""
+        published = 0.0
+        while True:
+            if (
+                self.connected
+                and self.conf_at
+                and (self._smart_due.is_set() or time.time() - self.smart_at >= SMART_SECONDS)
+            ):
+                self._smart_due.clear()
+                try:
+                    await self.refresh_smart()
+                    await self.publish_smart(notify=True)
+                    published = time.time()
+                except ProxmoxError as e:
+                    logger.warning(f"Cannot read SMART: {e}")
+            elif self.smart_at and time.time() - published >= SENSOR_SECONDS:
+                await self.publish_smart(notify=False)
+                published = time.time()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._smart_due.wait(), 15)
+
+    def reread_smart(self) -> None:
+        self._smart_due.set()
+
+    async def refresh_smart(self) -> None:
+        """smartctl's answer for every disk of every node that is online, with what needs attention."""
+
+        async def read(node: str, disk: dict) -> tuple[str, dict]:
+            devpath = disk.get("devpath") or ""
+            answer = await self._try(
+                f"smart:{node}", self.api.get(f"/nodes/{_quote(node)}/disks/smart", disk=devpath), None
+            )
+            parsed = smart.parse(answer) if answer is not None else smart.parse({"health": disk.get("health")})
+            wearout = disk.get("wearout") if isinstance(disk.get("wearout"), (int, float)) else None
+            checks = smart.check(parsed, wearout, self.config.smart_temp_warning, self.config.smart_wear_warning)
+            return devpath, {
+                "devpath": devpath,
+                "model": disk.get("model") or "",
+                "serial": disk.get("serial") or "",
+                "type": disk.get("type") or "",
+                "size": disk.get("size"),
+                "read": answer is not None,
+                "read_at": time.time(),
+                "checks": checks,
+                "level": smart.level_of(checks),
+                **parsed,
+            }
+
+        nodes = self.online_nodes()
+        results = await asyncio.gather(
+            *(
+                asyncio.gather(
+                    *(
+                        read(n, d)
+                        for d in (self.conf.get("nodes", {}).get(n, {}).get("disks") or [])
+                        if d.get("devpath")
+                    )
+                )
+                for n in nodes
+            )
+        )
+        # A node that is offline keeps what was last read of it
+        for node, disks in zip(nodes, results, strict=True):
+            self.smart[node] = dict(disks)
+        self.smart_at = time.time()
+
+    def smart_summary(self) -> dict:
+        """Per node the disks' state, without the attribute tables (those come with /api/smart)."""
+        keep = (
+            "devpath",
+            "model",
+            "serial",
+            "type",
+            "size",
+            "read",
+            "read_at",
+            "checks",
+            "level",
+            "health",
+            "temperature",
+            "power_on_hours",
+            "life_left",
+        )
+        return {node: [{k: d.get(k) for k in keep} for d in disks.values()] for node, disks in self.smart.items()}
+
+    async def publish_smart(self, notify: bool) -> None:
+        """sensor.proxmox_disk_health with every problem; the proxmox_disk_problem event when a disk got worse."""
+        disks = [(node, d) for node, items in sorted(self.smart.items()) for d in items.values()]
+        problems = [
+            {
+                "node": node,
+                "disk": d["devpath"],
+                "model": d["model"],
+                "level": d["level"],
+                "problems": [c["text"] for c in d["checks"]],
+            }
+            for node, d in disks
+            if d["level"] != "ok"
+        ]
+        worst = max((LEVEL_RANK[d["level"]] for _, d in disks), default=0)
+        state = ("ok", "warning", "problem")[worst]
+        await self.ha.set_state(
+            "sensor.proxmox_disk_health",
+            state,
+            {
+                "friendly_name": "Proxmox disk health",
+                "icon": "mdi:harddisk"
+                if state == "ok"
+                else "mdi:harddisk-remove"
+                if state == "problem"
+                else "mdi:alert",
+                "disks": len(disks),
+                "problems": problems,
+                "checked": datetime.fromtimestamp(self.smart_at).astimezone().isoformat(timespec="seconds"),
+            },
+        )
+        if not notify:
+            return
+        # A disk that got worse since the last read fires one event; it is remembered over restarts
+        try:
+            before = json.loads(SMART_LEVELS_FILE.read_text())
+        except (OSError, ValueError):
+            before = {}
+        now = {}
+        for node, d in disks:
+            key = f"{node}|{d['serial'] or d['devpath']}"
+            now[key] = d["level"]
+            if LEVEL_RANK[d["level"]] > LEVEL_RANK.get(before.get(key, "ok"), 0):
+                logger.warning(
+                    f"Disk {d['devpath']} on {node} ({d['model']}): {'; '.join(c['text'] for c in d['checks'])}"
+                )
+                await self.ha.fire(
+                    "proxmox_disk_problem",
+                    {
+                        "node": node,
+                        "disk": d["devpath"],
+                        "model": d["model"],
+                        "serial": d["serial"],
+                        "level": "problem" if d["level"] == "bad" else "warning",
+                        "problems": [c["text"] for c in d["checks"]],
+                    },
+                )
+        # Disks of a node that is offline now keep their last level
+        with contextlib.suppress(OSError):
+            SMART_LEVELS_FILE.write_text(json.dumps({**before, **now}))
 
     def reread_config(self) -> None:
         """Read the configuration again at once, after a change."""
@@ -689,6 +850,8 @@ class Cluster:
             "live_at": self.live_at,
             "conf_at": self.conf_at,
             "notes": self.notes,
+            "smart": self.smart_summary(),
+            "smart_at": self.smart_at,
             **live,
         }
 
