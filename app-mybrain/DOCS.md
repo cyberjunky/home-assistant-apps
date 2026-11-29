@@ -115,7 +115,7 @@ What you change by hand (category, tags, for, priority) stays; **✦ Sort again*
 
 **Library** — everything, newest first, as cards, compact cards or a list. The search box finds words in titles, notes, summaries, tags and the saved text of every page; each word as the start of a word, `"quoted words"` together. Filter by status, category, source, what it is for, a tag (click any #tag), or only items with a date. `/` jumps to the search box (the inbox's, when the Inbox is open).
 
-**Mind map** — your library on a brain you can turn all the way round. Every category belongs to the part of the brain that does that kind of work, and each saved item is a bead on its part (hover one for its title, click it to open it). It opens in X-ray, so the parts inside show through; the button shows the solid brain.
+**Mind map** — your library on a brain you can turn all the way round. Every category belongs to the part of the brain that does that kind of work, and each saved item is a bead on its part (hover one for its title, click it to open it). The brain is see-through, so the parts inside show.
 
 | Part | What it does | Holds |
 |---|---|---|

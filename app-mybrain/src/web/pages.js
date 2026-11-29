@@ -210,7 +210,7 @@ function eventRow(ev) {
 const inbox = {sort: stored('inbox_sort') || 'new', view: stored('inbox_view') || 'grid', q: '', purpose: '', items: [], total: 0};
 
 // How the inbox and the library show items: cards, compact cards (five across) or a list
-const VIEW_OPTIONS = [{key: 'grid', label: '▦', title: 'Cards'}, {key: 'compact', label: '⊞', title: 'Compact: more at once'}, {key: 'list', label: '☰', title: 'List'}];
+const VIEW_OPTIONS = [{key: 'grid', label: '⊞', title: 'Cards'}, {key: 'compact', label: '▦', title: 'Compact: more at once'}, {key: 'list', label: '☰', title: 'List'}];
 const gridClass = view => view === 'list' ? 'row-list boxed' : view === 'compact' ? 'card-grid compact' : 'card-grid';
 
 // The order menu of the inbox and the library

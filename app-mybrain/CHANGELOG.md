@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8
+
+**After updating:** reload the MyBrain page once.
+
+- **Mind map: clicking a part works everywhere.** In the see-through brain a click on a part's area could pick the part behind it; now a part inside wins when you click on it, and otherwise the part you see. The brain is always see-through, so the X-ray button is gone.
+- **The view icons say what they do:** ⊞ (four big squares) is cards, ▦ (a finer grid) is compact.
+
 ## 0.1.7
 
 **After updating:** reload the MyBrain page once, so the browser picks up the new pages.

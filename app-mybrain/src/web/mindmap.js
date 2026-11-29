@@ -35,7 +35,7 @@ const MM_BY_ID = Object.fromEntries(MM_PARTS.map(p => [p.id, p]));
 const mmPartOf = cat => MM_PARTS.find(p => p.cats.includes(cat)) || MM_BY_ID.dmn;
 
 const mm = {
-    built: false, loading: null, data: null, loadedAt: 0, whose: 'mine', topics: false, xray: true,
+    built: false, loading: null, data: null, loadedAt: 0, whose: 'mine', topics: false,
     selected: null, list: [], listTotal: 0, listQ: '', listTag: '', running: false,
 };
 
@@ -73,7 +73,6 @@ onTab('mindmap', async () => {
                     <span><i class="mm-bead"></i>One saved item</span>
                 </div>
                 <div class="mm-tools">
-                    <button type="button" class="btn btn-small" id="mm-xray" aria-pressed="true">X-ray</button>
                     <button type="button" class="btn btn-small" id="mm-rotate" aria-pressed="true">⟳ Turning</button>
                     <button type="button" class="btn btn-small" id="mm-home">Side view</button>
                 </div>
@@ -210,7 +209,6 @@ function mmBuild() {
     controls.addEventListener('start', () => mmRotate(false));
     document.getElementById('mm-rotate').onclick = () => mmRotate(!controls.autoRotate);
     document.getElementById('mm-home').onclick = () => { mmRotate(false); MM.fly = {from: camera.position.clone(), to: home.clone(), t: 0}; };
-    document.getElementById('mm-xray').onclick = () => { mm.xray = !mm.xray; mmPaint(); };
     if (!controls.autoRotate) mmRotate(false);
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && activeTab === 'mindmap' && mm.selected && !sheetItem && !e.target.matches('input, textarea, select')) mmSelect(null);
@@ -281,7 +279,7 @@ function mmCerebellum() {
     return mesh;
 }
 
-// Every part a soft tint, the picked one in full; X-ray makes the outside see-through
+// Every part a soft tint, the picked one in full
 function mmPaint() {
     const sel = mm.selected;
     const amount = id => sel ? (sel.id === id ? 0.85 : 0.35) : 0.5;
@@ -296,15 +294,11 @@ function mmPaint() {
     }
     MM.cereb.material.color.copy(mmTint(MM_BY_ID.cerebellum.color, amount('cerebellum')));
     MM.stem.material.color.copy(mmTint(MM_BY_ID.brainstem.color, amount('brainstem')));
-    const see = mm.xray || (sel && sel.kind === 'inside');
-    for (const h of MM.halves) { h.material.opacity = see ? 0.18 : 1; h.material.depthWrite = !see; }
-    MM.cereb.material.opacity = see ? 0.25 : 1;
-    MM.stem.material.opacity = see ? 0.35 : 1;
-    for (const m of MM.inside) m.visible = see;
+    // Always see-through, so the parts inside show
+    for (const h of MM.halves) { h.material.opacity = 0.18; h.material.depthWrite = false; }
+    MM.cereb.material.opacity = 0.25;
+    MM.stem.material.opacity = 0.35;
     for (const b of MM.beads) b.material.opacity = !sel || b.userData.part === sel ? 1 : 0.3;
-    const x = document.getElementById('mm-xray');
-    x.setAttribute('aria-pressed', String(mm.xray));
-    x.classList.toggle('active', mm.xray);
 }
 
 // Where beads can sit: points on each surface part, on the half where its name is
@@ -440,8 +434,8 @@ function mmPointer() {
             hover = {item};
         } else {
             tip.hidden = true;
-            const see = mm.xray || (mm.selected && mm.selected.kind === 'inside');
-            const hit = ray.intersectObjects(see ? [...MM.inside, MM.cereb, MM.stem] : [...MM.halves, MM.cereb, MM.stem])[0];
+            // The surface is see-through: a part inside under the pointer wins, otherwise the surface part
+            const hit = ray.intersectObjects(MM.inside)[0] || ray.intersectObjects([...MM.halves, MM.cereb, MM.stem])[0];
             hover = !hit ? null : {part: hit.object.userData.owner ? MM_BY_ID[hit.object.userData.owner[hit.face.a]] : MM_BY_ID[hit.object.userData.part]};
         }
         canvas.style.cursor = hover ? 'pointer' : 'grab';
@@ -485,12 +479,11 @@ function mmStart() {
         }
         MM.controls.update();
         MM.renderer.render(MM.scene, MM.camera);
-        const see = mm.xray || (mm.selected && mm.selected.kind === 'inside');
         for (const p of MM_PARTS) {
             const z = place(p.labelEl, p.at);
             toCam.copy(MM.camera.position).sub(p.at).normalize();
             const facing = p.at.clone().sub(MM.controls.target).normalize().dot(toCam);
-            p.labelEl.classList.toggle('back', p !== mm.selected && (p.kind === 'inside' ? !see : facing < -0.1));
+            p.labelEl.classList.toggle('back', p !== mm.selected && (p.kind !== 'inside' && facing < -0.1));
             p.labelEl.classList.toggle('sel', p === mm.selected);
             p.labelEl.style.zIndex = String(Math.round((1 - z) * 1000) + (p === mm.selected ? 1000 : 0));
             p.labelEl.hidden = mm.topics && p !== mm.selected;
