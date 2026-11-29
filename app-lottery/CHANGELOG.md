@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+**After updating:** reload the Lottery page once.
+
+- **The hash rate charts are up to the last reading:** the overview and the miner pages show the readings since the last stored minute and refresh with every update (every 5 seconds), so a fresh start, a pause or a jump shows at once instead of a minute later.
+- **Several miners, one unbroken chart:** the miners are read at different moments; a line now keeps its value between two of its own readings instead of breaking at the other miners' readings. A longer silence still shows as a gap.
+- Short ranges label the time axis in seconds.
+
 ## 0.1.2
 
 **After updating:** nothing to do.

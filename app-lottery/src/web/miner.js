@@ -28,8 +28,11 @@ onTab('miner', (changed) => {
 }, () => {
     renderMiner();
     if (Date.now() - minerPage.loadedAt > 60000) loadMinerData();
-    // Paused or mining again: show it now, not at the next reload
-    else if (minerPage.history && liveMining(minerBySlug(currentMiner)) !== minerPage.drawnMining) renderMinerChart();
+    else {
+        // Paused or mining again: show it now, then the readings since the last stored minute
+        if (minerPage.history && liveMining(minerBySlug(currentMiner)) !== minerPage.drawnMining) renderMinerChart();
+        loadMinerHistory();
+    }
 });
 
 const liveMining = m => (!m || !m.connected || m.values.mining === undefined || m.values.mining === null) ? null : (m.values.mining ? 1 : 0);
