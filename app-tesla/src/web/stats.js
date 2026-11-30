@@ -96,6 +96,134 @@ function renderPeriodCharts(periods, bucket) {
         formatY: v => `${num(v)} ${unit.cons()}`,
         empty: 'Needs trips in at least two periods',
     });
+    document.getElementById('chart-cost-title').textContent = `Cost by type per ${bucket}`;
+    document.getElementById('chart-cost-hint').textContent = app.currency;
+    barChart(document.getElementById('chart-cost'), {
+        data: labelled.map(p => ({label: p.label, tipTitle: `${p.title} · ${p.charges} sessions`, values: [p.cost_ac || 0, p.cost_dc || 0]})),
+        series: [{name: 'AC', color: 'var(--series-1)'}, {name: 'DC', color: 'var(--series-2)'}],
+        format: v => fmtMoney(v), labelWidth,
+        empty: 'No charging costs in this period',
+    });
+}
+
+// Whatever the period on screen, these look at the last days
+function renderChecks(c) {
+    const state = item => item.flag ? 'warn' : 'ok';
+    const value = (item, html) => `<span class="v ${state(item)}">${html}</span>`;
+    const box = (label, item, html, detail) =>
+        `<div class="tile"><div class="l">${label}</div>${value(item, html)}<div class="d">${detail}</div></div>`;
+    const p = c.parking, e = c.efficiency, u = c.unpriced, b = c.estimate;
+    document.getElementById('checks').innerHTML = [
+        box('Overall', {flag: c.flagged > 0}, c.flagged ? `${c.flagged}<small> of 4</small>` : 'All fine', c.flagged ? 'flagged, see the tiles beside' : 'nothing flagged'),
+        box('Parking loss vs usual', p, missing(p.value) ? '–' : `${num(p.value, 1)}×`,
+            missing(p.value) ? 'needs parks in the last 7 days' : `last 7 days ${fmtDist(p.week_km_per_day, 1)}/day · usual ${fmtDist(p.usual_km_per_day, 1)}/day`),
+        box('Charging efficiency', e, missing(e.value) ? '–' : fmtPct(e.value * 100), 'last 30 days · under 85% is flagged'),
+        box('Charges without a price', u, num(u.value), u.value ? 'last 90 days · they make every cost too low' : 'last 90 days'),
+        box('Battery estimate age', b, missing(b.value) ? 'None yet' : `${num(Math.floor(b.value))}<small> days</small>`,
+            missing(b.value) ? 'needs a charge over 40% or more of the battery' : 'since a charge measured the capacity · over 60 is flagged'),
+    ].join('');
+}
+
+function renderRange(range, factors, summary) {
+    document.getElementById('range-facts').innerHTML = [
+        tile('Real range on a full battery', missing(range.real_km) ? '–' : withUnit(num(conv.dist(range.real_km)), unit.dist()),
+            missing(range.real_km) ? 'needs trips and a measured capacity' : `${num(range.capacity_kwh, 1)} kWh ÷ your consumption`),
+        tile('Share of rated range achieved', missing(range.rated_share) ? '–' : fmtPct(range.rated_share * 100),
+            missing(range.rated_share) ? '' : `rated ${fmtCons(range.rated_wh_km)} · you ${fmtCons(summary.consumption_wh_km)}`),
+        tile('Rated range at 100%', missing(range.capacity_kwh) || !range.rated_wh_km ? '–'
+            : withUnit(num(conv.dist(range.capacity_kwh / range.rated_wh_km * 1000)), unit.dist()), 'what the car shows when full'),
+    ].join('');
+    const average = factors.average.consumption_wh_km;
+    document.getElementById('chart-length-hint').textContent = unit.dist();
+    document.getElementById('chart-speed-hint').textContent = `${unit.speed()} · stops included`;
+    const band = (b, suffix) => missing(b.lo) ? `<${num(b.hi)}${suffix}` : missing(b.hi) ? `${num(b.lo)}+${suffix}` : `${num(b.lo)}–${num(b.hi)}${suffix}`;
+    const hills = {down: 'Downhill', flat: 'Flat', up: 'Uphill', steep: 'Steep'};
+    const hillNote = {down: 'more than 5 m down per km', flat: 'within 5 m per km', up: '5 to 15 m up per km', steep: 'more than 15 m up per km'};
+    const chart = (id, rows, label, title) => barChart(document.getElementById(id), {
+        data: rows.map(b => ({
+            label: label(b),
+            tipTitle: `${title(b)} · ${b.drives} trips` + (missing(b.consumption_wh_km) || !average ? '' : ` · ${num(b.consumption_wh_km / average * 100)}% of your average`),
+            values: [missing(b.consumption_wh_km) ? 0 : conv.cons(b.consumption_wh_km)],
+        })),
+        series: [{name: 'Consumption', color: 'var(--series-1)'}],
+        format: v => `${num(v)} ${unit.cons()}`, labelWidth: 40,
+        empty: 'Needs a few trips in this period',
+    });
+    chart('chart-speed', factors.speed, b => band(b, ''), b => band(b, ' ' + unit.speed()));
+    chart('chart-length', factors.length, b => band(b, ''), b => band(b, ' ' + unit.dist()));
+    chart('chart-hills', factors.hills, b => hills[b.band], b => `${hills[b.band]}: ${hillNote[b.band]}`);
+    document.getElementById('factors-note').textContent = missing(average) ? ''
+        : `Your average in this period: ${fmtCons(average)}. A band needs 3 trips; hover a bar to see how it compares.`;
+}
+
+function renderCharging(c) {
+    const type = key => c.types.find(t => t.type === key) || {charges: 0, added_kwh: 0, cost: null, price_per_kwh: null};
+    const typeTile = (label, key) => {
+        const t = type(key);
+        return tile(label, missing(t.cost) ? '–' : fmtMoney(t.cost),
+            `${fmtKwh(t.added_kwh, 0)} · ${num(t.charges)}×` + (missing(t.price_per_kwh) ? '' : ` · ${fmtMoney(t.price_per_kwh)}/kWh`));
+    };
+    document.getElementById('charging-facts').innerHTML = [
+        tile('Average price per kWh', missing(c.price_per_kwh) ? '–' : fmtMoney(c.price_per_kwh),
+            c.unpriced ? `${num(c.unpriced)} sessions without a price left out` : 'free sessions left out'),
+        tile('Lost while charging', withUnit(num(c.lost_kwh, 1), 'kWh'), missing(c.lost_cost) ? 'drawn, never reached the battery' : `worth ${fmtMoney(c.lost_cost)}`),
+        typeTile('AC charging', 'ac'),
+        typeTile('DC fast charging', 'dc'),
+    ].join('');
+    renderBarsList('dc-speed', c.dc_speed, d => placeName(d.place, d.lat, d.lon), d => d.kw, d => `<b>${num(d.kw)}</b> kW · ${num(d.charges)}×`);
+    const curve = c.dc_curve;
+    const series = [];
+    if (curve.some(p => !missing(p.tesla))) series.push({name: `Tesla Supercharger (${c.dc_sessions.tesla})`, color: 'var(--series-2)', values: curve.map(p => p.tesla)});
+    if (curve.some(p => !missing(p.other))) series.push({name: `Other networks (${c.dc_sessions.other})`, color: 'var(--series-1)', values: curve.map(p => p.other)});
+    document.getElementById('dc-curve-legend').innerHTML = series.map(s => `<span><i class="line" style="background:${s.color}"></i>${escapeHtml(s.name)} sessions</span>`).join('');
+    lineChart(document.getElementById('chart-dc-curve'), {
+        x: curve.map(p => p.soc),
+        series: series.length ? series : [{name: '', color: 'var(--series-1)', values: []}],
+        height: 200, zero: true,
+        xTicks: curve.filter(p => p.soc % 20 === 0).map(p => ({at: p.soc, label: `${p.soc}%`})),
+        formatX: soc => `Battery ${soc}–${soc + 5}%`,
+        formatY: v => `${num(v)} kW`,
+        empty: 'Needs at least two DC sessions with their power recorded',
+    });
+}
+
+function renderParking(p) {
+    const lostKwhDay = p.parked_hours ? p.lost_kwh / p.parked_hours * 24 : null;
+    document.getElementById('parking-facts').innerHTML = [
+        tile('Range lost per parked day', missing(p.km_per_day) ? '–' : withUnit(num(conv.dist(p.km_per_day), 1), unit.dist()),
+            missing(p.km_per_day) ? 'needs a stop of 1 hour or more' : `${num(p.parks)} parks · ${fmtDuration(p.parked_hours * 3600)}`),
+        tile('Battery lost per parked day', missing(p.pct_per_day) ? '–' : `${num(p.pct_per_day, 2)}%`,
+            missing(lostKwhDay) ? '' : `${num(lostKwhDay, 2)} kWh per day · ${num(lostKwhDay / 24 * 1000)} W`),
+        tile('Energy lost while parked', withUnit(num(p.lost_kwh, 1), 'kWh'), `${fmtDist(p.lost_km, 0)} of range`),
+        tile('What that cost', missing(p.cost) ? '–' : fmtMoney(p.cost), missing(p.cost) ? 'needs charges with a price' : 'at your average price per kWh'),
+        tile('Parked time asleep', missing(p.asleep_share) ? '–' : fmtPct(p.asleep_share * 100), 'asleep or offline · awake costs range'),
+    ].join('');
+    const days = p.days;
+    const values = days.map(d => conv.dist(d.lost_km));
+    const average = values.map((v, i) => { const part = values.slice(Math.max(0, i - 6), i + 1); return part.reduce((a, b) => a + b, 0) / part.length; });
+    // Day labels need room: about one per 110 px of chart
+    const every = Math.max(1, Math.ceil(days.length / Math.max(3, Math.floor(document.getElementById('chart-parking').clientWidth / 110))));
+    const dayTitle = d => new Date(d.day + 'T00:00:00').toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'});
+    document.getElementById('chart-parking-hint').textContent = `${unit.dist()} · a park over several days is spread over them`;
+    lineChart(document.getElementById('chart-parking'), {
+        x: days.map((d, i) => i),
+        series: [{name: 'That day', color: 'var(--series-1)', values, area: true}, {name: '7-day average', color: 'var(--series-2)', values: average}],
+        height: 190, zero: true,
+        xTicks: days.map((d, i) => ({at: i, label: new Date(d.day + 'T00:00:00').toLocaleDateString([], {day: 'numeric', month: 'short'})})).filter((t, i) => i % every === 0),
+        formatX: i => dayTitle(days[i]),
+        formatY: v => `${num(v, 1)} ${unit.dist()}`,
+        empty: 'Needs stops of 1 hour or more in this period',
+    });
+    const groups = {asleep: 'Mostly asleep (80%+)', partly: 'Partly asleep', awake: 'Mostly awake (under 20%)'};
+    renderBarsList('parking-sleep', p.parks ? p.by_sleep : [], g => groups[g.group], g => g.km_per_day || 0,
+        g => missing(g.km_per_day) ? 'no parks' : `<b>${num(conv.dist(g.km_per_day), 1)}</b> ${unit.dist()} · ${num(g.parks)}×`);
+    renderBarsList('parking-worst', p.worst, w => `${fmtDate(w.start_ts)} · ${placeName(w.place, w.lat, w.lon)}`, w => w.lost_km,
+        w => `<b>${num(conv.dist(w.lost_km), 1)}</b> ${unit.dist()} · ${fmtDuration(w.end_ts - w.start_ts)}`);
+}
+
+function openBatteryReport() {
+    const car = currentCar();
+    if (car) window.open(`${basePath}report?car=${car.id}`, '_blank', 'noopener');
 }
 
 function renderBattery(battery) {
@@ -112,11 +240,15 @@ function renderBattery(battery) {
     }
     facts.hidden = false;
     const newNote = battery.new_source === 'option' ? 'as set in the app options' : 'best seen, all time';
+    const r = battery.reliability;
+    const trust = tile('How reliable', {high: 'High', medium: 'Medium', low: 'Low'}[r.level],
+        `${num(r.recent)} estimates in the last 90 days` + (r.newest_ts ? ` · newest ${fmtDate(r.newest_ts)}` : ''));
     facts.innerHTML = (byCapacity ? [
         tile('Usable capacity', withUnit(num(battery.capacity_kwh, 1), 'kWh'), 'median of the latest charges in this period'),
         tile('When new', withUnit(num(battery.new_kwh, 1), 'kWh'), newNote),
         tile('Degradation', fmtPct(Math.round(battery.loss_pct * 10) / 10), `${num(100 - battery.loss_pct, 1)}% of the capacity left, this period vs. new`),
         missing(battery.now_km) ? '' : tile('Full range now', withUnit(num(conv.dist(battery.now_km)), unit.dist()), 'rated range at 100%, latest charges'),
+        trust,
     ] : [
         tile('Full range now', withUnit(num(conv.dist(battery.now_km)), unit.dist()), 'median of the latest charges in this period'),
         battery.new_source === 'option'
@@ -124,6 +256,7 @@ function renderBattery(battery) {
             : tile('When new', withUnit(num(conv.dist(battery.new_km)), unit.dist()), newNote),
         tile('Degradation', fmtPct(Math.round(battery.loss_pct * 10) / 10), `${num(100 - battery.loss_pct, 1)}% left, this period vs. new`),
         tile('Usable capacity', withUnit(num(battery.capacity_kwh, 1), 'kWh'), 'estimated from the rated range'),
+        trust,
     ]).join('');
     const points = battery.points.filter(p => !missing(byCapacity ? p.capacity_kwh : p.full_range_km));
     lineChart(chart, {
@@ -138,7 +271,7 @@ function renderBattery(battery) {
     });
 }
 
-function renderStates(states, standby) {
+function renderStates(states) {
     const total = states.reduce((sum, s) => sum + s.seconds, 0);
     const share = document.getElementById('states-share');
     const legend = document.getElementById('states-legend');
@@ -153,15 +286,6 @@ function renderStates(states, standby) {
         legend.innerHTML = ordered.map(s =>
             `<span><i style="background:var(--state-${STATE_ORDER.includes(s.state) ? s.state : 'offline'})"></i>${escapeHtml(s.state[0].toUpperCase() + s.state.slice(1))} <b style="color:var(--primary-text-color);font-weight:500">${num(s.seconds / total * 100, s.seconds / total < 0.1 ? 1 : 0)}%</b> · ${fmtDuration(s.seconds)}</span>`).join('');
         document.getElementById('states-hint').textContent = `${fmtDuration(total)} recorded`;
-    }
-    const el = document.getElementById('standby');
-    if (missing(standby.km_per_day)) {
-        el.innerHTML = '<div class="info-row"><span class="info-label">Standby loss</span><span class="info-value">needs a stop of 4 hours or more</span></div>';
-    } else {
-        el.innerHTML = `
-            <div class="info-row"><span class="info-label">Standby loss while parked</span><span class="info-value">${fmtDist(standby.km_per_day, 1)} per day</span></div>
-            <div class="info-row"><span class="info-label">That is</span><span class="info-value">${num(standby.kwh_per_day, 2)} kWh per day · ${num(standby.watts)} W</span></div>
-            <div class="info-row"><span class="info-label">Measured over</span><span class="info-value">${fmtDuration(standby.parked_hours * 3600)} parked</span></div>`;
     }
 }
 
@@ -332,11 +456,15 @@ async function loadStats(force) {
             empty: 'Needs trips of 5 km or longer',
         });
         renderBattery(insights.battery);
-        renderStates(insights.states, insights.standby);
+        renderStates(insights.states);
+        renderChecks(insights.checks);
+        renderRange(insights.range, insights.factors, insights.summary);
+        renderCharging(insights.charging);
+        renderParking(insights.parking);
         renderRhythm(insights.rhythm);
         renderBarsList('destinations', insights.destinations, d => placeName(d.place, d.lat, d.lon), d => d.visits, d => `<b>${num(d.visits)}</b> trips`);
         renderBarsList('charge-places', insights.charge_places, c => placeName(c.place, c.lat, c.lon), c => c.added_kwh,
-            c => `<b>${num(c.added_kwh)}</b> kWh · ${num(c.charges)}×`);
+            c => `<b>${num(c.added_kwh)}</b> kWh · ` + (missing(c.price_per_kwh) ? `${num(c.charges)}×` : `${fmtMoney(c.price_per_kwh)}/kWh`));
         renderRecords(insights.records);
         renderUpdates(insights.updates);
         renderVisited(car.id, bounds);

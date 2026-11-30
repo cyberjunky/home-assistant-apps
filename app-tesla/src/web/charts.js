@@ -194,7 +194,7 @@ function barChart(el, opts) {
 }
 
 // ---------------------------------------------------------------------
-// Line chart. opts: {x: [n, ...], series: [{name, color, values: [n|null, ...]}], height, area,
+// Line chart. opts: {x: [n, ...], series: [{name, color, values: [n|null, ...], area?}], height, area,
 //                    formatX: n => text, formatY: n => text, xTicks: [{at, label}], zero: bool,
 //                    onHover: index|null => void}
 // One y axis for all series: only plot series together that share a unit.
@@ -227,7 +227,7 @@ function lineChart(el, opts) {
                 if (first === null) first = i;
                 last = i;
             });
-            if (opts.area && first !== null) {
+            if ((opts.area || series.area) && first !== null) {
                 const floor = y(Math.max(scale.lo, Math.min(0, scale.hi)));
                 svg.appendChild(svgEl('path', {d: `${d}L${x(xs[last]).toFixed(1)},${floor}L${x(xs[first]).toFixed(1)},${floor}Z`, fill: series.color, opacity: 0.1}));
             }

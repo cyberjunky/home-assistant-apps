@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.4
+
+**After updating:** nothing to do.
+
+New on Stats:
+
+- **Anything to check?** Four checks on recent days, whatever the period shown: parking loss in the last 7 days against the last 90 (2× or more is flagged), charging efficiency over 30 days (below 85%), charges without a price in the last 90 days, and days since a charge last measured the battery capacity (over 60).
+- **Range:** the real range on a full battery (capacity ÷ your consumption), the share of the rated range you get, and consumption by average trip speed, trip length and hills.
+- **Charging cost:** average price per kWh, energy lost while charging and what it cost, AC and DC cost per period, DC chargers ranked by the speed you really got (10% to 80%), and the DC charging curve, Superchargers against other networks. "Where you charge" shows the price per kWh.
+- **Parking loss:** range lost per parked day in km, % of the battery, kWh and money; per calendar day with a 7-day average; the parks that lost the most; and the loss split by how much of the time the car slept.
+- **Battery report:** a one-page summary to print or save as PDF for a buyer: health, capacity over time, how reliable the estimate is, the car, full cycles and charging habits. No places, trips or costs. Open it under Battery health, which also shows how reliable its estimate is.
+- **Parking loss counts stops from 1 hour** (was 4) up to 30 days, so the standby figure reads differently than before. It moved from "Where the time went" to the Parking loss panel.
+
 ## 0.8.3
 
 **After updating:** nothing to do.
