@@ -316,6 +316,19 @@ allows one, and a Clean up page that removes an entity or device with its histor
 
 [:books: Documentation](app-repair/DOCS.md) · [:memo: Changelog](app-repair/CHANGELOG.md) · [:lock: Security](app-repair/SECURITY.md)
 
+### <img src="app-rewind/icon.png" alt="" width="36" align="absmiddle"> [Rewind](app-rewind/)
+
+![Version][rewind-version-shield]
+![Supports aarch64 Architecture][aarch64-shield]
+![Supports amd64 Architecture][amd64-shield]
+
+A recorder for your doorbell and cameras, opened from the sidebar. Every ding and motion from
+Ring and EZVIZ is kept: Ring's clip is downloaded when it is ready, EZVIZ's motion picture saved.
+A timeline per camera, a searchable library, charts of when things happen and of the camera
+batteries, and notifications with the picture. Reads everything from Home Assistant.
+
+[:books: Documentation](app-rewind/DOCS.md) · [:memo: Changelog](app-rewind/CHANGELOG.md) · [:lock: Security](app-rewind/SECURITY.md)
+
 ### <img src="app-scanner/icon.png" alt="" width="36" align="absmiddle"> [Scanner](app-scanner/)
 
 ![Version][scanner-version-shield]
@@ -453,6 +466,7 @@ software each app packages keeps its own license, noted in the app's README.
 [amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg?style=for-the-badge
 [bitcoin-node-version-shield]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcyberjunky%2Fhome-assistant-apps%2Fmain%2Fapp-bitcoin-node%2Fconfig.yaml&query=%24.version&label=version&style=for-the-badge
 [repair-version-shield]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcyberjunky%2Fhome-assistant-apps%2Fmain%2Fapp-repair%2Fconfig.yaml&query=%24.version&label=version&style=for-the-badge
+[rewind-version-shield]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcyberjunky%2Fhome-assistant-apps%2Fmain%2Fapp-rewind%2Fconfig.yaml&query=%24.version&label=version&style=for-the-badge
 [pgadmin4-version-shield]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcyberjunky%2Fhome-assistant-apps%2Fmain%2Fapp-pgadmin4%2Fconfig.yaml&query=%24.version&label=version&style=for-the-badge
 [timescaledb-version-shield]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcyberjunky%2Fhome-assistant-apps%2Fmain%2Fapp-timescaledb%2Fconfig.yaml&query=%24.version&label=version&style=for-the-badge
 [dishylink-version-shield]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcyberjunky%2Fhome-assistant-apps%2Fmain%2Fapp-dishylink%2Fconfig.yaml&query=%24.version&label=version&style=for-the-badge

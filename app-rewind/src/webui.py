@@ -1,0 +1,287 @@
+"""The recorder's pages, served through Home Assistant's ingress.
+
+Only Home Assistant's signed-in ingress proxy is answered: the clips are of your front door.
+"""
+
+import asyncio
+import contextlib
+import logging
+import os
+import time
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+
+from aiohttp import web
+
+from .config import APP_VERSION, DATA_DIR, STORAGE_ROOTS, Config, Settings
+from .donate import DonatePrompt
+from .ha_client import HAClientError, HAWebSocket
+from .library import Library
+from .notify import Notifier
+from .recorder import Recorder
+
+logger = logging.getLogger(__name__)
+
+WEB_DIR = Path(__file__).resolve().parent / "web"
+# Home Assistant's ingress proxy
+INGRESS_ADDRESS = "172.30.32.2"
+FILE_KINDS = ("video", "thumb", "sprite")
+SETTINGS_FILE = DATA_DIR / "settings.json"
+
+
+class WebUI:
+    def __init__(
+        self,
+        port: int,
+        config: Config,
+        ws: HAWebSocket,
+        library: Library,
+        recorder: Recorder,
+        notifier: Notifier,
+        settings: Settings,
+    ):
+        self.port = port
+        self.config = config
+        self.ws = ws
+        self.library = library
+        self.recorder = recorder
+        self.notifier = notifier
+        self.settings = settings
+        self.app = web.Application(middlewares=[self._ingress_only], client_max_size=256 * 1024)
+        r = self.app.router
+        r.add_get("/", self._index)
+        r.add_get("/api/status", self._status)
+        r.add_get("/api/events", self._events)
+        r.add_get("/api/events/{id:\\d+}", self._event)
+        r.add_post("/api/events/{id:\\d+}", self._change_event)
+        r.add_delete("/api/events/{id:\\d+}", self._delete_event)
+        r.add_get("/api/stats", self._stats)
+        r.add_get("/api/battery", self._battery)
+        r.add_post("/api/settings", self._save_settings)
+        r.add_get("/api/notify-services", self._notify_services)
+        r.add_post("/api/notify-test", self._notify_test)
+        r.add_post("/api/cameras/{id}/grab", self._grab)
+        r.add_post("/api/cameras/{id}/enable-recording", self._enable_recording)
+        r.add_get("/files/{id:\\d+}/{kind}", self._file)
+        DonatePrompt(DATA_DIR / "donate_prompt.json").add_routes(self.app)
+        r.add_static("/static", WEB_DIR)
+
+    async def start(self) -> None:
+        runner = web.AppRunner(self.app, access_log=None)
+        await runner.setup()
+        await web.TCPSite(runner, "0.0.0.0", self.port).start()
+        logger.info(f"Rewind on port {self.port}")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await runner.cleanup()
+
+    @web.middleware
+    async def _ingress_only(self, request: web.Request, handler):
+        # REWIND_DEV is only set for development, outside Home Assistant
+        in_ha = os.environ.get("SUPERVISOR_TOKEN") and not os.environ.get("REWIND_DEV")
+        if in_ha and request.remote != INGRESS_ADDRESS:
+            return web.Response(status=403, text="Open Rewind from the Home Assistant sidebar")
+        if request.method in ("POST", "DELETE") and request.content_type not in ("application/json", ""):
+            return web.Response(status=415, text="Send JSON")
+        return await handler(request)
+
+    async def _index(self, _request: web.Request) -> web.Response:
+        page = (WEB_DIR / "index.html").read_text().replace("__VERSION__", APP_VERSION)
+        return web.Response(text=page, content_type="text/html", headers={"Cache-Control": "no-cache"})
+
+    @staticmethod
+    async def _body(request: web.Request) -> dict:
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise web.HTTPBadRequest(text="Send a JSON object")
+        return body
+
+    # ------------------------------------------------------------------
+    # Status
+    # ------------------------------------------------------------------
+    async def _status(self, _request: web.Request) -> web.Response:
+        summary = await asyncio.to_thread(self.library.camera_summary)
+        cameras = []
+        for camera in self.recorder.cameras.values():
+            own = self.settings.cameras.get(camera.id, {})
+            battery_state = self.recorder.states.get(camera.battery or "") or {}
+            try:
+                battery = float(battery_state.get("state"))
+            except (TypeError, ValueError):
+                battery = None
+            cameras.append(
+                {
+                    **camera.as_dict(),
+                    "name": own.get("name") or camera.name,
+                    "ha_name": camera.name,
+                    "enabled": self.recorder.watching(camera),
+                    "switched_on": self.settings.camera_enabled(camera.id),
+                    "ignored": self.config.ignores(camera.name, own.get("name") or ""),
+                    "battery_level": battery,
+                    "summary": summary.get(camera.id),
+                }
+            )
+        # Cameras that have events but are gone from Home Assistant still show in the library
+        known = {c["id"] for c in cameras}
+        for camera_id, row in summary.items():
+            if camera_id not in known and row.get("last"):
+                cameras.append(
+                    {"id": camera_id, "name": row["last"]["camera"], "platform": row["last"]["platform"],
+                     "gone": True, "enabled": False, "summary": row, "triggers": {}, "clips": False}
+                )  # fmt: skip
+        return web.json_response(
+            {
+                "version": APP_VERSION,
+                "library": self.library.version,
+                "connected": self.ws.connected,
+                "ha_error": self.ws.last_error,
+                "cameras": cameras,
+                "problems": list(self.recorder.problems.values()),
+                "disk": await asyncio.to_thread(self.recorder.disk),
+                "settings": asdict(self.settings),
+                "storage_roots": [str(root) for root in STORAGE_ROOTS],
+                "record_events": list(self.config.record_events),
+                "ignore_cameras": list(self.config.ignore_cameras),
+                "notify_error": self.notifier.last_error,
+                "now": int(time.time()),
+            }
+        )
+
+    # ------------------------------------------------------------------
+    # Library
+    # ------------------------------------------------------------------
+    async def _events(self, request: web.Request) -> web.Response:
+        q = request.query
+
+        def number(key: str) -> int | None:
+            try:
+                return int(q[key]) if q.get(key) else None
+            except ValueError as e:
+                raise web.HTTPBadRequest(text=f"{key} must be a number") from e
+
+        events = await asyncio.to_thread(
+            self.library.search,
+            cameras=[c for c in q.get("cameras", "").split(",") if c],
+            kinds=[k for k in q.get("kinds", "").split(",") if k],
+            text=q.get("q", "")[:100],
+            starred=q.get("starred") == "1",
+            start=number("from"),
+            end=number("to"),
+            before=number("before"),
+            limit=number("limit") or 60,
+            with_clip=q.get("clips") == "1",
+        )
+        return web.json_response({"events": events})
+
+    async def _event(self, request: web.Request) -> web.Response:
+        event_id = int(request.match_info["id"])
+        event = await asyncio.to_thread(self.library.get, event_id)
+        if not event:
+            raise web.HTTPNotFound(text="No such event")
+        neighbours = await asyncio.to_thread(self.library.neighbours, event_id)
+        return web.json_response({"event": event, **neighbours})
+
+    async def _change_event(self, request: web.Request) -> web.Response:
+        event_id = int(request.match_info["id"])
+        body = await self._body(request)
+        fields = {}
+        if "starred" in body:
+            fields["starred"] = 1 if body["starred"] else 0
+        if "note" in body:
+            fields["note"] = str(body["note"] or "").strip()[:500] or None
+        if not await asyncio.to_thread(self.library.get, event_id):
+            raise web.HTTPNotFound(text="No such event")
+        await asyncio.to_thread(self.library.update, event_id, **fields)
+        return web.json_response({"event": await asyncio.to_thread(self.library.get, event_id)})
+
+    async def _delete_event(self, request: web.Request) -> web.Response:
+        event_id = int(request.match_info["id"])
+        deleted = await asyncio.to_thread(self.library.delete, event_id, self.recorder.storage)
+        return web.json_response({"deleted": deleted})
+
+    async def _file(self, request: web.Request) -> web.StreamResponse:
+        kind = request.match_info["kind"]
+        if kind not in FILE_KINDS:
+            raise web.HTTPNotFound()
+        event = await asyncio.to_thread(self.library.get, int(request.match_info["id"]))
+        if not event or not event.get(kind):
+            raise web.HTTPNotFound(text="No such file")
+        root = self.recorder.storage.resolve()
+        path = (root / event[kind]).resolve()
+        if root not in path.parents or not path.is_file():
+            raise web.HTTPNotFound(text="The file is gone")
+        headers = {"Cache-Control": "private, max-age=86400"}
+        if request.query.get("download"):
+            moment = datetime.fromtimestamp(event["ts"]).strftime("%Y-%m-%d %H.%M.%S")
+            name = f"{event['camera']} {moment} {event['label'] or event['kind']}{path.suffix}"
+            safe = "".join(ch for ch in name if ch.isalnum() or ch in " -._")
+            headers["Content-Disposition"] = f'attachment; filename="{safe}"'
+        # FileResponse answers Range requests, so the player can jump through a clip
+        return web.FileResponse(path, headers=headers)
+
+    async def _stats(self, request: web.Request) -> web.Response:
+        try:
+            days = max(1, min(366, int(request.query.get("days", "30"))))
+        except ValueError as e:
+            raise web.HTTPBadRequest(text="days must be a number") from e
+        return web.json_response(await asyncio.to_thread(self.library.stats, days))
+
+    async def _battery(self, request: web.Request) -> web.Response:
+        try:
+            days = max(1, min(400, int(request.query.get("days", "30"))))
+        except ValueError as e:
+            raise web.HTTPBadRequest(text="days must be a number") from e
+        start = int(time.time()) - days * 86400
+        return web.json_response(
+            {"start": start, "cameras": await asyncio.to_thread(self.library.battery_history, start)}
+        )
+
+    # ------------------------------------------------------------------
+    # Settings
+    # ------------------------------------------------------------------
+    async def _save_settings(self, request: web.Request) -> web.Response:
+        body = await self._body(request)
+        try:
+            self.settings.update(body)
+            await asyncio.to_thread(self.settings.save, SETTINGS_FILE)
+        except (ValueError, TypeError) as e:
+            return web.json_response({"error": str(e)}, status=400)
+        except OSError as e:
+            return web.json_response({"error": f"Could not save the settings: {e}"}, status=500)
+        if "storage_path" in body:
+            await self.recorder.housekeeping()
+        return web.json_response({"settings": asdict(self.settings)})
+
+    async def _notify_services(self, _request: web.Request) -> web.Response:
+        try:
+            services = await self.ws.call({"type": "get_services"})
+        except HAClientError as e:
+            return web.json_response({"services": [], "error": str(e)})
+        names = sorted(f"notify.{name}" for name in (services or {}).get("notify", {}) if name != "send_message")
+        return web.json_response({"services": names})
+
+    async def _notify_test(self, _request: web.Request) -> web.Response:
+        if not self.settings.notify_service:
+            return web.json_response({"error": "Pick a notify service first"}, status=400)
+        sent = await self.notifier.test()
+        return web.json_response({"sent": sent, "error": self.notifier.last_error})
+
+    async def _grab(self, request: web.Request) -> web.Response:
+        result = await self.recorder.grab_last(request.match_info["id"])
+        return web.json_response({"result": result})
+
+    async def _enable_recording(self, request: web.Request) -> web.Response:
+        try:
+            await self.recorder.enable_recording(request.match_info["id"])
+        except HAClientError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        with contextlib.suppress(Exception):
+            await self.recorder.scan()
+        return web.json_response(
+            {"result": "Enabled. Home Assistant reloads the Ring integration in about 30 seconds."}
+        )

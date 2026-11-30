@@ -1,0 +1,14 @@
+configuration:
+  log_level:
+    name: Log level
+    description: Amount of logging. Where clips are kept and for how long is set in the app itself, under Settings.
+  record_events:
+    name: Events to record
+    description: >-
+      Which events are saved. ding is the doorbell button. motion is motion the camera can't tell more about;
+      leave it out to keep only what the camera recognised: a person (human), a vehicle, a package delivered
+      or picked up, or someone loitering. Ring tells all of these (person and package detection need Ring Protect);
+      EZVIZ tells what its alarm type says.
+  ignore_cameras:
+    name: Cameras to ignore
+    description: Names of cameras (as in Home Assistant) whose events are never recorded or notified.
