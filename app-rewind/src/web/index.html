@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- The top bar is as high as Home Assistant's own header (its --header-height, 56px by default) -->
+    <script>try{const h=getComputedStyle(window.parent.document.documentElement).getPropertyValue('--header-height').trim();if(h)document.documentElement.style.setProperty('--ha-header-height',h);}catch(e){}</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rewind</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff5a4e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 6L4 12l7 6zM20 6l-7 6 7 6z'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="static/app.css?v=__VERSION__"/>
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6L4 12l7 6zM20 6l-7 6 7 6z"/></svg>
+            <span class="brand-name">REWIND</span>
+            <span id="rec" class="rec" hidden title="Waiting for a recording"><i></i>REC</span>
+        </div>
+        <nav class="tabs" aria-label="Views">
+            <button type="button" class="tab" data-tab="recorder" onclick="switchTab('recorder')">Recorder</button>
+            <button type="button" class="tab" data-tab="library" onclick="switchTab('library')">Library</button>
+            <button type="button" class="tab" data-tab="insights" onclick="switchTab('insights')">Insights</button>
+            <span class="tab-sep" aria-hidden="true"></span>
+            <button type="button" class="tab" data-tab="settings" onclick="switchTab('settings')" title="Settings"><span class="tab-label">Settings</span><span class="tab-icon" aria-hidden="true">⚙</span></button>
+        </nav>
+        <span class="spacer"></span>
+        <div class="tabs" role="group" aria-label="Theme">
+            <button type="button" id="theme-toggle" class="tab icon-tab" onclick="cycleTheme()" title="Theme"><span id="theme-icon" aria-hidden="true">🌓</span></button>
+        </div>
+        <span id="clock" class="clock"></span>
+    </header>
+
+    <div id="problems" class="problems" hidden></div>
+
+    <div class="views">
+        <!-- Recorder: the cameras, the player and the day's timeline -->
+        <section id="tab-recorder" class="tab-content view">
+            <div class="recorder">
+                <aside class="rail">
+                    <div class="rail-head">Cameras</div>
+                    <div id="rail"></div>
+                </aside>
+                <div class="stage">
+                    <div class="monitor" id="monitor">
+                        <div class="screen" id="screen"><div class="nosignal">No event selected</div></div>
+                        <div class="osd osd-tl" id="osd-left"></div>
+                        <div class="osd osd-tr" id="osd-right"></div>
+                    </div>
+                    <div class="deck">
+                        <div class="deck-buttons">
+                            <button type="button" class="dbtn" id="btn-prev" onclick="step(-1)" title="Older event (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button>
+                            <button type="button" class="dbtn" id="btn-play" onclick="togglePlay()" title="Play / pause (space)"><span id="play-icon"></span></button>
+                            <button type="button" class="dbtn" id="btn-next" onclick="step(1)" title="Newer event (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
+                            <button type="button" class="dbtn speed" id="btn-speed" onclick="cycleSpeed()" title="Speed">1×</button>
+                        </div>
+                        <div class="deck-info" id="deck-info"></div>
+                        <div class="deck-buttons">
+                            <button type="button" class="dbtn" id="btn-star" onclick="toggleStar()" title="Keep: a starred event is never cleaned up (s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg></button>
+                            <a class="dbtn" id="btn-download" title="Download" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+                            <button type="button" class="dbtn danger" id="btn-delete" onclick="deleteCurrent()" title="Delete (Del)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+                        </div>
+                    </div>
+                    <div class="note-row" id="note-row" hidden>
+                        <input id="note" class="input" maxlength="500" placeholder="Add a note (searchable): the postman, the neighbour's cat…" onchange="saveNote()">
+                    </div>
+                    <div class="panel timeline-panel">
+                        <div class="timeline-head">
+                            <div class="tabs" role="group" aria-label="Day">
+                                <button type="button" class="tab" onclick="shiftDay(-1)" title="Day before">‹</button>
+                                <button type="button" class="tab" id="day-label" onclick="pickDay()"></button>
+                                <button type="button" class="tab" onclick="shiftDay(1)" title="Day after">›</button>
+                            </div>
+                            <button type="button" class="tab chip" onclick="goToday()">Today</button>
+                            <span class="spacer"></span>
+                            <div class="legend" id="kind-legend"></div>
+                        </div>
+                        <div id="timeline" class="timeline"></div>
+                    </div>
+                    <div class="strip-head">Latest</div>
+                    <div id="strip" class="strip"></div>
+                </div>
+            </div>
+        </section>
+
+        <div class="pages">
+            <div class="container">
+                <!-- Library: search through everything -->
+                <div id="tab-library" class="tab-content">
+                    <div class="filters">
+                        <input id="lib-q" class="input search" type="search" placeholder="Search camera, what was seen, notes…" oninput="libSearchSoon()">
+                        <div class="tabs" role="group" aria-label="Kind" id="lib-kinds"></div>
+                        <select id="lib-camera" class="select" onchange="loadLibrary()" aria-label="Camera"></select>
+                        <label class="field-inline">From <input id="lib-from" class="input" type="date" onchange="loadLibrary()"></label>
+                        <label class="field-inline">To <input id="lib-to" class="input" type="date" onchange="loadLibrary()"></label>
+                        <div class="tabs" role="group" aria-label="Show">
+                            <button type="button" class="tab chip" id="lib-starred" onclick="toggleLibFlag('starred')">★ Starred</button>
+                            <button type="button" class="tab chip" id="lib-clips" onclick="toggleLibFlag('clips')">Clips only</button>
+                        </div>
+                        <span id="lib-count" class="range-text"></span>
+                    </div>
+                    <div id="library"></div>
+                    <div class="more"><button type="button" class="btn" id="lib-more" onclick="loadLibrary(true)" hidden>Show older</button></div>
+                </div>
+
+                <!-- Insights: what happens when, and the batteries -->
+                <div id="tab-insights" class="tab-content">
+                    <div class="filters">
+                        <div class="tabs" role="group" aria-label="Period" id="ins-range"></div>
+                    </div>
+                    <div id="ins-tiles" class="tiles"></div>
+                    <div class="grid2">
+                        <div class="panel wide"><div class="panel-body"><div class="chart-title"><span>Events per day</span><span class="hint">by what the camera saw</span></div><div id="chart-days" class="chart"></div><div class="legend" id="days-legend"></div></div></div>
+                        <div class="panel"><div class="panel-body"><div class="chart-title"><span>When it happens</span><span class="hint">events per weekday and hour</span></div><div id="heat"></div></div></div>
+                        <div class="panel"><div class="panel-body"><div class="chart-title"><span>What was seen</span><span class="hint">events</span></div><div id="labels" class="bars-list"></div></div></div>
+                        <div class="panel"><div class="panel-body"><div class="chart-title"><span>Per camera</span><span class="hint">events · dings</span></div><div id="per-camera" class="bars-list"></div></div></div>
+                        <div class="panel"><div class="panel-body"><div class="chart-title"><span>Storage</span><span class="hint" id="disk-hint"></span></div><div id="storage"></div></div></div>
+                        <div class="panel wide"><div class="panel-body"><div class="chart-title"><span>Battery</span><span class="hint">% per camera</span></div><div id="chart-battery" class="chart"></div><div class="legend" id="battery-legend"></div></div></div>
+                    </div>
+                </div>
+
+                <!-- Settings -->
+                <div id="tab-settings" class="tab-content">
+                    <div class="grid2">
+                        <div class="panel"><div class="panel-body"><div class="section-title">Storage</div>
+                            <label class="field">Folder for the clips<input id="set-path" class="input mono" placeholder="/media/rewind"></label>
+                            <p class="panel-sub" id="path-hint"></p>
+                            <div class="field-row">
+                                <label class="field">Keep for (days, 0 = forever)<input id="set-days" class="input" type="number" min="0" max="3650"></label>
+                                <label class="field">At most (GB, 0 = no limit)<input id="set-gb" class="input" type="number" min="0" step="0.5"></label>
+                            </div>
+                            <p class="panel-sub">The oldest events are cleaned up first; starred ones are always kept. Under /media the clips also show in Home Assistant's media browser.</p>
+                            <div id="disk-info" class="disk"></div>
+                            <div class="detail-actions"><button type="button" class="btn btn-primary" onclick="saveStorage(this)">Save</button></div>
+                        </div></div>
+                        <div class="panel"><div class="panel-body"><div class="section-title">Notifications</div>
+                            <label class="field">Send to<select id="set-notify" class="select wide-select"></select></label>
+                            <div class="checks">
+                                <label><input type="checkbox" id="n-ding"> Doorbell ding</label>
+                                <label><input type="checkbox" id="n-person"> A person</label>
+                                <label><input type="checkbox" id="n-package"> A package</label>
+                                <label><input type="checkbox" id="n-motion"> Any motion</label>
+                                <label><input type="checkbox" id="n-saved"> Clip saved</label>
+                                <label><input type="checkbox" id="n-problems"> Problems (disk, battery, failed saves)</label>
+                            </div>
+                            <div class="field-row">
+                                <label class="field">Quiet after motion (minutes)<input id="n-cooldown" class="input" type="number" min="0" max="1440"></label>
+                                <label class="field">Battery low at (%)<input id="n-battery" class="input" type="number" min="0" max="100"></label>
+                                <label class="field">Disk full at (%)<input id="n-disk" class="input" type="number" min="50" max="100"></label>
+                            </div>
+                            <p class="panel-sub">A ding is always sent; motion from one camera at most once per quiet time. Problems also show in Home Assistant's notifications. Every event is also on Home Assistant's event bus as <code>rewind_event</code> and <code>rewind_saved</code>, for your own automations.</p>
+                            <div class="detail-actions"><button type="button" class="btn btn-primary" onclick="saveNotify(this)">Save</button><button type="button" class="btn" onclick="testNotify(this)">Send a test</button></div>
+                        </div></div>
+                        <div class="panel wide"><div class="panel-body"><div class="section-title">Cameras</div>
+                            <p class="panel-sub" id="events-config"></p>
+                            <div id="cameras"></div>
+                        </div></div>
+                        <div class="panel"><div class="panel-body"><div class="section-title">About</div><div id="about"></div></div></div>
+                        <div class="panel"><div class="panel-body"><div class="section-title">Donate</div>
+                            <div class="panel-sub" style="margin-bottom:12px">This app is free and open source. If it's useful to you, please consider supporting its development.</div>
+                            <div class="detail-actions">
+                                <a class="btn btn-primary" href="https://www.paypal.me/cyberjunkynl/" target="_blank" rel="noopener">Donate via PayPal</a>
+                                <a class="btn" href="https://github.com/sponsors/cyberjunky" target="_blank" rel="noopener">Sponsor on GitHub</a>
+                            </div>
+                        </div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="statusbar" id="statusbar"></footer>
+    <div id="toast-root"></div>
+
+    <script src="static/core.js?v=__VERSION__"></script>
+    <script src="static/charts.js?v=__VERSION__"></script>
+    <script src="static/recorder.js?v=__VERSION__"></script>
+    <script src="static/library.js?v=__VERSION__"></script>
+    <script src="static/insights.js?v=__VERSION__"></script>
+    <script src="static/settings.js?v=__VERSION__"></script>
+    <script src="static/donate.js?v=__VERSION__" data-app="Rewind" data-api="api/donate"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+name: Rewind
+version: "0.1.0"
+slug: app-rewind
+description: "A recorder for your doorbell and cameras: every ding and motion from Ring and EZVIZ saved as a clip, with a timeline, a searchable library and history charts"
+url: "https://github.com/cyberjunky/home-assistant-apps/tree/main/app-rewind"
+init: false
+arch:
+  - aarch64
+  - amd64
+# Prebuilt by the repository Builder workflow; bump `version` to publish a new image
+image: "ghcr.io/cyberjunky/app-rewind"
+ingress: true
+panel_icon: mdi:history
+panel_title: Rewind
+# The camera and event entities, their devices, and the recordings and pictures behind them
+homeassistant_api: true
+# The clips: under /media they also show in Home Assistant's media browser
+map:
+  - media:rw
+  - share:rw
+
+options:
+  log_level: info
+  record_events:
+    - ding
+    - motion
+    - human
+    - moving_vehicle
+    - package_delivery
+    - package_pickup
+    - loitering
+  ignore_cameras: []
+
+schema:
+  log_level: list(debug|info|warning|error)?
+  record_events:
+    - "list(ding|motion|human|moving_vehicle|package_delivery|package_pickup|loitering)"
+  ignore_cameras:
+    - str

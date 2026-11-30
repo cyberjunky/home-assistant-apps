@@ -1,0 +1,145 @@
+# Home Assistant App: Rewind
+
+A recorder for your doorbell and cameras: every ding and motion from Ring and EZVIZ is kept as a
+clip or picture, to browse, search and play back. Open it from the sidebar.
+
+## Configuration
+
+Settings → Apps → Rewind → Configuration:
+
+| Option | What it does |
+| --- | --- |
+| `record_events` | Which events are kept: `ding` (the doorbell button), `human` (a person), `moving_vehicle`, `package_delivery`, `package_pickup`, `loitering`, and `motion` (motion the camera can't tell more about). Leave `motion` out to keep only what a camera recognised. |
+| `ignore_cameras` | Names of cameras, as in Home Assistant, whose events are never kept or notified. |
+| `log_level` | Amount of logging. |
+
+Everything else is set in the app itself, under **Settings**: where the clips go, how long they
+are kept, notifications, and per camera a switch and a name of its own.
+
+## What each camera gives
+
+Rewind finds the cameras in Home Assistant's Ring and EZVIZ integrations. It holds no Ring or
+EZVIZ login: everything comes through Home Assistant.
+
+**Ring** (the built-in integration or the custom
+[python-ring](https://github.com/cyberjunky/home-assistant-ring) one)
+
+- The ding and motion **event entities** start an event. The custom integration also tells what
+  Ring saw: a person, a vehicle, a package delivered or picked up, someone loitering.
+- The **Last recording** camera points at the clip in Ring's cloud once Ring has it ready, usually
+  within a minute. Rewind downloads it and makes a thumbnail and a preview strip.
+- This needs **Ring Protect**: without it Ring keeps no recordings and the event stays without a clip.
+- Home Assistant has the Last recording camera **disabled** by default. Rewind shows this at the
+  top and offers **Enable clips** under Settings → Cameras; Home Assistant reloads the Ring
+  integration about 30 seconds later.
+- **Save last recording** (Settings → Cameras) puts the camera's latest recording in the library
+  now, for example to try it out.
+
+**EZVIZ**
+
+- The motion sensor starts an event, and the **Last motion image** is kept with it. The "last
+  alarm type" tells whether it was a person or a vehicle.
+- Home Assistant's EZVIZ integration offers no clips, so EZVIZ events are pictures. An EZVIZ
+  camera keeps its recordings on its own storage (an SD card, or built in on battery cameras)
+  or, with CloudPlay, in EZVIZ's cloud; neither is reachable through Home Assistant today.
+
+An event waits up to 15 minutes for its clip (3 for a picture). What doesn't come is marked
+**missed**, with the reason. A ding that comes with motion is one event.
+
+## Using it
+
+- **Recorder** — The cameras on the left with their latest event, events today and battery; click
+  one to see only that camera. The player shows the camera and time on screen. Below it the day's
+  timeline: one row per camera, a mark per event in its colour; click a mark (or anywhere on a row
+  for the nearest event). ‹ › go a day back or on; click the date to pick one. Keys: ← → previous
+  and next, space play and pause, `s` star, Delete delete.
+- **Library** — Everything, newest first, grouped by day. Search the camera, what was seen and your
+  notes; filter by kind, camera, dates, starred, or clips only. Move over a thumbnail to run
+  through the clip; click it to play it in the recorder.
+- **Insights** — Events per day by what was seen (click a day for its timeline), a week of hours,
+  what was seen, per camera, storage, and the battery levels over time.
+- **Star** an event to keep it: starred events are never cleaned up. A **note** is searchable.
+
+## Storage
+
+Under **Settings → Storage**:
+
+- **Folder** — Under `/media` or `/share`. Under `/media` the clips also show in Home Assistant's
+  media browser (Media → My media), and notifications can show their picture. A camera gets a
+  folder, a day a folder within it: `/media/rewind/front-door/2026-11-30/203512-ding-117.mp4`,
+  with the thumbnail (`.jpg`) and preview strip (`.strip.jpg`) next to it.
+- **Keep for** — Days; 0 keeps everything.
+- **At most** — GB; the oldest events go first. 0 is no limit.
+
+Clean-up runs every hour. Starred events always stay. Changing the folder doesn't move the clips
+already there: move the folder's contents yourself and they keep working. The list of events (the
+library index) is in the app's own data, so it is in Home Assistant's backups; the clips
+themselves are only if your backups include the media folder.
+
+## Notifications
+
+Under **Settings → Notifications**, pick a notify service (your phone's companion app is
+`notify.mobile_app_<phone>`), and what to send:
+
+- **Doorbell ding** — Always sent, with the door's picture.
+- **A person**, **A package**, **Any motion** — With the camera's picture. Motion from one camera
+  is sent at most once per **quiet time**.
+- **Clip saved** — When the clip is in the library, with its thumbnail.
+- **Problems** — A camera battery below the level you set, the disk fuller than the share you set,
+  a clip that couldn't be saved, a storage folder that can't be written. These also show in Home
+  Assistant's notifications, and are sent at most twice a day.
+
+**Send a test** shows how they look.
+
+## For automations
+
+Every event is on Home Assistant's event bus:
+
+- `rewind_event` — when something happens: `camera`, `device_id`, `kind` (ding, motion,
+  recording), `label` (human, moving_vehicle, ...), `status`, `id`.
+- `rewind_saved` — when its clip or picture is in the library, with `video` and `picture` (paths
+  on disk) and, under /media, `video_url` and `picture_url` (`/media/local/...`).
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: rewind_saved
+    event_data:
+      kind: ding
+actions:
+  - action: notify.mobile_app_tablet
+    data:
+      message: "{{ trigger.event.data.camera }}"
+      data:
+        image: "{{ trigger.event.data.picture_url }}"
+```
+
+## Good to know
+
+- Rewind is only reachable through Home Assistant's sidebar: the clips are of your front door.
+  Anyone who can open the app can watch, download and delete them.
+- After a restart Ring's event entities come back with the time of their last event; Rewind only
+  counts an event whose time is less than two minutes old, so a restart doesn't start an event.
+- Battery levels are logged when they change, and kept for 400 days.
+
+## Development
+
+The app runs without Home Assistant against a stand-in (`tools/mock_ha.py`) with two Ring
+cameras and an EZVIZ camera, and `tools/seed_demo.py` fills a library with a month of invented
+events and test clips (ffmpeg needed):
+
+```sh
+export REWIND_DATA_DIR=/tmp/rewind/data REWIND_STORAGE_ROOTS=/tmp/rewind/media
+echo '{"storage_path": "/tmp/rewind/media/rewind"}' > $REWIND_DATA_DIR/settings.json   # after mkdir -p
+python3 tools/seed_demo.py 30
+python3 tools/mock_ha.py &                                              # port 8125
+REWIND_SUPERVISOR_URL=http://127.0.0.1:8125 SUPERVISOR_TOKEN=mock-token REWIND_DEV=1 \
+REWIND_PORT=8099 python3 -m src                                         # http://localhost:8099
+curl http://localhost:8125/mock/ding                                    # a ding; the clip follows
+curl "http://localhost:8125/mock/motion?label=human"                    # a person
+curl http://localhost:8125/mock/garden                                  # EZVIZ motion with a picture
+```
+
+Against a real Home Assistant, with a long-lived access token: `REWIND_HA_URL=http://homeassistant.local:8123 SUPERVISOR_TOKEN=<token> REWIND_DEV=1 python3 -m src`.
+
+The tests (`pytest`) need ffmpeg for the clip tests.
