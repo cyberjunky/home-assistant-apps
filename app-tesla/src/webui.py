@@ -178,6 +178,8 @@ class WebUI:
         get("/api/stats/periods", self._handle_periods)
         get("/api/stats/visited", self._handle_visited)
         get("/api/stats/tires", self._handle_tires)
+        get("/api/stats/report", self._handle_report)
+        get("/report", self._handle_report_page)
 
         get("/api/export/{table:drives|charges}.csv", self._handle_export)
         get("/api/backup", self._handle_backup)
@@ -858,8 +860,27 @@ class WebUI:
             int(time.time()),
             self._efficiency(car_id),
             self.config.battery_capacity_kwh,
+            self.config.units,
         )
         return web.json_response(result)
+
+    async def _handle_report(self, request: web.Request) -> web.Response:
+        car_id = self._car_id(request)
+        result = await asyncio.to_thread(
+            stats.report,
+            self.database,
+            car_id,
+            int(time.time()),
+            self._efficiency(car_id),
+            self.config.battery_capacity_kwh,
+        )
+        return web.json_response({**result, "units": self.config.units})
+
+    async def _handle_report_page(self, request: web.Request) -> web.Response:
+        base = request.headers.get("X-Ingress-Path", "").rstrip("/")
+        html = (WEB_DIR / "report.html").read_text()
+        html = html.replace("__ADDON_VERSION__", ADDON_VERSION).replace("__BASE__", base)
+        return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache, must-revalidate"})
 
     async def _handle_periods(self, request: web.Request) -> web.Response:
         bucket = request.query.get("bucket", "month")
