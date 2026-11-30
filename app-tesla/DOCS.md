@@ -154,6 +154,26 @@ overrides that).
   to open that trip or session. The "Where you've been" map is built from cells of about
   100 m that each trip is mapped into when it ends, so it stays quick however much history
   there is; right after an update or an import it says "mapping N trips…" while it catches up.
+  Also on Stats:
+  - **Anything to check?** Four checks that always look at the last days, whatever the
+    period: parking loss in the last 7 days against the last 90 (2× or more is flagged),
+    charging efficiency over 30 days (below 85%), charges without a price in the last 90
+    days, and days since a charge last measured the battery capacity (over 60).
+  - **Range** — the real range on a full battery (capacity ÷ your consumption), the share
+    of the rated range you get, and consumption by average trip speed (stops included),
+    trip length and hills (net climb per km). A band needs 3 trips.
+  - **Charging cost** — average price per kWh (charges with a price above zero), energy
+    lost while charging and what it cost, and cost split into AC and DC. **DC chargers by real
+    speed** ranks DC places (2 or more sessions) by the average power between 10% and 80%;
+    the **DC charging curve** is the median power at each battery level, Tesla
+    Superchargers against other networks.
+  - **Parking loss** — the range lost between drives and charges, over stops of 1 hour to
+    30 days: per parked day, as a share of the battery, in kWh and in money (at your
+    average price per kWh), per calendar day, the parks that lost the most, and split by
+    how much of the time the car slept.
+  - **Battery report** (under Battery health) opens a one-page summary to print or save as
+    PDF, for a buyer: health, capacity over time, how reliable the estimate is, the car and
+    how the battery was used. It holds no places, trips or costs.
 - **Settings** — Tesla account, vehicles, CSV and database downloads, and what the app is
   configured to do.
 
@@ -247,7 +267,7 @@ backups of the app.
 | `tesla.db`: cars | VIN, name, model, trim, colour, wheels, spoiler, version name, battery type, learned consumption, last known state | Showing the car and its last values while it sleeps |
 | `tesla.db`: positions | Time, position, heading, elevation, speed, power, odometer, battery level, range, temperatures, climate settings, battery heater state and tire pressures: every second or few seconds while driving, about once a minute while parked and awake | Drawing trips, the charts and the statistics |
 | `tesla.db`: trips and charges | Start and end time, place and position, distance, energy, battery levels, speeds, temperatures; per charging session also the power curve, cable, charger type, offered and requested current, battery heater state, cost and what Tesla billed | The Trips, Charging and Stats pages |
-| `tesla.db`: states and software versions | When the car was driving, charging, online, asleep or offline; when a software version was first seen | Time-in-state and standby loss statistics, software history |
+| `tesla.db`: states and software versions | When the car was driving, charging, online, asleep or offline; when a software version was first seen | Time-in-state, parking loss and how much the car slept while parked, software history |
 | `tesla.db`: addresses | Looked-up addresses per coordinate | So the same place is never looked up twice |
 
 The database is never sent anywhere. You can download it, or trips and charges as CSV,
