@@ -456,3 +456,11 @@ details.entities .table-wrap, details.entities table { margin-top: 8px; }
     .hero-value { font-size: 42px; }
     .info-grid { grid-template-columns: 1fr; }
 }
+
+/* The live log */
+.log { max-height: 420px; min-height: 120px; overflow: auto; margin: 10px 0 0; padding: 10px 12px; font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; background: var(--ha-background); border: var(--card-border); border-radius: 6px; }
+.log .e { color: var(--danger-color); }
+.log .w { color: var(--warning-color); }
+.log .d, .log .v { color: var(--secondary-text-color); }
+.log .s { color: var(--primary-color); font-style: italic; }
+.log-filter { height: 28px; width: 160px; max-width: 40vw; padding: 0 8px; border-radius: 6px; border: var(--card-border); background: var(--ha-background); color: var(--primary-text-color); font-size: 12px; }

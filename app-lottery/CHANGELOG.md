@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+**After updating:** reload the Lottery page once.
+
+- **NerdOS, the NerdQAxe's new Rust firmware:** the app tells it apart from the C++ NerdQAxe firmware and from AxeOS, and shows which one a miner runs under **Details**.
+  - Its Mining switch pauses and resumes in place, without the restart the C++ firmware needs.
+  - Its Firmware entity follows [shufps/nerd-os-rs](https://github.com/shufps/nerd-os-rs), counting its pre-releases while it has no stable release.
+- **Live log:** **Open** under **Live log** on a miner's page shows the miner's own log lines as they happen, coloured by level, with a filter. It works with AxeOS and both NerdQAxe lines.
+  - A miner sends its log to one listener at a time: opening it here closes it in the miner's own web page, and the other way round.
+  - The app connects only while the log is open, and only through the sidebar.
+
 ## 0.1.3
 
 **After updating:** reload the Lottery page once.

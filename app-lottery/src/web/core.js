@@ -262,6 +262,8 @@ function switchTab(tabName) {
     try { localStorage.setItem(LS + 'tab', tabName); } catch (e) { /* only a convenience */ }
     if (window.location.hash.slice(1) !== tabName) history.replaceState(null, '', '#' + tabName);
     hideTip();
+    // The miner serves one log listener at a time: let it go when this page leaves the miner
+    if (page !== 'miner' || changedMiner) stopMinerLog();
     if (changedMiner) document.getElementById('pages').scrollTop = 0;
     if (tabHooks[page]) tabHooks[page](changedMiner);
 }

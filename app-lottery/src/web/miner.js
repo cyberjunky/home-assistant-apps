@@ -115,6 +115,7 @@ function renderMiner() {
 
     renderChips(m);
     renderDetails(m);
+    renderMinerLogControls();
 }
 
 function renderChips(m) {
@@ -137,7 +138,7 @@ function renderDetails(m) {
     const rows = [
         ['Model', modelText(m)],
         ['Board', v.board],
-        ['Firmware', v.version],
+        ['Firmware', [v.version, m.firmware_name].filter(Boolean).join(' · ')],
         ['Host name', v.hostname],
         ['MAC address', v.mac],
         ['Pool', v.pool],
@@ -213,4 +214,106 @@ function renderMinerLists() {
     document.getElementById('m-events').innerHTML = minerPage.events.length
         ? minerPage.events.map(e => eventHtml(e, false)).join('')
         : '<div class="empty-state">Nothing yet</div>';
+}
+
+// --- The live log: the miner's own log lines, passed on by the app (/api/log) -------------------
+// The miner serves one log listener at a time, the newest: this one connects only while it is open.
+const LOG_MAX_LINES = 1000;
+const minerLog = {ws: null, slug: null, lines: [], state: 'closed', text: ''};
+
+function toggleMinerLog() {
+    if (minerLog.ws) stopMinerLog();
+    else startMinerLog();
+}
+
+function startMinerLog() {
+    const slug = currentMiner;
+    if (!slug) return;
+    stopMinerLog();
+    const url = new URL('api/log?miner=' + encodeURIComponent(slug), window.location.href);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(url);
+    Object.assign(minerLog, {ws, slug, lines: [], state: 'connecting', text: ''});
+    ws.onmessage = (event) => {
+        if (minerLog.ws !== ws) return;
+        let msg;
+        try { msg = JSON.parse(event.data); } catch (e) { return; }
+        if (msg.type === 'lines') {
+            minerLog.lines.push(...msg.lines);
+            if (minerLog.lines.length > LOG_MAX_LINES) minerLog.lines.splice(0, minerLog.lines.length - LOG_MAX_LINES);
+            renderMinerLog();
+        } else if (msg.type === 'status') {
+            minerLog.state = msg.state;
+            minerLog.text = msg.text || '';
+            renderMinerLogControls();
+        }
+    };
+    ws.onclose = () => {
+        if (minerLog.ws !== ws) return;
+        minerLog.ws = null;
+        if (minerLog.state === 'open' || minerLog.state === 'connecting') minerLog.state = 'closed';
+        renderMinerLogControls();
+    };
+    renderMinerLogControls();
+    renderMinerLog();
+}
+
+function stopMinerLog() {
+    const ws = minerLog.ws;
+    minerLog.ws = null;
+    if (ws) ws.close();
+    if (minerLog.state === 'open' || minerLog.state === 'connecting') minerLog.state = 'closed';
+    renderMinerLogControls();
+}
+
+function clearMinerLog() {
+    minerLog.lines = [];
+    renderMinerLog();
+}
+
+function renderMinerLogControls() {
+    const toggle = document.getElementById('m-log-toggle');
+    if (!toggle) return;
+    const m = minerBySlug(currentMiner);
+    const mine = minerLog.slug === currentMiner;
+    const live = !!minerLog.ws && mine;
+    toggle.textContent = live ? 'Close' : 'Open';
+    toggle.classList.toggle('btn-primary', !live);
+    toggle.disabled = !live && !!m && !m.connected;
+    const shown = mine && (live || minerLog.lines.length > 0);
+    document.getElementById('m-log').hidden = !shown;
+    document.getElementById('m-log-filter').hidden = !shown;
+    document.getElementById('m-log-clear').hidden = !shown;
+    const hint = document.getElementById('m-log-hint');
+    const note = 'The miner sends its log to one listener at a time: opening it here closes it in the miner\'s own web page, and the other way round.';
+    if (!mine || minerLog.state === 'closed' && !minerLog.lines.length) {
+        hint.textContent = m && m.log_supported === false ? 'This firmware has no live log.' : `The miner's own log lines, as they happen. ${note}`;
+    } else if (minerLog.state === 'connecting') {
+        hint.textContent = `Connecting to ${minerLog.text || m?.host || 'the miner'}…`;
+    } else if (minerLog.state === 'open') {
+        hint.textContent = `Live from ${minerLog.text}. ${note}`;
+    } else {
+        hint.textContent = minerLog.text ? `Closed: ${minerLog.text}` : 'Closed.';
+    }
+}
+
+// ESP-IDF log lines start with their level: E (error), W (warning), I, D, V
+function logLineHtml(line) {
+    const level = /^[EWDV] \(/.test(line) ? line[0].toLowerCase() : '';
+    return level ? `<span class="${level}">${escapeHtml(line)}</span>` : escapeHtml(line);
+}
+
+function renderMinerLog() {
+    const el = document.getElementById('m-log');
+    if (!el) return;
+    renderMinerLogControls();
+    if (minerLog.slug !== currentMiner) { el.innerHTML = ''; return; }
+    // Follow the newest lines unless scrolled up to read
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    const filter = document.getElementById('m-log-filter').value.trim().toLowerCase();
+    const lines = filter ? minerLog.lines.filter(l => l.toLowerCase().includes(filter)) : minerLog.lines;
+    el.innerHTML = lines.length
+        ? lines.map(logLineHtml).join('\n')
+        : `<span class="s">${minerLog.ws ? 'Waiting for log lines…' : 'No lines'}${filter ? ' matching the filter' : ''}</span>`;
+    if (atBottom) el.scrollTop = el.scrollHeight;
 }

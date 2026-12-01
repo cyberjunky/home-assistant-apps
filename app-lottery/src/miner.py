@@ -1,13 +1,14 @@
 """One miner on the network, read over its AxeOS web API.
 
-Works with the firmware of the Bitaxe family (ESP-Miner, AxeOS), the NerdQAxe fork and the forks other
-makers ship, like Lucky Miner's: they all answer /api/system/info. Values a firmware doesn't report are
-left out, and so are their sensors.
+Works with the firmware of the Bitaxe family (ESP-Miner, AxeOS), the NerdQAxe firmware in both its lines
+(the C++ ESP-Miner-NerdQAxePlus and its Rust successor NerdOS) and the forks other makers ship, like Lucky
+Miner's: they all answer /api/system/info. Values a firmware doesn't report are left out, and so are their
+sensors.
 
 Besides reading, this keeps what the miner forgets: the work done (hashes), the energy used, every new
 best share of a session, and what happened (paused, restarted, a pool lost). Pausing goes the way the
-firmware allows: AxeOS pauses and resumes in place; the NerdQAxe firmware can only shut its ASICs down
-and needs a restart to mine again.
+firmware allows: AxeOS and NerdOS pause and resume in place; the C++ NerdQAxe firmware can only shut its
+ASICs down and needs a restart to mine again.
 """
 
 import asyncio
@@ -15,6 +16,7 @@ import contextlib
 import json
 import logging
 import math
+import re
 import time
 from collections import deque
 
@@ -64,9 +66,45 @@ def using_fallback(info: dict) -> bool | None:
     return None
 
 
+# The firmware lines, as firmware_kind() tells them apart
+AXEOS = "axeos"
+NERDQAXE = "nerdqaxe"
+NERDOS = "nerdos"
+OTHER = "other"
+FIRMWARE_NAMES = {
+    AXEOS: "AxeOS",
+    NERDQAXE: "NerdQAxe (C++)",
+    NERDOS: "NerdOS (Rust)",
+    OTHER: "an AxeOS fork",
+}
+# NerdOS's pause states (miningState); the chain mines in the others
+NOT_MINING_STATES = ("pausing", "paused")
+
+
+def _major(version) -> int | None:
+    match = re.match(r"v?(\d+)\.", str(version or ""))
+    return int(match.group(1)) if match else None
+
+
+def firmware_kind(info: dict) -> str:
+    """Which firmware line answers: AxeOS, the C++ NerdQAxe firmware, NerdOS (its Rust successor) or another fork.
+
+    Only the NerdQAxe lines report a deviceModel. NerdOS reports its pause state (miningState, taken from
+    its v2 dashboard) and counts from version 2; the C++ line stays at 1.x.
+    """
+    if "miningState" in info:
+        return NERDOS
+    if info.get("deviceModel"):
+        major = _major(info.get("version"))
+        return NERDOS if major is not None and major >= 2 else NERDQAXE
+    if str(info.get("boardVersion") or "").isdigit():
+        return AXEOS
+    return OTHER
+
+
 def pause_mode(info: dict) -> str | None:
     """How this firmware stops mining: "pause" (and resume), "shutdown" (and restart), or None."""
-    if "miningPaused" in info:
+    if "miningPaused" in info or "miningState" in info:
         return "pause"
     if "shutdown" in info:
         return "shutdown"
@@ -167,6 +205,9 @@ def normalize(info: dict) -> dict:
 
     if "miningPaused" in info:
         v["mining"] = not bool(info["miningPaused"])
+    elif "miningState" in info:
+        # NerdOS: paused in place, or shut down (no mining until a restart)
+        v["mining"] = not info.get("shutdown") and info["miningState"] not in NOT_MINING_STATES
     elif "shutdown" in info:
         v["mining"] = not bool(info["shutdown"])
 
@@ -222,6 +263,8 @@ class Miner:
         self.last_seen: float | None = None
         self.error = ""
         self._dashboard: bool | None = None
+        # The live log (/api/ws): None until a log was opened, then whether the firmware has one
+        self.log_supported: bool | None = None
         self._wake = asyncio.Event()
         self._last_poll: float | None = None
         self._last_sample = 0.0
@@ -330,6 +373,10 @@ class Miner:
                     if dashboard is not None:
                         performance = dashboard.get("performance")
                         info["chips"] = performance.get("chips", []) if isinstance(performance, dict) else []
+                        # NerdOS pauses in place and says so only here
+                        system = dashboard.get("system")
+                        if isinstance(system, dict) and isinstance(system.get("miningState"), str):
+                            info["miningState"] = system["miningState"]
         except MinerError as e:
             if self.connected or (self.last_seen is None and not self.error):
                 logger.info(f"{self.name}: unreachable, probably switched off: {e}")
@@ -489,12 +536,16 @@ class Miner:
         if status >= 400:
             raise MinerError(f"HTTP {status} from {path}")
 
+    @property
+    def firmware(self) -> str:
+        return firmware_kind(self.info or self.snapshot)
+
     async def set_mining(self, session, on: bool) -> None:
         mode = self.pause_mode
         if mode == "pause":
             await self._post(session, "/api/system/resume" if on else "/api/system/pause")
         elif mode == "shutdown":
-            # The NerdQAxe firmware can't resume in place: a restart starts it mining again
+            # The C++ NerdQAxe firmware can't resume in place: a restart starts it mining again
             await self._post(session, "/api/system/restart" if on else "/api/system/shutdown")
         else:
             raise MinerError("this firmware can't pause mining")
@@ -518,6 +569,9 @@ class Miner:
             "values": dict(self.values),
             "chips": chips(self.info or self.snapshot),
             "pause_mode": self.pause_mode,
+            "firmware": self.firmware,
+            "firmware_name": FIRMWARE_NAMES[self.firmware],
+            "log_supported": self.log_supported,
             "total_hashes": self.total_hashes,
             "session_hashes": self.session_hashes,
             "energy_kwh": round(self.energy_kwh, 4),

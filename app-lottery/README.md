@@ -54,11 +54,12 @@ miner's Mining switch or Restart button in Home Assistant, or an automation of y
 - ⛏️ **Per miner** — Hash rate and its averages, power and efficiency, temperatures, fan, frequency, shares, error rate, pool, Wi-Fi and every ASIC
 - 📈 **History** — Hash rate, temperature and power over 24 hours to 30 days with the paused stretches, and the best share per day against the network
 - 🔔 **What happened** — Paused, resumed, restarted, a new best, a pool lost, overheating, new firmware, and a found block
+- 📜 **Live log** — A miner's own log lines as they happen, with a filter, on its page
 - 📨 **MQTT discovery** — Each miner as a device with the Bitaxe integration's sensors, a Mining switch, a Restart button and a Firmware entity, plus a Lottery device with the totals
 
 ## Requirements
 
-- One or more miners with AxeOS firmware or a fork of it (Bitaxe, NerdQAxe, Lucky Miner and others), reachable from Home Assistant
+- One or more miners with AxeOS firmware or a fork of it (Bitaxe, NerdQAxe with either the C++ firmware or NerdOS, Lucky Miner and others), reachable from Home Assistant
 - An MQTT broker for the entities in Home Assistant (optional; the dashboard works without one)
 
 ## Installation
