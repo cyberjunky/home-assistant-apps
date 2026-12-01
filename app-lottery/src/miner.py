@@ -57,6 +57,52 @@ def _pools(info: dict) -> list[dict]:
     return [pool for pool in pools if isinstance(pool, dict)] if isinstance(pools, list) else []
 
 
+# NerdOS's coinbase check: off, the address is in the payout, or that plus a pool fee limit
+COINBASE_MODES = {0: "off", 1: "basic", 2: "extended"}
+
+
+def coinbase_values(info: dict, fallback: bool | None) -> dict:
+    """The coinbase check of the pool in use, from the v2 dashboard's coinbase and pool objects (NerdOS)."""
+    coinbase = info.get("coinbase")
+    if not isinstance(coinbase, dict):
+        return {}
+    pool = 1 if fallback else 0
+    settings = coinbase.get("pools")
+    setting = settings[pool] if isinstance(settings, list) and len(settings) > pool else None
+    if not isinstance(setting, dict) or _number(setting.get("mode")) is None:
+        return {}
+    mode = int(setting["mode"])
+    v: dict = {"coinbase_mode": COINBASE_MODES.get(mode, str(mode))}
+    if (fee := _number(setting.get("maxFee"))) is not None:
+        v["coinbase_max_fee"] = fee
+    v["coinbase_enforced"] = bool(setting.get("force"))
+    headers = coinbase.get("blockHeaders")
+    header = (
+        next(
+            (h for h in headers if isinstance(h, dict) and h.get("pool") == pool),
+            None,
+        )
+        if isinstance(headers, list)
+        else None
+    )
+    if mode > 0 and header is not None and "verificationOk" in header:
+        v["coinbase_ok"] = bool(header["verificationOk"])
+        for key, source in (("coinbase_checks", "verificationCheckCount"), ("coinbase_fails", "verificationFailCount")):
+            if (count := _number(header.get(source))) is not None:
+                v[key] = int(count)
+        total, mine = (
+            _number(header.get("coinbaseValueTotalSatoshis")),
+            _number(header.get("coinbaseValueUserSatoshis")),
+        )
+        if total and mine is not None:
+            v["coinbase_share"] = round(mine / total * 100, 2)
+    pools = info.get("dashboardPools")
+    entry = pools[pool] if isinstance(pools, list) and len(pools) > pool else None
+    if isinstance(entry, dict) and (blocked := entry.get("verifyBlocked")):
+        v["coinbase_blocked"] = str(blocked)
+    return v
+
+
 def using_fallback(info: dict) -> bool | None:
     if "isUsingFallbackStratum" in info:
         return bool(info["isUsingFallbackStratum"])
@@ -213,6 +259,7 @@ def normalize(info: dict) -> dict:
 
     fallback = using_fallback(info)
     put("using_fallback", fallback)
+    v.update(coinbase_values(info, fallback))
     url, port = (n("fallbackStratumURL"), n("fallbackStratumPort")) if fallback else (n("stratumURL"), n("stratumPort"))
     if url:
         v["pool"] = f"{url}:{port}" if port else str(url)
@@ -377,6 +424,12 @@ class Miner:
                         system = dashboard.get("system")
                         if isinstance(system, dict) and isinstance(system.get("miningState"), str):
                             info["miningState"] = system["miningState"]
+                        # NerdOS's coinbase check
+                        if isinstance(dashboard.get("coinbase"), dict):
+                            info["coinbase"] = dashboard["coinbase"]
+                            stratum = dashboard.get("stratum")
+                            if isinstance(stratum, dict) and isinstance(stratum.get("pools"), list):
+                                info["dashboardPools"] = stratum["pools"]
         except MinerError as e:
             if self.connected or (self.last_seen is None and not self.error):
                 logger.info(f"{self.name}: unreachable, probably switched off: {e}")
@@ -477,6 +530,19 @@ class Miner:
         connected = v.get("pool_connected")
         if connected is not None and seen.get("pool_connected") is not None and connected != seen["pool_connected"]:
             self._event(now, "pool", "ok" if connected else "warn", "Pool connected" if connected else "Pool lost")
+        checked = v.get("coinbase_ok")
+        if checked is not None and seen.get("coinbase_ok") is not None and checked != seen["coinbase_ok"]:
+            self._event(
+                now,
+                "coinbase",
+                "ok" if checked else "bad",
+                "Coinbase check passes again"
+                if checked
+                else "Coinbase check failed: the pool's block doesn't pay you as it should",
+            )
+        blocked = v.get("coinbase_blocked")
+        if blocked and blocked != seen.get("coinbase_blocked"):
+            self._event(now, "coinbase", "bad", f"Pool blocked by the coinbase check: {blocked.replace('_', ' ')}")
         overheat = v.get("overheat")
         if overheat and not seen.get("overheat"):
             self._event(now, "overheat", "bad", "Overheated: the firmware turned it down")
@@ -508,6 +574,8 @@ class Miner:
                 "mining",
                 "using_fallback",
                 "pool_connected",
+                "coinbase_ok",
+                "coinbase_blocked",
                 "overheat",
                 "version",
             )

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+**After updating:** reload the Lottery page once.
+
+- **Efficiency chart:** a miner's history chart has an **Efficiency** option next to Hash rate, Temperature and Power, in J/TH. Minutes with a pause in them are left out, since their power has no hashes to go with it.
+- **Is the pool paying you? (NerdOS):** a **Payout** tile on the miner page shows NerdOS's coinbase check: whether the block the pool hands out pays your address (and, in extended mode, keeps its fee under your limit), how many times it was checked, and your share of the reward. A failing check, or a pool the miner cut off for it, also shows under **What happened**. When the check is off, the tile says where to turn it on.
+- **Pool ping** has its own tile: the round trip to the pool and the share of pings lost, in amber when it's slow or lossy. It was a footnote under Pool difficulty.
+
 ## 0.2.0
 
 **After updating:** reload the Lottery page once.
