@@ -6,11 +6,13 @@ import aiohttp
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from src import firmware as firmware_module
 from src import odds
 from src.config import Config, MinerConfig, parse_miners
 from src.database import Database
-from src.firmware import REPO_ESP_MINER, REPO_NERDQAXE, Firmware, repo_for
-from src.miner import Miner, MinerError, chips, normalize, pause_mode
+from src.firmware import REPO_ESP_MINER, REPO_NERDOS, REPO_NERDQAXE, Firmware, repo_for
+from src.miner import AXEOS, NERDOS, NERDQAXE, OTHER, Miner, MinerError, chips, firmware_kind, normalize, pause_mode
+from src.minerlog import clean_lines
 from src.mqtt import MqttPublisher, discovery_messages, miner_payload, totals_payload
 from src.network import Network, summarize
 from src.stats import miner_odds, totals
@@ -117,6 +119,29 @@ def test_nerdqaxe_values():
     assert len(asics) == 4 and asics[3] == {"temp": info["asicTemps"][3]}
 
 
+def test_nerdos_values():
+    info = Fake("nerdos").info()
+    # Without its dashboard: told apart by its version
+    assert firmware_kind(info) == NERDOS
+    info["miningState"] = "running"
+    v = normalize(info)
+    assert pause_mode(info) == "pause" and v["mining"] is True and firmware_kind(info) == NERDOS
+    for state, mining in (("pausing", False), ("paused", False), ("resuming", True)):
+        assert normalize({**info, "miningState": state})["mining"] is mining
+    # Shut down: no mining until a restart, whatever the pause state
+    assert normalize({**info, "shutdown": True})["mining"] is False
+
+
+def test_firmware_kinds():
+    assert firmware_kind(Fake("nerdqaxe").info()) == NERDQAXE
+    assert firmware_kind({"deviceModel": "NerdQAxe+", "version": "v1.1.2-cj1"}) == NERDQAXE
+    assert firmware_kind({"deviceModel": "NerdQAxe+", "version": "v2.0.0"}) == NERDOS
+    assert firmware_kind({"deviceModel": "NerdQAxe+"}) == NERDQAXE
+    assert firmware_kind({"boardVersion": "601", "miningPaused": False}) == AXEOS
+    assert firmware_kind(Fake("lv08").info()) == OTHER
+    assert repo_for({"deviceModel": "NerdQAxe+", "version": "v2.0.0-beta.2"}) == REPO_NERDOS
+
+
 def test_older_firmware_values():
     v = normalize({"bestDiff": "4.29G", "foundBlocks": 1, "recentpingloss": 0.25, "fanCount": 2, "fanrpm2": 3000})
     assert v["best_diff"] == pytest.approx(4.29e9)
@@ -189,6 +214,30 @@ async def test_nerdqaxe_pauses_by_shutting_down(database):
             assert not fake.paused and fake.down_until > 0
             await miner.poll(session)
             assert not miner.connected and "503" in miner.error
+    finally:
+        await server.close()
+
+
+async def test_nerdos_pauses_in_place(database):
+    fake = Fake("nerdos")
+    server = await served(fake)
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}"), 15, database)
+    try:
+        async with aiohttp.ClientSession() as session:
+            await miner.poll(session)
+            assert miner.info["miningState"] == "running" and miner.firmware == NERDOS
+            assert miner.pause_mode == "pause" and miner.values["mining"] is True
+            await miner.set_mining(session, False)
+            assert fake.paused and not fake.shutdown
+            await miner.poll(session)
+            assert miner.values["mining"] is False
+            # Resuming doesn't restart it
+            await miner.set_mining(session, True)
+            assert not fake.paused and fake.down_until == 0
+            await miner.poll(session)
+            assert miner.connected and miner.values["mining"] is True
+        assert {"paused", "resumed"} <= {e["kind"] for e in database.events()}
+        assert miner.summary()["firmware_name"] == "NerdOS (Rust)"
     finally:
         await server.close()
 
@@ -391,5 +440,99 @@ async def test_history_ends_with_the_latest_readings(database, monkeypatch, tmp_
         # The minute sample in the database, then the readings after it
         assert len(history["rows"]) >= 2
         assert history["rows"][-1]["hashrate"] == miner.values["hashrate"]
+    finally:
+        await server.close()
+
+
+# --- the firmware releases ---------------------------------------------------------
+
+
+async def test_prereleases_count_while_there_is_no_release(monkeypatch):
+    app = aiohttp.web.Application()
+
+    async def latest(request):
+        if request.match_info["repo"] == "nerd-os-rs":
+            raise aiohttp.web.HTTPNotFound()
+        return aiohttp.web.json_response({"tag_name": "v1.1.2", "html_url": "u", "body": "notes"})
+
+    async def releases(request):
+        return aiohttp.web.json_response(
+            [
+                {"tag_name": "v2.0.0-beta.3", "draft": True},
+                {"tag_name": "v2.0.0-beta.2", "prerelease": True, "html_url": "b2", "body": "beta"},
+                {"tag_name": "v2.0.0-beta.1", "prerelease": True},
+            ]
+        )
+
+    app.router.add_get("/{owner}/{repo}/releases/latest", latest)
+    app.router.add_get("/{owner}/{repo}/releases", releases)
+    server = TestServer(app)
+    await server.start_server()
+    monkeypatch.setattr(firmware_module, "API", str(server.make_url("")).rstrip("/"))
+    try:
+        async with aiohttp.ClientSession() as session:
+            fw = Firmware(True)
+            assert (await fw.fetch(session, REPO_NERDOS))["version"] == "v2.0.0-beta.2"
+            assert (await fw.fetch(session, REPO_NERDQAXE))["version"] == "v1.1.2"
+    finally:
+        await server.close()
+
+
+# --- the live log -------------------------------------------------------------------
+
+
+def test_log_lines_lose_their_colours():
+    text = "\x1b[0;32mI (12) power: vin 12.0\x1b[0m\r\n\n\x1b[0;31mE (13) asic: crc\x1b[0m\n"
+    assert clean_lines(text) == ["I (12) power: vin 12.0", "E (13) asic: crc"]
+
+
+async def _messages(ws, count: int) -> list[dict]:
+    out = []
+    while len(out) < count:
+        message = await ws.receive(timeout=5)
+        assert message.type == aiohttp.WSMsgType.TEXT, message
+        out.append(json.loads(message.data))
+    return out
+
+
+async def test_live_log(database):
+    fake = Fake("nerdos")
+    server = await served(fake)
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}"), 15, database)
+    web = WebUI(0, Config(), database, [miner], Network(False, [miner]))
+    try:
+        async with TestClient(TestServer(web.app)) as client:
+            page = await client.ws_connect("/api/log?miner=nerdos")
+            status = await _messages(page, 2)
+            assert [m["state"] for m in status] == ["connecting", "open"]
+            lines = (await _messages(page, 1))[0]
+            assert lines["type"] == "lines" and lines["lines"][0].startswith("I (")
+            assert "\x1b" not in lines["lines"][0]
+            assert miner.log_supported is True
+            # The miner's own web page opens its log: it serves one listener, so this one closes
+            async with aiohttp.ClientSession() as session, session.ws_connect(f"ws://127.0.0.1:{server.port}/api/ws"):
+                while (message := (await _messages(page, 1))[0])["type"] != "status":
+                    pass
+                assert message["state"] == "closed"
+            await page.close()
+            # Only known miners
+            assert (await client.get("/api/log?miner=nope")).status == 404
+    finally:
+        await server.close()
+
+
+async def test_live_log_without_support(database):
+    app = aiohttp.web.Application()
+    server = TestServer(app)
+    await server.start_server()
+    miner = Miner(MinerConfig("Old", "old", f"127.0.0.1:{server.port}"), 15, database)
+    web = WebUI(0, Config(), database, [miner], Network(False, [miner]))
+    try:
+        async with TestClient(TestServer(web.app)) as client:
+            page = await client.ws_connect("/api/log?miner=old")
+            status = await _messages(page, 2)
+            assert status[1]["state"] == "error" and "no live log" in status[1]["text"]
+            assert miner.log_supported is False
+            await page.close()
     finally:
         await server.close()

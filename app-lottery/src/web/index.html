@@ -102,6 +102,15 @@
                         <div class="chart-title"><span>Details</span><span class="hint">as the miner reports them</span></div>
                         <div id="m-details" class="info-grid"></div>
                     </div></div>
+                    <div class="panel" id="m-log-panel"><div class="panel-body">
+                        <div class="chart-title"><span>Live log</span><span class="filters-inline">
+                            <input id="m-log-filter" class="log-filter" type="search" placeholder="Filter" oninput="renderMinerLog()" hidden>
+                            <button type="button" id="m-log-clear" class="btn" onclick="clearMinerLog()" hidden>Clear</button>
+                            <button type="button" id="m-log-toggle" class="btn btn-primary" onclick="toggleMinerLog()">Open</button>
+                        </span></div>
+                        <p class="panel-sub" id="m-log-hint"></p>
+                        <pre id="m-log" class="log mono" hidden></pre>
+                    </div></div>
                 </div>
 
                 <!-- Info: the miners, the sensors, the data -->

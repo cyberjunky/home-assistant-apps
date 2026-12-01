@@ -1,9 +1,11 @@
 """Stand-in miners for development: python3 -m tools.mock_miner [--port 18601]
 
-Serves two miners on two ports: an AxeOS miner like the Lucky Miner LV08 (four BM1366, pauses and
-resumes in place) on --port, and a NerdQAxe+ (four BM1368, shuts down and restarts, v2 dashboard with
-per-chip hash rates) on --port + 1. The numbers wander like the real ones and shares beat the best now
-and then. Pause, resume, shutdown and restart work.
+Serves three miners on three ports: an AxeOS miner like the Lucky Miner LV08 (four BM1366, pauses and
+resumes in place) on --port, a NerdQAxe+ with the C++ firmware (four BM1368, shuts down and restarts, v2
+dashboard with per-chip hash rates) on --port + 1, and a NerdQAxe+ with NerdOS, the Rust firmware (pauses
+and resumes in place, miningState in its v2 dashboard) on --port + 2. The numbers wander like the real ones
+and shares beat the best now and then. Pause, resume, shutdown and restart work, and each sends a few log
+lines a second over /api/ws, one listener at a time, like the real ones.
 """
 
 import argparse
@@ -12,7 +14,7 @@ import math
 import random
 import time
 
-from aiohttp import web
+from aiohttp import WSMsgType, web
 
 NETWORK = 149.3e12
 
@@ -22,12 +24,24 @@ class Fake:
         self.kind = kind
         self.started = time.time() - random.randint(3600, 5 * 86400)
         self.paused = False
+        # NerdOS: shut down (until a restart) besides paused
+        self.shutdown = False
         self.down_until = 0.0
+        # The one /api/ws listener
+        self.log_socket: web.WebSocketResponse | None = None
         self.best_ever = 2.87e9 if kind == "lv08" else 4.21e9
         self.best_session = self.best_of((time.time() - self.started) * self.nominal * 1e9)
         self.last_tick = time.time()
         self.accepted = random.randint(5000, 20000)
         self.rejected = 12
+
+    @property
+    def nerd(self) -> bool:
+        return self.kind in ("nerdqaxe", "nerdos")
+
+    @property
+    def mining_state(self) -> str:
+        return "paused" if self.paused else "running"
 
     @property
     def nominal(self) -> float:
@@ -51,7 +65,7 @@ class Fake:
     def info(self) -> dict:
         self.tick()
         t = time.time()
-        running = not self.paused
+        running = not self.paused and not self.shutdown
         rate = self.nominal * (0.97 + 0.04 * math.sin(t / 300)) * (1 if running else 0)
         power = (120.0 if self.kind == "lv08" else 72.0) * (1 if running else 0.06)
         base = {
@@ -119,8 +133,9 @@ class Fake:
                     "ASICModel": "BM1368",
                     "deviceModel": "NerdQAxe+",
                     "asicCount": 4,
-                    "version": "v1.0.31",
-                    "shutdown": self.paused,
+                    "version": "v2.0.0-beta.2" if self.kind == "nerdos" else "v1.0.31",
+                    # NerdOS pauses in place; the C++ line only shuts down
+                    "shutdown": self.shutdown if self.kind == "nerdos" else self.paused,
                     "foundBlocks": 0,
                     "totalFoundBlocks": 0,
                     "responseTime": 34.0,
@@ -145,26 +160,31 @@ def make_app(fake: Fake) -> web.Application:
 
     async def dashboard(request):
         up()
-        if fake.kind != "nerdqaxe":
+        if not fake.nerd:
             raise web.HTTPNotFound()
-        rate = 0 if fake.paused else fake.nominal / 4
+        rate = 0 if fake.paused or fake.shutdown else fake.nominal / 4
         chips = [
             {"hashRate": round(rate + random.uniform(-10, 10), 1), "errorHashRate": round(random.uniform(0, 3), 2)}
             for _ in range(4)
         ]
-        return web.json_response({"performance": {"chips": chips}})
+        dashboard = {"performance": {"chips": chips}}
+        if fake.kind == "nerdos":
+            dashboard["system"] = {"shutdown": fake.shutdown, "miningState": fake.mining_state}
+        return web.json_response(dashboard)
 
     async def command(request):
         up()
         action = request.match_info["action"]
-        if action == "pause" and fake.kind == "lv08":
+        if action == "pause" and fake.kind in ("lv08", "nerdos"):
             fake.paused = True
-        elif action == "resume" and fake.kind == "lv08":
+        elif action == "resume" and fake.kind in ("lv08", "nerdos"):
             fake.paused = False
         elif action == "shutdown" and fake.kind == "nerdqaxe":
             fake.paused = True
+        elif action == "shutdown" and fake.kind == "nerdos":
+            fake.shutdown = True
         elif action == "restart":
-            fake.paused = False
+            fake.paused = fake.shutdown = False
             fake.started = time.time() + 8
             fake.best_session = 0
             fake.last_tick = time.time()
@@ -173,15 +193,53 @@ def make_app(fake: Fake) -> web.Application:
             raise web.HTTPNotFound()
         return web.json_response({"ok": True})
 
+    async def log(request):
+        up()
+        socket = web.WebSocketResponse()
+        await socket.prepare(request)
+        # One listener at a time, the newest, like the firmware
+        if fake.log_socket is not None:
+            await fake.log_socket.close()
+        fake.log_socket = socket
+        sender = asyncio.create_task(send_log(socket))
+        try:
+            async for message in socket:
+                if message.type == WSMsgType.ERROR:
+                    break
+        finally:
+            sender.cancel()
+            if fake.log_socket is socket:
+                fake.log_socket = None
+        return socket
+
+    async def send_log(socket: web.WebSocketResponse) -> None:
+        tick = 0
+        while not socket.closed:
+            tick += 1
+            ms = int((time.time() - fake.started) * 1000)
+            info = fake.info()
+            lines = [
+                f"\x1b[0;32mI ({ms}) power_management: vin: 12.0, pin: {info['power']}, "
+                f"vr-temp: {info['vrTemp']}\x1b[0m\n"
+            ]
+            if tick % 5 == 0:
+                lines.append(f"\x1b[0;33mW ({ms}) stratum: pool response {info.get('responseTime', 30)}ms\x1b[0m\n")
+            if tick % 13 == 0:
+                lines.append(f"\x1b[0;31mE ({ms}) asic: CRC error on chip 2\x1b[0m\n")
+            for line in lines:
+                await socket.send_str(line)
+            await asyncio.sleep(0.5)
+
     app.router.add_get("/api/system/info", info)
     app.router.add_get("/api/v2/dashboard", dashboard)
     app.router.add_post("/api/system/{action}", command)
+    app.router.add_get("/api/ws", log)
     return app
 
 
 async def main(port: int) -> None:
     runners = []
-    for offset, kind in enumerate(("lv08", "nerdqaxe")):
+    for offset, kind in enumerate(("lv08", "nerdqaxe", "nerdos")):
         runner = web.AppRunner(make_app(Fake(kind)), access_log=None)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", port + offset).start()
