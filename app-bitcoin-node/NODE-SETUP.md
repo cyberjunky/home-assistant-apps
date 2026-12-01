@@ -330,6 +330,21 @@ sudo -u bitcoin bitcoin-cli -datadir=/data/bitcoin getblockchaininfo | jq '{bloc
 
 It is done when `initialblockdownload` is `false`. To sync in 1 to 2 days instead, comment out `onlynet=onion` until it finishes; during that time your home IP address is visible to the peers you download from.
 
+### After the sync: lower the cache
+
+Once `initialblockdownload` is `false`, set `dbcache=1024` in `/data/bitcoin/bitcoin.conf` and restart Bitcoin Core. It reads the setting only when it starts, so without the restart it keeps the large cache:
+
+```bash
+sudo -u bitcoin nano /data/bitcoin/bitcoin.conf     # dbcache=1024
+sudo systemctl restart bitcoind                    # stopping writes the cache to disk; can take a few minutes
+ps -o rss,etime,cmd -C bitcoind                    # rss in KB; etime should be minutes, not days
+free -h
+```
+
+After the restart, bitcoind uses about 1.5 to 2 GB (1 GB of cache, up to 300 MB of mempool, plus overhead). In `free -h`, look at **available**, not **used**: Linux fills spare memory with disk cache and gives it back when a program needs it.
+
+**The Proxmox graph stays at 100%.** With ballooning off, Proxmox shows the memory the VM has ever touched on the host, not what it uses now. Memory freed inside the VM is not handed back, so the graph stays at the peak of the sync until the VM is fully stopped and started from Proxmox (a reboot inside the VM is not enough). To see the real use in Proxmox, turn ballooning on with **Minimum memory** equal to **Memory** (so it never shrinks), keep the QEMU guest agent running, and stop and start the VM. With the cache at 1024, 4 GB of VM memory is also enough.
+
 The transaction index builds after the sync and takes a few more hours. LND can be installed meanwhile but only starts working once the sync is done.
 
 ## LND
