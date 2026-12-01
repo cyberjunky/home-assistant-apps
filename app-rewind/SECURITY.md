@@ -33,7 +33,8 @@ So you know what is at stake:
   (`homeassistant_api`). It reads the device and entity registries, the states
   and the camera and image pictures; it fires `rewind_event` and
   `rewind_saved`, calls the notify service you chose and
-  `persistent_notification.create`, and, only when you press **Enable clips**,
+  `persistent_notification.create`, `ezviz.save_clip` for the EZVIZ cameras you
+  chose clips for (it writes into the clip folder), and, only when you press **Enable clips**,
   enables a Ring camera's Last recording entity. The token never reaches the
   browser.
 - **No camera logins.** The app holds no Ring or EZVIZ account: it reads what
