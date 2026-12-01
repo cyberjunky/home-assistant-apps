@@ -130,15 +130,20 @@ class Database:
         )
         self._db.commit()
 
-    def roll_up(self, since: int) -> None:
-        """Compute the hourly values of the completed hours since a moment from the samples."""
+    def roll_up(self, since: int, until: int | None = None) -> None:
+        """Compute the hourly values of the completed hours from a moment (up to another) from the samples."""
         self.flush()
         end = int(time.time()) // HOUR * HOUR
+        if until is not None:
+            end = min(end, until // HOUR * HOUR)
+        # The last value of each hour is looked up by a range on ts, so the (metric, ts) key is used;
+        # these run on the event loop, and every page waits while they do
         self._db.execute(
             """
             INSERT OR REPLACE INTO hourly
             SELECT metric, ts / 3600 * 3600 AS hour, AVG(value), MIN(value), MAX(value),
-                   (SELECT s2.value FROM samples s2 WHERE s2.metric = s.metric AND s2.ts / 3600 = s.ts / 3600
+                   (SELECT s2.value FROM samples s2
+                    WHERE s2.metric = s.metric AND s2.ts >= s.ts / 3600 * 3600 AND s2.ts < s.ts / 3600 * 3600 + 3600
                     ORDER BY s2.ts DESC LIMIT 1)
             FROM samples s WHERE ts >= ? AND ts < ? GROUP BY metric, hour
             """,
@@ -149,7 +154,8 @@ class Database:
     def prune(self, retention_days: int) -> None:
         """Remove samples past the retention; their hours stay in the hourly values."""
         cutoff = int(time.time()) - retention_days * 86400
-        self.roll_up(cutoff - 2 * HOUR)
+        # Only the hours that are about to go; the rest are rolled up as they complete
+        self.roll_up(cutoff - 2 * HOUR, cutoff + HOUR)
         self._db.execute("DELETE FROM samples WHERE ts < ?", (cutoff,))
         self._db.commit()
 
