@@ -309,7 +309,7 @@ onTab('mempool', async () => {
         format: v => `${num(v, 2)} MB`,
         height: 210,
         labelWidth: 50,
-        empty: 'Read every two minutes; not for a mempool of more than 250,000 transactions',
+        empty: 'Read on each new block and every ten minutes; not for a mempool of more than 250,000 transactions',
     }));
 
     const h = await loadHistory();

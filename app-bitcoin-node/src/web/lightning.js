@@ -235,7 +235,7 @@ onTab('tor', async () => {
 const SOURCES = [
     ['Bitcoin Core', 'JSON-RPC', 'getblockchaininfo, getnetworkinfo, getmempoolinfo, getnettotals, uptime, getpeerinfo, estimatesmartfee', 'every poll: chain, mempool, fees, peers, traffic'],
     ['Bitcoin Core', 'JSON-RPC', 'getblockstats, getmininginfo, getchaintxstats, getindexinfo, getblockhash, getblockheader', 'at a new block: its statistics, hashrate, difficulty period'],
-    ['Bitcoin Core', 'JSON-RPC', 'getrawmempool', 'every two minutes: what waits per fee rate'],
+    ['Bitcoin Core', 'JSON-RPC', 'getrawmempool', 'each new block and every ten minutes: what waits per fee rate'],
     ['LND', 'REST', 'getinfo, balance, channels, pending channels, fees', 'every poll: wallet and channels'],
     ['LND', 'REST', 'forwarding history, payments, invoices, channel backup', 'every five minutes: routing, payments, the backup'],
     ['Tor', 'control port', 'GETINFO version, bootstrap phase, traffic, circuit status', 'every poll: bootstrap, traffic, circuits'],
