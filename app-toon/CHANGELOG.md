@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.9
+
+**After updating:** nothing to do.
+
+- **Softer colours on the Program page:** the week program bars, the chosen preset and the "now" badge use pastel tints of the preset colours, like the bands in the charts, instead of solid red, orange, blue and green. The start of each switch time keeps a thin line in the full colour.
+
 ## 0.5.8
 
 **After updating:** nothing to do.
