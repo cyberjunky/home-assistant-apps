@@ -302,6 +302,8 @@ Wants=network-online.target
 User=bitcoin
 Group=bitcoin
 ExecStart=/usr/local/bin/bitcoind -datadir=/data/bitcoin
+# One malloc arena: without it glibc keeps freed memory per thread and bitcoind grows to several GB
+Environment=MALLOC_ARENA_MAX=1
 Restart=on-failure
 RestartSec=30
 TimeoutStopSec=600
@@ -342,6 +344,15 @@ free -h
 ```
 
 After the restart, bitcoind uses about 1.5 to 2 GB (1 GB of cache, up to 300 MB of mempool, plus overhead). In `free -h`, look at **available**, not **used**: Linux fills spare memory with disk cache and gives it back when a program needs it.
+
+**bitcoind still grows to several GB?** Check `grep -E 'RssAnon|RssFile' /proc/$(pidof bitcoind)/status`. A large `RssAnon` with `dbcache` at 1024 is memory glibc kept after large RPC replies, spread over one arena per thread. The service above limits it to one arena; on a node set up before that line was in this guide, add it with `sudo systemctl edit bitcoind`:
+
+```ini
+[Service]
+Environment=MALLOC_ARENA_MAX=1
+```
+
+Then `sudo systemctl restart bitcoind`.
 
 **The Proxmox graph stays at 100%.** With ballooning off, Proxmox shows the memory the VM has ever touched on the host, not what it uses now. Memory freed inside the VM is not handed back, so the graph stays at the peak of the sync until the VM is fully stopped and started from Proxmox (a reboot inside the VM is not enough). To see the real use in Proxmox, turn ballooning on with **Minimum memory** equal to **Memory** (so it never shrinks), keep the QEMU guest agent running, and stop and start the VM. With the cache at 1024, 4 GB of VM memory is also enough.
 
