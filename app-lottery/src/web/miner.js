@@ -6,7 +6,15 @@ const CHART_KINDS = [
     {key: 'hashrate', label: 'Hash rate'},
     {key: 'temp', label: 'Temperature'},
     {key: 'power', label: 'Power'},
+    {key: 'efficiency', label: 'Efficiency'},
 ];
+
+// J/TH of a reading: only while mining the whole bucket, a paused part would count its power without its hashes
+function efficiencyOf(r) {
+    if (missing(r.power) || missing(r.hashrate) || r.hashrate <= 0) return null;
+    if (r.mining !== null && r.mining !== undefined && r.mining < 1) return null;
+    return r.power / (r.hashrate / 1000);
+}
 
 onTab('miner', (changed) => {
     buildChips('m-range', [{key: '24', label: '24h'}, {key: '168', label: '7d'}, {key: '720', label: '30d'}], minerPage.range, (key) => {
@@ -186,6 +194,9 @@ function renderMinerChart() {
             {name: 'VR', color: color('series-4'), values: rows.map(r => r.vr_temp)},
         ].filter(s => s.values.some(v => !missing(v)));
         formatY = v => `${num(v, 1)} °C`;
+    } else if (kind === 'efficiency') {
+        series = [{name: 'Efficiency', color: color('series-5'), values: rows.map(efficiencyOf)}];
+        formatY = v => `${num(v, 1)} J/TH`;
     } else {
         series = [{name: 'Power', color: color('series-3'), values: rows.map(r => r.power), area: true}];
         formatY = v => `${num(v, 1)} W`;

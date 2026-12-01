@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+**After updating:** reload the Lottery page once.
+
+- **Efficiency chart:** a miner's history chart has an **Efficiency** option next to Hash rate, Temperature and Power, in J/TH. Minutes with a pause in them are left out, since their power has no hashes to go with it.
+
 ## 0.2.0
 
 **After updating:** reload the Lottery page once.

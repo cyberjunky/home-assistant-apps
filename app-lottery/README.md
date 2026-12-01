@@ -52,7 +52,7 @@ miner's Mining switch or Restart button in Home Assistant, or an automation of y
 - 🍀 **Luck** — This session's best share against what is usual for the work done, and the chance of a new best today
 - 💰 **The prize and the price** — What a block pays now (reward plus recent fees) and what a day of tickets costs in kWh
 - ⛏️ **Per miner** — Hash rate and its averages, power and efficiency, temperatures, fan, frequency, shares, error rate, pool, Wi-Fi and every ASIC
-- 📈 **History** — Hash rate, temperature and power over 24 hours to 30 days with the paused stretches, and the best share per day against the network
+- 📈 **History** — Hash rate, temperature, power and efficiency over 24 hours to 30 days with the paused stretches, and the best share per day against the network
 - 🔔 **What happened** — Paused, resumed, restarted, a new best, a pool lost, overheating, new firmware, and a found block
 - 📜 **Live log** — A miner's own log lines as they happen, with a filter, on its page
 - 📨 **MQTT discovery** — Each miner as a device with the Bitaxe integration's sensors, a Mining switch, a Restart button and a Firmware entity, plus a Lottery device with the totals
