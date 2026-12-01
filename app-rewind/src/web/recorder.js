@@ -90,6 +90,9 @@ function renderPlayer(autoplay) {
     if (e.status !== 'saved') facts.push(`<span class="why">${escapeHtml(e.error || STATUS_TEXT[e.status] || e.status)}</span>`);
     document.getElementById('deck-info').innerHTML = `${kindBadge(e)}<span>${escapeHtml(dayTitle(isoDay(new Date(e.ts * 1000))))} ${fmtTime(e.ts)}</span><span>${facts.join(' · ')}</span>`;
     document.getElementById('btn-star').classList.toggle('on', Boolean(e.starred));
+    const original = document.getElementById('btn-original');
+    original.hidden = !e.original;
+    if (e.original) original.href = `files/${e.id}/original?v=${e.updated}&download=1`;
     const download = document.getElementById('btn-download');
     const file = video || thumb;
     download.classList.toggle('disabled', !file);

@@ -14,7 +14,7 @@
 
 A recorder for your doorbell and cameras. Every ding and every motion from your Ring and EZVIZ
 cameras is kept: Ring's clip is downloaded as soon as it is ready, EZVIZ's motion picture is
-saved. Browse them like on a video recorder, with a timeline of the day per camera, search the
+saved, and with the custom EZVIZ integration its clip too. Browse them like on a video recorder, with a timeline of the day per camera, search the
 whole library, see when things happen, follow your camera batteries, and get a notification on
 your phone with the picture.
 
@@ -40,7 +40,7 @@ Ring or EZVIZ login of its own.
 
 - 📼 **A recorder** — The cameras with their latest event, a big player with the time on screen, previous and next, speed, and a 24-hour timeline per camera: click a mark to play it
 - 🔔 **Ring** — Dings and motion, with what Ring saw (a person, a vehicle, a package); the clip from Ring's cloud is downloaded as soon as it is ready
-- 📷 **EZVIZ** — Motion, with the picture the camera took and what it recognised
+- 📷 **EZVIZ** — Motion, with the picture the camera took and what it recognised; with the [custom EZVIZ integration](https://github.com/cyberjunky/home-assistant-ezviz) also the clip from the camera itself, for a person or for every motion, converted from 4K HEVC so every browser plays it
 - 🎯 **Only what you want** — Choose the events to keep (ding, person, vehicle, package, loitering, plain motion) and cameras to ignore
 - 🔎 **A library to search** — By camera, what was seen, date and your own notes; thumbnails grouped by day, and moving over one runs through the clip
 - ⭐ **Keep what matters** — Star an event and it is never cleaned up; add a note ("the postman")
@@ -54,6 +54,7 @@ Ring or EZVIZ login of its own.
 
 - Home Assistant with the Supervisor (Home Assistant OS or Supervised)
 - The Ring integration (built in, or the custom [python-ring](https://github.com/cyberjunky/home-assistant-ring) version) and/or the EZVIZ integration
+- For EZVIZ clips: the custom [EZVIZ integration](https://github.com/cyberjunky/home-assistant-ezviz) (pyezvizapi 2.x with its `ezviz.save_clip` service)
 - For Ring clips: a **Ring Protect** subscription (without it Ring keeps no recordings), and the Ring camera's **Last recording** entity enabled (Rewind offers to do that)
 
 ## Installation

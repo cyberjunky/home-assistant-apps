@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+**After updating:** for EZVIZ clips, install the custom [EZVIZ integration](https://github.com/cyberjunky/home-assistant-ezviz) (HACS), then choose per camera under Settings → Cameras. Nothing changes until you do.
+
+- **EZVIZ clips:** the video of an EZVIZ event, from the camera's own storage (SD card, or built in on battery cameras), through the custom EZVIZ integration's `ezviz.save_clip`. Per camera: **Clips: off** (the default), **a person**, or **every motion**. Rewind asks right after the alarm, while the camera is awake; a sleeping camera is woken once at most. A battery camera stays awake for about a minute per clip.
+- **Clips for the browser:** EZVIZ records 4K HEVC, which most browsers can't play; Rewind converts it to H.264 (1280 wide by default, under Settings → Storage) and keeps the camera's own file if you like (**Orig** in the player downloads it).
+- The player fits the screen better, so the timeline stays in view.
+- The screenshots show real garden footage.
+
 ## 0.1.0
 
 First version.

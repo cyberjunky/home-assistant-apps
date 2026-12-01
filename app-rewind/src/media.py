@@ -80,3 +80,24 @@ async def process(video: Path) -> dict:
         "sprite": strip if has_strip else None,
         "size": size,
     }
+
+
+TRANSCODE_TIMEOUT = 900
+
+
+async def transcode(source: Path, target: Path, width: int) -> bool:
+    """An H.264 copy at most `width` wide that every browser plays: a camera's 4K HEVC isn't.
+    Audio goes to AAC; the index goes first so the player can start and seek straight away."""
+    part = target.with_name(target.stem + ".part.mp4")
+    code, _out, err = await _run(
+        "ffmpeg", "-y", "-v", "error", "-i", str(source),
+        "-vf", f"scale='min({width},iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(part),
+        timeout=TRANSCODE_TIMEOUT,
+    )  # fmt: skip
+    if code != 0 or not part.exists():
+        part.unlink(missing_ok=True)
+        logger.warning(f"Could not convert {source.name}: {err.decode(errors='replace')[-300:]}")
+        return False
+    part.replace(target)
+    return True

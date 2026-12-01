@@ -39,9 +39,22 @@ EZVIZ login: everything comes through Home Assistant.
 
 - The motion sensor starts an event, and the **Last motion image** is kept with it. The "last
   alarm type" tells whether it was a person or a vehicle.
-- Home Assistant's EZVIZ integration offers no clips, so EZVIZ events are pictures. An EZVIZ
-  camera keeps its recordings on its own storage (an SD card, or built in on battery cameras)
-  or, with CloudPlay, in EZVIZ's cloud; neither is reachable through Home Assistant today.
+- The clip is on the camera itself (an SD card, or built in on battery cameras), not in EZVIZ's
+  cloud unless you have CloudPlay. Home Assistant's own EZVIZ integration can't reach it; the
+  custom [EZVIZ integration](https://github.com/cyberjunky/home-assistant-ezviz) can, with its
+  `ezviz.save_clip` service. With that installed, choose per camera under **Settings → Cameras**:
+  - **Clips: off** (the default) — pictures only.
+  - **Clips: a person** — the clip when the camera saw a person, a picture for other motion.
+  - **Clips: every motion**.
+- A battery camera stays awake while its clip comes through EZVIZ's relay, about a minute for a
+  10-second clip, so choose what is worth it. Rewind asks right after the alarm, while the camera
+  is still awake; the integration wakes it once only if it has gone back to sleep.
+- The camera records 4K HEVC, which most browsers can't play: Rewind converts the clip to H.264
+  (**Clips for the browser**, under Settings → Storage) and keeps the camera's own file next to
+  it if you like (**Orig** in the player downloads it). Converting takes some CPU: on a Raspberry
+  Pi expect up to a minute per clip.
+- The integration writes the clip into Rewind's folder, so that folder must be one Home Assistant
+  may write to: under `/media` it is; under `/share` add it to `allowlist_external_dirs`.
 
 An event waits up to 15 minutes for its clip (3 for a picture). What doesn't come is marked
 **missed**, with the reason. A ding that comes with motion is one event.
@@ -70,6 +83,8 @@ Under **Settings → Storage**:
   with the thumbnail (`.jpg`) and preview strip (`.strip.jpg`) next to it.
 - **Keep for** — Days; 0 keeps everything.
 - **At most** — GB; the oldest events go first. 0 is no limit.
+- **Clips for the browser** — The width EZVIZ clips are converted to (H.264); or keep the
+  camera's file only. **Keep the camera's own file too** keeps the 4K original next to it.
 
 Clean-up runs every hour. Starred events always stay. Changing the folder doesn't move the clips
 already there: move the folder's contents yourself and they keep working. The list of events (the
@@ -139,6 +154,11 @@ curl http://localhost:8125/mock/ding                                    # a ding
 curl "http://localhost:8125/mock/motion?label=human"                    # a person
 curl http://localhost:8125/mock/garden                                  # EZVIZ motion with a picture
 ```
+
+For screenshots from real footage, `REWIND_DEMO_VIDEO=<a camera clip>` makes the seeder cut its
+clips from that video (cropped, mirrored and darkened, without the camera's own date and time),
+and `REWIND_MOCK_GARDEN=1` gives the stand-in's cameras garden names and no doorbell to match.
+Keep such a video out of the repository.
 
 Against a real Home Assistant, with a long-lived access token: `REWIND_HA_URL=http://homeassistant.local:8123 SUPERVISOR_TOKEN=<token> REWIND_DEV=1 python3 -m src`.
 

@@ -47,6 +47,7 @@ ENTITIES = [
     entity("image.tuin_last_motion_image", "ezviz", "d-garden", "last_motion_image"),
     entity("sensor.tuin_last_alarm_type_name", "ezviz", "d-garden", "last_alarm_type_name"),
     entity("sensor.tuin_battery", "ezviz", "d-garden", "battery_level"),
+    entity("camera.tuin", "ezviz", "d-garden"),
     entity("switch.chime_dnd", "ring", "d-chime", "dnd"),
     entity("light.kitchen", "hue", "d-kitchen", None),
 ]
@@ -206,6 +207,7 @@ class FakeWS:
         self.calls: list[dict] = []
         self.connected = True
         self.last_error = ""
+        self.clip_service = True
 
     async def call(self, message, timeout=30):
         self.calls.append(message)
@@ -216,6 +218,18 @@ class FakeWS:
             return DEVICES
         if kind == "get_states":
             return list(self.states.values())
+        if kind == "get_services":
+            return {"notify": {"phone": {}}, "ezviz": {"save_clip": {}} if self.clip_service else {}}
+        if kind == "call_service" and message["domain"] == "ezviz":
+            # The custom EZVIZ integration: the camera's own clip, 4K HEVC in reality
+            target = message["service_data"]["filename"]
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=10", "-t", "2",
+                 "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p", target],
+                check=True,
+            )  # fmt: skip
+            return {"response": {message["target"]["entity_id"]: {"file": target, "begin": "b", "end": "e"}}}
         return None
 
     async def subscribe_events(self, event_type, handler):
@@ -376,3 +390,58 @@ def test_ezviz_label():
 def test_media_url():
     assert media_url(Path("/media/rewind"), "front/2026-11-30/a.jpg") == "/media/local/rewind/front/2026-11-30/a.jpg"
     assert media_url(Path("/share/rewind"), "a.jpg") is None
+
+
+HAS_X265 = (
+    HAS_FFMPEG
+    and "libx265"
+    in subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, check=False).stdout
+)
+
+
+@pytest.mark.skipif(not HAS_X265, reason="needs ffmpeg with libx265")
+async def test_ezviz_clip_for_a_person(make_recorder, library):
+    """Clips set to "a person": the camera's HEVC clip is fetched, converted to H.264 and kept."""
+    recorder, ws, settings = make_recorder()
+    settings.update({"cameras": {"d-garden": {"clips": "person"}}})
+    await recorder.connected()
+    assert recorder.cameras["d-garden"].clip_service
+    ws.change("sensor.tuin_last_alarm_type_name", "Human Detection")
+    ws.change("binary_sensor.tuin_motion", "on")
+    await settle(recorder)
+    [event] = library.search()
+    assert event["status"] == SAVED and event["video"].endswith(".mp4")
+    storage = Path(settings.storage_path)
+    video = storage / event["video"]
+    original = video.with_name(video.stem + ".orig.mp4")
+    assert original.exists() and (storage / event["thumb"]).exists()
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width",
+         "-of", "csv=p=0", str(video)],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    assert probe.stdout.strip() == "h264,640"
+    [call] = [c for c in ws.calls if c.get("domain") == "ezviz"]
+    assert call["target"] == {"entity_id": "camera.tuin"} and call["return_response"]
+    # Deleting the event takes the camera's own file too
+    library.delete(event["id"], storage)
+    assert not original.exists() and not video.exists()
+    await recorder.close()
+
+
+async def test_ezviz_clip_only_when_wanted(make_recorder, library):
+    """Off by default, and "a person" leaves plain motion as a picture: no wake-up for it."""
+    recorder, ws, settings = make_recorder()
+    await recorder.connected()
+    ws.change("binary_sensor.tuin_motion", "on")
+    await settle(recorder)
+    settings.update({"cameras": {"d-garden": {"clips": "person"}}})
+    ws.change("binary_sensor.tuin_motion", "off")
+    ws.change("sensor.tuin_last_alarm_type_name", "Motion Detection")
+    ws.change("binary_sensor.tuin_motion", "on")
+    await settle(recorder)
+    assert not [c for c in ws.calls if c.get("domain") == "ezviz"]
+    # Without the custom integration there is no clip service at all
+    ws.clip_service = False
+    await recorder.scan()
+    assert not recorder.cameras["d-garden"].clip_service

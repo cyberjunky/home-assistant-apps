@@ -15,7 +15,7 @@ import re
 import shutil
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import aiohttp
@@ -39,6 +39,11 @@ MATCH_BEFORE_S = 10 * 60
 HOUSEKEEPING_S = 3600
 # An event entity whose time is older than this when it changes is coming back, not firing
 STALE_EVENT_S = 120
+# EZVIZ clips: the recording may begin before the alarm reached Home Assistant (it polls every
+# 30 seconds); the integration waits for the recording to finish; the call includes the download
+CLIP_EARLY_S = 45
+CLIP_WAIT_S = 90
+CLIP_CALL_TIMEOUT_S = 420
 MIN_FREE_BYTES = 500 * 1024 * 1024
 DOWNLOAD_TIMEOUT_S = 300
 GONE = ("unavailable", "unknown", "", None)
@@ -87,6 +92,10 @@ class Recorder:
         self._web: aiohttp.ClientSession | None = None
         # camera id -> when its last trigger was left out (record_events), so its recording is too
         self._skipped: dict[str, int] = {}
+        # EZVIZ clips: fetched one at a time per camera, each event once
+        self._clip_locks: dict[str, asyncio.Lock] = {}
+        self._clip_events: set[int] = set()
+        self.clip_service = False
 
     # ------------------------------------------------------------------
     # Home Assistant
@@ -110,7 +119,15 @@ class Recorder:
         devices = await self.ws.call({"type": "config/device_registry/list"}, timeout=60)
         states = await self.ws.call({"type": "get_states"}, timeout=60)
         self.states = {s["entity_id"]: s for s in states or []}
+        try:
+            services = await self.ws.call({"type": "get_services"}, timeout=60)
+        except HAClientError:
+            services = {}
+        # The custom EZVIZ integration's service that fetches a clip from the camera itself
+        self.clip_service = "save_clip" in ((services or {}).get("ezviz") or {})
         cameras = find_cameras(entities or [], devices or [], self.states)
+        for camera in cameras:
+            camera.clip_service = camera.platform == "ezviz" and self.clip_service and bool(camera.live)
         self.cameras = {c.id: c for c in cameras}
         self._roles = {}
         for camera in cameras:
@@ -222,7 +239,9 @@ class Recorder:
             logger.debug(f"{camera.name}: {label or kind} left out (record_events)")
             self._skipped[camera.id] = int(time.time())
             return
-        self.record_trigger(camera, kind, label, int(time.time()))
+        event_id = self.record_trigger(camera, kind, label, int(time.time()))
+        if self.wants_clip(camera, label):
+            self._spawn(self.fetch_clip(camera, event_id))
 
     def record_trigger(self, camera: Camera, kind: str, label: str | None, ts: int) -> int:
         """A ding or motion: a new event, or folded into the one that came just before."""
@@ -401,6 +420,85 @@ class Recorder:
             {"type": "config/entity_registry/update", "entity_id": camera.recording, "disabled_by": None}
         )
         # Home Assistant reloads the integration after about 30 seconds; the registry event rescans
+
+    # ------------------------------------------------------------------
+    # EZVIZ: the clip, from the camera itself
+    # ------------------------------------------------------------------
+    def wants_clip(self, camera: Camera, label: str | None) -> bool:
+        """Whether to fetch this EZVIZ event's clip: the setting per camera, off by default,
+        because a battery camera stays awake for the minute a clip takes."""
+        if not camera.clip_service:
+            return False
+        choice = self.settings().camera_clips(camera.id)
+        return choice == "all" or (choice == "person" and label in ("human", "loitering"))
+
+    async def fetch_clip(self, camera: Camera, event_id: int) -> None:
+        """Have the EZVIZ integration save the event's recording, convert it for the browser,
+        and make the event a clip."""
+        if event_id in self._clip_events:
+            return
+        self._clip_events.add(event_id)
+        lock = self._clip_locks.setdefault(camera.id, asyncio.Lock())
+        async with lock:
+            event = self.library.get(event_id)
+            if not event:
+                return
+            original = self._target(camera, event, ".orig.mp4")
+            if not self._room():
+                await self.notifier.problem("disk_full", "Disk full", f"No room for clips in {self.storage}")
+                return
+            since = datetime.fromtimestamp(event["ts"] - CLIP_EARLY_S, UTC).isoformat()
+            try:
+                answer = await self.ws.call(
+                    {
+                        "type": "call_service",
+                        "domain": "ezviz",
+                        "service": "save_clip",
+                        "target": {"entity_id": camera.live},
+                        "service_data": {"filename": str(original), "since": since, "wait": CLIP_WAIT_S},
+                        "return_response": True,
+                    },
+                    timeout=CLIP_CALL_TIMEOUT_S,
+                )
+            except HAClientError as e:
+                self.library.update(event_id, error=f"No clip from the camera: {e}")
+                logger.warning(f"{self.camera_name(camera)}: no clip ({e})")
+                return
+            clip = ((answer or {}).get("response") or {}).get(camera.live) or {}
+            if not original.exists():
+                self.library.update(event_id, error="No clip from the camera: the file is not there")
+                return
+            await self._finish_clip(camera, event_id, original, clip)
+
+    async def _finish_clip(self, camera: Camera, event_id: int, original: Path, clip: dict) -> None:
+        settings = self.settings()
+        video = original.with_name(original.name.replace(".orig.mp4", ".mp4"))
+        # The camera's own file is 4K HEVC, which browsers mostly can't play: an H.264 copy
+        converted = bool(settings.clip_width) and await media.transcode(original, video, settings.clip_width)
+        if not converted:
+            original.replace(video)
+        elif not settings.keep_original:
+            original.unlink(missing_ok=True)
+        info = await media.process(video)
+        extra = original.stat().st_size if original.exists() else 0
+        self.library.update(
+            event_id,
+            status=SAVED,
+            video=self._relative(video),
+            thumb=self._relative(info["thumb"]),
+            sprite=self._relative(info["sprite"]),
+            duration=info["duration"],
+            size=info["size"] + extra,
+            video_id=str(clip.get("begin") or ""),
+            error=None,
+        )
+        logger.info(f"{self.camera_name(camera)}: clip saved ({video.name})")
+        saved = self.library.get(event_id) or {}
+        await self.notifier.saved(
+            self.camera_name(camera), camera.id, saved.get("kind", "motion"), saved.get("label"),
+            media_url(self.storage, saved.get("thumb")),
+        )  # fmt: skip
+        await self._fire("rewind_saved", camera, event_id)
 
     # ------------------------------------------------------------------
     # EZVIZ: the picture

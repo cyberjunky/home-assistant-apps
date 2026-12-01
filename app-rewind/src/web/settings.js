@@ -12,6 +12,8 @@ function fillSettings() {
     document.getElementById('set-path').value = s.storage_path;
     document.getElementById('set-days').value = s.keep_days;
     document.getElementById('set-gb').value = s.max_gb;
+    document.getElementById('set-width').value = String(s.clip_width);
+    document.getElementById('set-original').checked = Boolean(s.keep_original);
     document.getElementById('path-hint').textContent =
         `Under ${app.status.storage_roots.join(' or ')}. Existing clips are not moved: move the folder yourself and they keep working.`;
     const checks = {ding: 'notify_ding', person: 'notify_person', package: 'notify_package', motion: 'notify_motion', saved: 'notify_saved', problems: 'notify_problems'};
@@ -66,11 +68,14 @@ function renderCameras() {
         if (c.clips) what.push('saves clips');
         else if (c.platform === 'ring' && c.recording_disabled) what.push('<span class="warn">no clips: the Last recording camera is disabled in Home Assistant</span>');
         else if (c.platform === 'ring') what.push('<span class="warn">no clips: Ring offers no recordings (Ring Protect)</span>');
-        else what.push('pictures only: Home Assistant\'s EZVIZ integration offers no clips');
+        else if (c.clip_service) what.push(c.clips_choice === 'off' ? 'pictures; clips are off' : `pictures, and the clip ${c.clips_choice === 'person' ? 'when it sees a person' : 'of every motion'}`);
+        else what.push('pictures only: clips need the <a href="https://github.com/cyberjunky/home-assistant-ezviz" target="_blank" rel="noopener">custom EZVIZ integration</a>');
         if (!missing(c.battery_level)) what.push(`battery ${num(c.battery_level)}%`);
         if (c.ignored) what.push('<span class="warn">ignored in the app configuration</span>');
         const actions = [];
         if (c.platform === 'ring' && c.recording_disabled) actions.push(`<button type="button" class="btn btn-small btn-primary" onclick="enableRecording('${escapeHtml(c.id)}', this)">Enable clips</button>`);
+        if (c.clip_service) actions.push(`<select class="select" title="A battery camera stays awake for about a minute per clip" onchange="saveCamera('${escapeHtml(c.id)}', {clips: this.value})">
+            ${[['off', 'Clips: off'], ['person', 'Clips: a person'], ['all', 'Clips: every motion']].map(([v, t]) => `<option value="${v}"${c.clips_choice === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`);
         if (c.clips) actions.push(`<button type="button" class="btn btn-small" onclick="grabLast('${escapeHtml(c.id)}', this)" title="Save the camera's last recording in the library now">Save last recording</button>`);
         return `<div class="camrow">
             <label class="switch" title="Watch this camera"><input type="checkbox" ${c.switched_on !== false ? 'checked' : ''} onchange="saveCamera('${escapeHtml(c.id)}', {enabled: this.checked})"><span></span></label>
@@ -111,6 +116,8 @@ function saveStorage(button) {
         storage_path: document.getElementById('set-path').value.trim(),
         keep_days: Number(document.getElementById('set-days').value),
         max_gb: Number(document.getElementById('set-gb').value),
+        clip_width: Number(document.getElementById('set-width').value),
+        keep_original: document.getElementById('set-original').checked,
     }, button).then(ok => { if (ok) renderDisk(); });
 }
 

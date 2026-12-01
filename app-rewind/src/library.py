@@ -335,13 +335,20 @@ class Library:
         return deleted
 
 
+def original_of(video: str) -> str:
+    """Where the camera's own file is kept next to a converted clip (EZVIZ's 4K HEVC)."""
+    path = Path(video)
+    return path.with_name(path.stem + ".orig" + path.suffix).as_posix()
+
+
 def remove_files(event: dict, storage: Path) -> None:
     """Delete an event's files; a file that is already gone is fine."""
     root = Path(storage).resolve()
-    for column in FILE_COLUMNS:
-        if not event.get(column):
-            continue
-        path = (root / event[column]).resolve()
+    names = [event[column] for column in FILE_COLUMNS if event.get(column)]
+    if event.get("video"):
+        names.append(original_of(event["video"]))
+    for name in names:
+        path = (root / name).resolve()
         # Only files inside the storage folder, whatever the index says
         if root in path.parents:
             path.unlink(missing_ok=True)
