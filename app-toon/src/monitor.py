@@ -13,7 +13,7 @@ from collections.abc import Callable
 import asyncssh
 
 from . import control
-from .boxtalk import BoxTalkClient, BoxTalkError, Device
+from .boxtalk import BoxTalkClient, BoxTalkError, ConfigRefused, Device
 from .config import Config
 from .database import Database
 from .history import HistoryImporter
@@ -175,6 +175,68 @@ class ToonMonitor:
         task = asyncio.create_task(self._read_after_change(bus), name="read-after-change")
         self._after_change.add(task)
         task.add_done_callback(self._after_change.discard)
+
+    # The presets and the week program
+
+    def _config_bus(self) -> tuple[BoxTalkClient, str]:
+        bus = self._bus
+        if not self.connected or bus is None or not self.host_name:
+            raise ToonNotConnected("the Toon isn't connected")
+        return bus, f"{self.host_name}:hcb_config"
+
+    async def read_program(self) -> dict:
+        """The preset temperatures and the week program, as the Toon has them stored."""
+        bus, config = self._config_bus()
+        states = control.read_presets(await bus.get_object_config(config, "happ_thermstat", "thermostatStates"))
+        program = control.read_program(await bus.get_object_config(config, "happ_thermstat", "thermostatProgram"))
+        return {
+            "presets": {str(state): states.get(state) for state in control.PRESET_STATES},
+            "holiday": states.get(control.HOLIDAY),
+            "program": program,
+        }
+
+    async def save_presets(self, body) -> None:
+        """Store new preset temperatures. Raises ValueError, ConfigRefused or ToonNotConnected."""
+        presets = control.check_presets(body)
+        async with self._control_lock:
+            bus, config = self._config_bus()
+            device = await bus.get_object_config(config, "happ_thermstat", "thermostatStates")
+            await bus.set_object_config(config, control.write_presets(device, presets))
+            stored = control.read_presets(await bus.get_object_config(config, "happ_thermstat", "thermostatStates"))
+            if any(stored.get(state) != temperature for state, temperature in presets.items()):
+                raise ConfigRefused("the Toon kept its old temperatures")
+            names = ", ".join(
+                f"{control.PRESETS[s].removeprefix('preset_')} {t:g} °C" for s, t in sorted(presets.items())
+            )
+            logger.info(f"Changed the presets: {names}")
+        self._after(self._read_presets(bus))
+
+    async def save_program(self, body) -> None:
+        """Store a new week program. Raises ValueError, ConfigRefused or ToonNotConnected."""
+        changes = control.check_program(body)
+        async with self._control_lock:
+            bus, config = self._config_bus()
+            device = await bus.get_object_config(config, "happ_thermstat", "thermostatProgram")
+            await bus.set_object_config(config, control.write_program(device, changes))
+            stored = await bus.get_object_config(config, "happ_thermstat", "thermostatProgram")
+            if control.read_program(stored) != changes:
+                raise ConfigRefused("the Toon kept its old program")
+            logger.info(f"Changed the week program: {len(changes)} switch times")
+        self._after(self._read_after_change(bus))
+
+    def _after(self, coroutine) -> None:
+        task = asyncio.create_task(coroutine, name="read-after-change")
+        self._after_change.add(task)
+        task.add_done_callback(self._after_change.discard)
+
+    async def _read_presets(self, bus: BoxTalkClient) -> None:
+        try:
+            for binding in BINDINGS:
+                if binding.metric in control.PRESETS.values():
+                    for device in self._devices_of(bus, binding):
+                        self.set_value(binding.metric, await bus.query(device.uuid, binding.service, binding.variable))
+        except (BoxTalkError, TimeoutError, OSError) as e:
+            logger.debug(f"Reading the presets after a change failed: {e!r}")
 
     async def _read_after_change(self, bus: BoxTalkClient) -> None:
         """Read what a change affects, not all the values: those take seconds, one at a time."""

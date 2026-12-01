@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.7
+
+**After updating:** nothing to do.
+
+- **Program page: presets and week program from the app.** A new Program tab shows the Comfort, Home, Sleep and Away temperatures and the week program as coloured bars, Monday to Sunday, with a line at the current time. You can change the preset temperatures, and per day the switch times and the preset from then on; add or remove a switch time and copy a day to other days. The app stores them on the Toon the way its own screen does, with the same limits (at most 6 switch times a day, in 10-minute steps, at least 30 minutes apart, temperatures in half degrees from 6 to 30 °C), and reads them back to check the Toon kept them. A holiday set on the Toon is left alone. With `read_only: true` the page only shows them.
+
 ## 0.5.6
 
 **After updating:** nothing to do.
