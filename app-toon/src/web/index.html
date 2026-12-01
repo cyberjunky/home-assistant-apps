@@ -21,6 +21,7 @@
             <button type="button" class="tab" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</button>
             <button type="button" class="tab" data-tab="electricity" onclick="switchTab('electricity')">Electricity</button>
             <button type="button" class="tab" data-tab="gas" onclick="switchTab('gas')">Gas &amp; heating</button>
+            <button type="button" class="tab" data-tab="program" onclick="switchTab('program')">Program</button>
             <span class="tab-sep" aria-hidden="true"></span>
             <button type="button" class="tab" data-tab="info" onclick="switchTab('info')" title="Info"><span class="tab-label">Info</span><span class="tab-icon" aria-hidden="true">ⓘ</span></button>
         </nav>
@@ -149,6 +150,11 @@
                     </div>
                 </div>
 
+                <!-- Program: the preset temperatures and the week program, changed as on the Toon itself -->
+                <div id="tab-program" class="tab-content">
+                    <div id="program-body"></div>
+                </div>
+
                 <!-- Info: the app and the Toon itself -->
                 <div id="tab-info" class="tab-content">
                     <div class="page-section"><span>The Toon's health</span></div>
@@ -205,6 +211,7 @@
     <script src="static/schematic.js?v=__VERSION__"></script>
     <script src="static/dashboard.js?v=__VERSION__"></script>
     <script src="static/stats.js?v=__VERSION__"></script>
+    <script src="static/program.js?v=__VERSION__"></script>
     <script src="static/info.js?v=__VERSION__"></script>
     <script src="static/main.js?v=__VERSION__"></script>
     <script src="static/donate.js?v=__VERSION__" data-app="Toon" data-api="api/donate"></script>

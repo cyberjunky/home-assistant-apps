@@ -12,7 +12,7 @@ from pathlib import Path
 import asyncssh
 from aiohttp import web
 
-from .boxtalk import BoxTalkError
+from .boxtalk import BoxTalkError, ConfigRefused
 from .config import APP_VERSION, DATA_DIR
 from .control import CommandRefused
 from .database import Database, backup_copy, database_report
@@ -93,6 +93,9 @@ class WebUI:
         self.app.router.add_get("/api/stats", self._stats)
         self.app.router.add_get("/api/gas-hours", self._gas_hours)
         self.app.router.add_post("/api/control", self._control)
+        self.app.router.add_get("/api/program", self._program)
+        self.app.router.add_post("/api/program", self._save_program)
+        self.app.router.add_post("/api/presets", self._save_presets)
         self.app.router.add_post("/api/data/delete", self._delete_data)
         self.app.router.add_post("/api/history/fill", self._fill_history)
         self.app.router.add_get("/api/backup", self._backup)
@@ -185,6 +188,41 @@ class WebUI:
             return web.json_response({"error": str(e)}, status=503)
         except (CommandRefused, OSError, TimeoutError, asyncssh.Error) as e:
             logger.warning(f"Changing the thermostat failed: {e!r}")
+            return web.json_response({"error": f"The change didn't go through: {e}"}, status=502)
+        return web.json_response({"ok": True})
+
+    async def _program(self, request: web.Request) -> web.Response:
+        """The preset temperatures and the week program, read from the Toon each time."""
+        try:
+            return web.json_response(await self.monitor.read_program())
+        except ToonNotConnected as e:
+            return web.json_response({"error": str(e)}, status=503)
+        except (ConfigRefused, BoxTalkError, OSError, TimeoutError) as e:
+            logger.warning(f"Reading the week program failed: {e!r}")
+            return web.json_response({"error": f"The Toon didn't give its program: {e}"}, status=502)
+
+    async def _save_program(self, request: web.Request) -> web.Response:
+        return await self._configure(request, self.monitor.save_program)
+
+    async def _save_presets(self, request: web.Request) -> web.Response:
+        return await self._configure(request, self.monitor.save_presets)
+
+    async def _configure(self, request: web.Request, save) -> web.Response:
+        """Store presets or the week program on the Toon, with the same guards as the Dashboard's controls."""
+        if self.monitor.config.read_only:
+            return web.json_response({"error": "This app is set to read-only"}, status=403)
+        if os.environ.get("SUPERVISOR_TOKEN") and request.remote != INGRESS_ADDRESS:
+            return web.json_response({"error": "Use the sidebar"}, status=403)
+        if request.content_type != "application/json":
+            return web.json_response({"error": "Send JSON"}, status=415)
+        try:
+            await save(await request.json())
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        except ToonNotConnected as e:
+            return web.json_response({"error": str(e)}, status=503)
+        except (ConfigRefused, BoxTalkError, OSError, TimeoutError) as e:
+            logger.warning(f"Changing the Toon's configuration failed: {e!r}")
             return web.json_response({"error": f"The change didn't go through: {e}"}, status=502)
         return web.json_response({"ok": True})
 

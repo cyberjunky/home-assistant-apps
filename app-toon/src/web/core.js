@@ -229,7 +229,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', app
 // =====================================================================
 // Views
 // =====================================================================
-const TABS = ['dashboard', 'electricity', 'gas', 'info'];
+const TABS = ['dashboard', 'electricity', 'gas', 'program', 'info'];
 const tabHooks = {};
 const liveHooks = {};
 let activeTab = null;
