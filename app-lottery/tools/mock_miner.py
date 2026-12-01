@@ -34,6 +34,10 @@ class Fake:
         self.last_tick = time.time()
         self.accepted = random.randint(5000, 20000)
         self.rejected = 12
+        # NerdOS's coinbase check: 0 off, 1 basic, 2 extended; a failing pool
+        self.coinbase_mode = 1
+        self.coinbase_fails = False
+        self.coinbase_checks = 0
 
     @property
     def nerd(self) -> bool:
@@ -144,6 +148,8 @@ class Fake:
                     "fanCount": 1,
                 }
             )
+            if self.kind == "nerdos":
+                base.update({"lastpingrtt": 9.86, "recentpingloss": 0.0})
         return base
 
 
@@ -170,6 +176,23 @@ def make_app(fake: Fake) -> web.Application:
         dashboard = {"performance": {"chips": chips}}
         if fake.kind == "nerdos":
             dashboard["system"] = {"shutdown": fake.shutdown, "miningState": fake.mining_state}
+            fake.coinbase_checks += 1
+            header = {"pool": 0, "blockHeight": 978330, "networkDifficulty": NETWORK, "scriptSig": "ckpool/solo/"}
+            if fake.coinbase_mode:
+                header.update(
+                    {
+                        "coinbaseValueTotalSatoshis": 312500000,
+                        "coinbaseValueUserSatoshis": 0 if fake.coinbase_fails else 306250000,
+                        "verificationOk": not fake.coinbase_fails,
+                        "verificationFailCount": 1 if fake.coinbase_fails else 0,
+                        "verificationCheckCount": fake.coinbase_checks,
+                    }
+                )
+            dashboard["coinbase"] = {
+                "blockHeaders": [header],
+                "pools": [{"mode": fake.coinbase_mode, "maxFee": 3, "force": False}] * 2,
+            }
+            dashboard["stratum"] = {"pools": [{"connected": True, "active": True, "verifyBlocked": ""}]}
         return web.json_response(dashboard)
 
     async def command(request):
