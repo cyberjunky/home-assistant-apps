@@ -160,6 +160,17 @@ The Thermostat panel on the Dashboard has controls:
 
 Set `read_only: true` to remove the controls and refuse changes. The controls also disappear while the Toon isn't connected.
 
+### Presets and week program
+
+The **Program** page changes what the Toon's own program screen changes:
+
+- **Presets:** the temperatures of Comfort, Home, Sleep and Away, in steps of 0.5 °C between 6 and 30 °C. Each card shows how many hours a week the program spends in that preset. **Save presets** sends them to the Toon.
+- **Week program:** each day as a bar from 00:00 to 24:00, coloured per preset, with a line at the current time. Choose a day to change its switch times: the time, and the preset from then on. A preset lasts until the next switch time, also past midnight, so a day starts in the preset of the day before. **Copy to** gives other days the same switch times. **Save program** sends the whole week.
+
+The page keeps the Toon's own limits: at most 6 switch times a day, in steps of 10 minutes and at least 30 minutes apart, and at least two different presets in the week. Nothing changes on the Toon until you save; **Undo** goes back to what the Toon has. After saving, the app reads the program back from the Toon and reports an error if it didn't keep it. A holiday set on the Toon stays as it is, and the holiday temperature is set on the Toon itself.
+
+With `read_only: true` the page shows the presets and the program but can't change them.
+
 ### In Home Assistant
 
 With MQTT, the Toon device also has a **Thermostat** climate entity, so it works with the thermostat card, voice assistants and automations. It replaces the toon_climate integration:

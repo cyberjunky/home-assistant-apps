@@ -22,8 +22,9 @@ dropped off the network.
 Toon runs entirely on your Home Assistant, with no cloud service and no telemetry. Everything
 it records stays in the app's data folder and is included in your Home Assistant backups.
 
-**It can change one thing: your thermostat**, from the Dashboard's controls. Those are the setpoint,
-the presets and the week program, and nothing else. Set `read_only` to turn them off.
+**It can change one thing: your thermostat**, from the Dashboard's controls and the Program page.
+Those are the setpoint, the presets and their temperatures, and the week program, and nothing else.
+Set `read_only` to turn them off.
 
 ![Dashboard: room, burner, water pressure, power and gas now, the heating system with its supply and return temperature, and the thermostat's setpoint, presets and week program (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/dashboard-light.webp)
 

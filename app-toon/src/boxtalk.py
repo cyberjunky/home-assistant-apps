@@ -27,6 +27,7 @@ DEVICE_TYPE = "urn:schemas-hcb-hae-com:device:"
 # The actions this app may invoke on the bus: reading only. Anything that changes the Toon would have
 # to be added here deliberately, so a typo or a bug can never send one by accident. Changing the
 # thermostat goes through the few fixed commands in control.py instead.
+# The one exception is the configuration of the presets and the week program, see set_object_config.
 READ_ONLY_ACTIONS = frozenset(
     {
         "GetBoilerType",
@@ -42,6 +43,11 @@ READ_ONLY_ACTIONS = frozenset(
     }
 )
 
+# The only configuration this app may write: the preset temperatures and the week program, in the same
+# message the Toon's own screen sends when they're changed there
+WRITABLE_CONFIGS = frozenset({("happ_thermstat", "thermostatStates"), ("happ_thermstat", "thermostatProgram")})
+_CONFIG = re.compile(r"<Config>(.*)</Config>", re.S)
+
 _DEVICE = re.compile(
     r'<device uuid="([^"]+)" type="' + re.escape(DEVICE_TYPE) + r'([^"]*)" intAddr="([^"]*)"[^>]*>(.*?)</device>',
     re.S,
@@ -54,6 +60,10 @@ _ATTR = re.compile(r'([\w:]+)="([^"]*)"')
 
 class BoxTalkError(Exception):
     """The bus connection ended or a message could not be sent."""
+
+
+class ConfigRefused(Exception):
+    """The Toon didn't store a configuration change."""
 
 
 @dataclass
@@ -148,9 +158,9 @@ class BoxTalkClient:
         elif attrs.get("class") == "response" and self._pending:
             kind, expect, future = self._pending
             if tag == kind and (kind == "query" or f"<u:{expect}Response" in xml) and not future.done():
-                future.set_result(leaf_values(xml))
+                future.set_result(xml)
 
-    async def _request(self, kind: str, expect: str, xml: str, timeout: float) -> dict[str, str]:
+    async def _request(self, kind: str, expect: str, xml: str, timeout: float) -> str:
         async with self._lock:
             future = asyncio.get_running_loop().create_future()
             self._pending = (kind, expect, future)
@@ -162,7 +172,7 @@ class BoxTalkClient:
 
     async def query(self, uuid: str, service: str, variable: str, timeout: float = 5) -> str | None:
         """The value of a state variable, or None when the device doesn't have it."""
-        values = await self._request(
+        answer = await self._request(
             "query",
             variable,
             f'<query class="invoke" uuid="{self.client_id}" destuuid="{uuid}" serviceid="{SERVICE_ID}{service}">\n'
@@ -170,7 +180,7 @@ class BoxTalkClient:
             "</u:QueryStateVariable>\n</query>",
             timeout,
         )
-        return values.get(variable)
+        return leaf_values(answer).get(variable)
 
     async def action(
         self, destination: str, service: str, name: str, arguments: dict[str, str] | None = None, timeout: float = 5
@@ -179,6 +189,9 @@ class BoxTalkClient:
         if name not in READ_ONLY_ACTIONS:
             raise ValueError(f"action {name} is not allowed")
         body = "".join(f"<{key}>{html.escape(str(value))}</{key}>" for key, value in (arguments or {}).items())
+        return leaf_values(await self._invoke(destination, service, name, body, timeout))
+
+    async def _invoke(self, destination: str, service: str, name: str, body: str, timeout: float) -> str:
         return await self._request(
             "action",
             name,
@@ -186,6 +199,31 @@ class BoxTalkClient:
             f'serviceid="{SERVICE_ID}{service}">\n<u:{name} xmlns:u="{SERVICE_TYPE}{service}:1">{body}</u:{name}>\n</action>',
             timeout,
         )
+
+    async def get_object_config(self, destination: str, package: str, address: str, timeout: float = 10) -> str:
+        """One configured object of a daemon, as the XML of its <device> element (hcb_config keeps them)."""
+        answer = await self._invoke(
+            destination,
+            "ConfigProvider",
+            "GetObjectConfig",
+            f"<package>{html.escape(package)}</package><internalAddress>{html.escape(address)}</internalAddress>",
+            timeout,
+        )
+        config = _CONFIG.search(answer)
+        if not config or "<device>" not in config[1]:
+            raise ConfigRefused(f"the Toon has no configuration for {address}")
+        return config[1]
+
+    async def set_object_config(self, destination: str, device: str, timeout: float = 10) -> None:
+        """Store a changed object. Only those in WRITABLE_CONFIGS, so nothing else can be changed by mistake."""
+        values = leaf_values(device)
+        if (values.get("package"), values.get("internalAddress")) not in WRITABLE_CONFIGS:
+            raise ValueError("this configuration may not be changed")
+        answer = await self._invoke(
+            destination, "ConfigProvider", "SetObjectConfig", f"<Config>{device}</Config>", timeout
+        )
+        if leaf_values(answer).get("Success") != "true":
+            raise ConfigRefused("the Toon didn't store the change")
 
     def subscribe(self, uuid: str, service: str) -> None:
         """Have the bus push the changes of one service of a device."""
