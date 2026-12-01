@@ -14,6 +14,7 @@ import html
 import logging
 import os
 import re
+import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -23,6 +24,8 @@ logger = logging.getLogger(__name__)
 SERVICE_ID = "urn:hcb-hae-com:serviceId:"
 SERVICE_TYPE = "urn:hcb-hae-com:service:"
 DEVICE_TYPE = "urn:schemas-hcb-hae-com:device:"
+# Random: every app container runs Python under the same PID
+CLIENT_ID = f"app-toon-{secrets.token_hex(4)}"
 
 # The actions this app may invoke on the bus: reading only. Anything that changes the Toon would have
 # to be added here deliberately, so a typo or a bug can never send one by accident. Changing the
@@ -108,7 +111,7 @@ class BoxTalkClient:
         self._writer = writer
         self._on_notify = on_notify
         self._on_discovery = on_discovery
-        self.client_id = f"app-toon-{os.getpid()}"
+        self.client_id = CLIENT_ID
         self.devices: dict[str, Device] = {}
         self.last_notify = time.monotonic()
         # The bus has no request ids, so there is one request at a time

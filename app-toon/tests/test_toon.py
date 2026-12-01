@@ -1,7 +1,10 @@
 """Tests against a fake bus; nothing here touches a real Toon."""
 
 import asyncio
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -79,6 +82,30 @@ async def test_query_and_notify_over_split_frames():
     assert b"<varName>BoilerChPressure</varName>" in writer.sent[-1]
     assert writer.sent[-1].endswith(b"\0")
     task.cancel()
+
+
+def test_two_apps_on_one_toon_get_different_bus_names():
+    """The bus answers one client per name, so a shared name starves one."""
+    names = {
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import os; os.getpid = lambda: 61; from src.boxtalk import BoxTalkClient;"
+                " print(BoxTalkClient(None, None).client_id)",
+            ],
+            cwd=Path(__file__).parents[1],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for _ in range(2)
+    }
+    assert len(names) == 2
+
+
+def test_a_reconnect_keeps_the_bus_name():
+    assert BoxTalkClient(None, None).client_id == BoxTalkClient(None, None).client_id
 
 
 async def test_query_of_unknown_variable_is_none():
