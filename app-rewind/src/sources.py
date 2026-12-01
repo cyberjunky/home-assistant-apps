@@ -7,7 +7,8 @@ entities fire, and the "Last recording" camera's `video_url` points at the clip 
 (with Ring Protect) once it is ready. That camera is disabled by default in Home Assistant.
 
 EZVIZ: the motion binary sensor fires and the "Last motion image" image entity holds the picture.
-Home Assistant's EZVIZ integration offers no clips, so EZVIZ events are kept as pictures.
+The clip is on the camera itself; the custom EZVIZ integration (cyberjunky/home-assistant-ezviz)
+fetches it with its ezviz.save_clip service. Without it EZVIZ events are kept as pictures.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -30,6 +31,7 @@ class Camera:
     live: str | None = None  # the live camera entity, for a picture now
     battery: str | None = None  # battery level sensor (%)
     label_sensor: str | None = None  # EZVIZ's "Last alarm type" sensor
+    clip_service: bool = False  # EZVIZ: ezviz.save_clip is there to fetch the clip from the camera
 
     @property
     def clips(self) -> bool:

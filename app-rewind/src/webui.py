@@ -17,7 +17,7 @@ from aiohttp import web
 from .config import APP_VERSION, DATA_DIR, STORAGE_ROOTS, Config, Settings
 from .donate import DonatePrompt
 from .ha_client import HAClientError, HAWebSocket
-from .library import Library
+from .library import Library, original_of
 from .notify import Notifier
 from .recorder import Recorder
 
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).resolve().parent / "web"
 # Home Assistant's ingress proxy
 INGRESS_ADDRESS = "172.30.32.2"
-FILE_KINDS = ("video", "thumb", "sprite")
+FILE_KINDS = ("video", "thumb", "sprite", "original")
 SETTINGS_FILE = DATA_DIR / "settings.json"
 
 
@@ -123,6 +123,7 @@ class WebUI:
                     "switched_on": self.settings.camera_enabled(camera.id),
                     "ignored": self.config.ignores(camera.name, own.get("name") or ""),
                     "battery_level": battery,
+                    "clips_choice": self.settings.camera_clips(camera.id),
                     "summary": summary.get(camera.id),
                 }
             )
@@ -146,6 +147,7 @@ class WebUI:
                 "settings": asdict(self.settings),
                 "storage_roots": [str(root) for root in STORAGE_ROOTS],
                 "record_events": list(self.config.record_events),
+                "clip_service": self.recorder.clip_service,
                 "ignore_cameras": list(self.config.ignore_cameras),
                 "notify_error": self.notifier.last_error,
                 "now": int(time.time()),
@@ -184,7 +186,8 @@ class WebUI:
         if not event:
             raise web.HTTPNotFound(text="No such event")
         neighbours = await asyncio.to_thread(self.library.neighbours, event_id)
-        return web.json_response({"event": event, **neighbours})
+        original = event.get("video") and (self.recorder.storage / original_of(event["video"])).is_file()
+        return web.json_response({"event": {**event, "original": bool(original)}, **neighbours})
 
     async def _change_event(self, request: web.Request) -> web.Response:
         event_id = int(request.match_info["id"])
@@ -209,16 +212,20 @@ class WebUI:
         if kind not in FILE_KINDS:
             raise web.HTTPNotFound()
         event = await asyncio.to_thread(self.library.get, int(request.match_info["id"]))
-        if not event or not event.get(kind):
+        name = original_of(event["video"]) if event and kind == "original" and event.get("video") else None
+        name = name or (event.get(kind) if event and kind != "original" else None)
+        if not name:
             raise web.HTTPNotFound(text="No such file")
         root = self.recorder.storage.resolve()
-        path = (root / event[kind]).resolve()
+        path = (root / name).resolve()
         if root not in path.parents or not path.is_file():
             raise web.HTTPNotFound(text="The file is gone")
         headers = {"Cache-Control": "private, max-age=86400"}
         if request.query.get("download"):
             moment = datetime.fromtimestamp(event["ts"]).strftime("%Y-%m-%d %H.%M.%S")
-            name = f"{event['camera']} {moment} {event['label'] or event['kind']}{path.suffix}"
+            what = "ding" if event["kind"] == "ding" else event["label"] or event["kind"]
+            extra = " original" if kind == "original" else ""
+            name = f"{event['camera']} {moment} {what}{extra}{path.suffix}"
             safe = "".join(ch for ch in name if ch.isalnum() or ch in " -._")
             headers["Content-Disposition"] = f'attachment; filename="{safe}"'
         # FileResponse answers Range requests, so the player can jump through a clip

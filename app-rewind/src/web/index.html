@@ -58,6 +58,7 @@
                         <div class="deck-info" id="deck-info"></div>
                         <div class="deck-buttons">
                             <button type="button" class="dbtn" id="btn-star" onclick="toggleStar()" title="Keep: a starred event is never cleaned up (s)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg></button>
+                            <a class="dbtn speed" id="btn-original" title="Download the camera's own file (4K)" download hidden>Orig</a>
                             <a class="dbtn" id="btn-download" title="Download" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
                             <button type="button" class="dbtn danger" id="btn-delete" onclick="deleteCurrent()" title="Delete (Del)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
                         </div>
@@ -130,6 +131,13 @@
                                 <label class="field">Keep for (days, 0 = forever)<input id="set-days" class="input" type="number" min="0" max="3650"></label>
                                 <label class="field">At most (GB, 0 = no limit)<input id="set-gb" class="input" type="number" min="0" step="0.5"></label>
                             </div>
+                            <div class="field-row">
+                                <label class="field">Clips for the browser<select id="set-width" class="select wide-select">
+                                    <option value="640">640 wide</option><option value="960">960 wide</option><option value="1280">1280 wide</option><option value="1920">1920 wide</option><option value="0">Keep the camera's file only</option>
+                                </select></label>
+                                <label class="field checks-inline"><span>&nbsp;</span><span><input type="checkbox" id="set-original"> Keep the camera's own file too</span></label>
+                            </div>
+                            <p class="panel-sub">An EZVIZ camera records 4K HEVC, which most browsers can't play: Rewind converts its clips to H.264. Ring clips are already H.264.</p>
                             <p class="panel-sub">The oldest events are cleaned up first; starred ones are always kept. Under /media the clips also show in Home Assistant's media browser.</p>
                             <div id="disk-info" class="disk"></div>
                             <div class="detail-actions"><button type="button" class="btn btn-primary" onclick="saveStorage(this)">Save</button></div>

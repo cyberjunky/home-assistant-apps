@@ -59,7 +59,15 @@ ENTITIES = [
     _entity("image.garden_last_motion_image", "ezviz", "dev-garden", "last_motion_image"),
     _entity("sensor.garden_last_alarm_type_name", "ezviz", "dev-garden", "last_alarm_type_name"),
     _entity("sensor.garden_battery", "ezviz", "dev-garden", "battery_level"),
+    _entity("camera.garden", "ezviz", "dev-garden"),
 ]
+
+# REWIND_MOCK_GARDEN=1: the same cameras as garden cameras (for screenshots made from a garden
+# video): other names and no doorbell button
+if os.environ.get("REWIND_MOCK_GARDEN"):
+    for device, name in zip(DEVICES, ("Bird feeder", "Back yard", "Garden"), strict=True):
+        device["name"] = name
+    ENTITIES[:] = [e for e in ENTITIES if e["translation_key"] != "ding"]
 
 
 def iso(ts: float) -> str:
@@ -152,6 +160,8 @@ class MockHA:
             result = {
                 "notify": {"mobile_app_ron_phone": {}, "send_message": {}},
                 "persistent_notification": {"create": {}},
+                # The custom EZVIZ integration (home-assistant-ezviz)
+                "ezviz": {"wake_device": {}, "save_clip": {}},
             }
         elif kind == "config/entity_registry/update":
             for entry in ENTITIES:
@@ -160,11 +170,42 @@ class MockHA:
             await self._broadcast(
                 "entity_registry_updated", {"action": "update", "entity_id": message.get("entity_id")}
             )
+        elif kind == "call_service" and message.get("domain") == "ezviz" and message.get("service") == "save_clip":
+            # Like the camera: the recording comes through the relay after a while
+            asyncio.get_running_loop().create_task(self._save_clip(ws, msg_id, message))
+            return
         elif kind in ("call_service", "fire_event"):
             logger.info(
                 f"{kind}: {message.get('domain', '')}.{message.get('service', message.get('event_type'))} {message.get('service_data') or message.get('event_data')}"
             )
         await ws.send_json({"id": msg_id, "type": "result", "success": True, "result": result})
+
+    async def _save_clip(self, ws, msg_id: int, message: dict) -> None:
+        """ezviz.save_clip: a 4K HEVC clip, as an EZVIZ camera records, written where asked."""
+        target = Path(message["service_data"]["filename"])
+        entity_id = message["target"]["entity_id"]
+        await asyncio.sleep(3)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=15", "-t", "6",
+            "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", str(target),
+        )  # fmt: skip
+        await proc.wait()
+        logger.info(f"ezviz.save_clip: {target}")
+        now = time.time()
+        answer = {
+            "file": str(target), "begin": iso(now - 20), "end": iso(now - 14), "duration": 6.0,
+            "bytes": target.stat().st_size, "woken": False,
+        }  # fmt: skip
+        with contextlib.suppress(Exception):
+            await ws.send_json(
+                {
+                    "id": msg_id,
+                    "type": "result",
+                    "success": True,
+                    "result": {"context": {}, "response": {entity_id: answer}},
+                }
+            )
 
     # ---------- Making things happen ----------
     async def _ding(self, _request: web.Request) -> web.Response:

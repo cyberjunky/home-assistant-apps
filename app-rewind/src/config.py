@@ -100,6 +100,11 @@ def storage_path_error(value: str) -> str | None:
     return None
 
 
+# Width of the converted clips; 0 keeps the camera's own file only
+CLIP_WIDTHS = (0, 640, 960, 1280, 1920)
+CLIP_CHOICES = ("off", "person", "all")
+
+
 @dataclass
 class Settings:
     """What is changed under Settings in the app; kept in /data/settings.json."""
@@ -121,6 +126,10 @@ class Settings:
     # Warn below this battery level (%) and above this share of the disk in use (%)
     battery_low: int = 20
     disk_warn_pct: int = 90
+    # Clips are converted to H.264 this wide for the browser (an EZVIZ camera records 4K HEVC,
+    # which browsers mostly can't play); the camera's own file is kept beside it if wanted
+    clip_width: int = 1280
+    keep_original: bool = True
 
     @classmethod
     def load(cls, path: Path) -> "Settings":
@@ -158,6 +167,11 @@ class Settings:
             if value and not all(part.replace("_", "").isalnum() for part in value.split(".")):
                 raise ValueError("A notify service looks like notify.mobile_app_phone")
             self.notify_service = value
+        if "clip_width" in data:
+            width = int(data["clip_width"])
+            if width not in CLIP_WIDTHS:
+                raise ValueError(f"The clip width is one of {', '.join(str(w) for w in CLIP_WIDTHS)}")
+            self.clip_width = width
         for key in (
             "notify_ding",
             "notify_person",
@@ -165,6 +179,7 @@ class Settings:
             "notify_motion",
             "notify_saved",
             "notify_problems",
+            "keep_original",
         ):
             if key in data:
                 setattr(self, key, bool(data[key]))
@@ -182,9 +197,18 @@ class Settings:
                         entry["enabled"] = bool(value["enabled"])
                     if "name" in value:
                         entry["name"] = str(value["name"] or "").strip()[:60]
+                    if "clips" in value:
+                        if value["clips"] not in CLIP_CHOICES:
+                            raise ValueError(f"Clips is one of {', '.join(CLIP_CHOICES)}")
+                        entry["clips"] = value["clips"]
 
     def camera_enabled(self, device_id: str) -> bool:
         return self.cameras.get(device_id, {}).get("enabled", True)
+
+    def camera_clips(self, device_id: str) -> str:
+        """For a camera whose clip must be fetched (EZVIZ): off, person or all. Off by default:
+        a battery camera stays awake for the minute a clip takes."""
+        return self.cameras.get(device_id, {}).get("clips", "off")
 
     def save(self, path: Path) -> None:
         tmp = path.with_suffix(".tmp")
