@@ -44,8 +44,11 @@ BLOCK_STATS += ["feerate_percentiles", "minfeerate", "maxfeerate"]
 # Edges of the fee bands of the mempool histogram, in sat/vB
 FEE_BANDS = (0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50, 100, 500)
 SLOW_SECONDS = 600
-HISTOGRAM_SECONDS = 120
-# Reading every transaction of a mempool larger than this takes too long to do every two minutes
+# The histogram needs every transaction of the mempool (getrawmempool true): a reply of tens of MB that
+# Bitcoin Core builds in memory, and glibc keeps that memory afterwards. So it is read on a new block,
+# when the mempool changes most, and otherwise at most every ten minutes
+HISTOGRAM_SECONDS = 600
+# Reading every transaction of a mempool larger than this takes too long
 HISTOGRAM_MAX_TX = 250_000
 # Up to this many new blocks are read at once and announced; more is catching up, done in the background
 ANNOUNCE_MAX = 6
@@ -345,7 +348,7 @@ class BitcoinClient:
         if new_block or now - self._slow_at > SLOW_SECONDS:
             self._slow_at = now
             await self._slow(chain)
-        if now - self._histogram_at > HISTOGRAM_SECONDS:
+        if new_block or now - self._histogram_at > HISTOGRAM_SECONDS:
             self._histogram_at = now
             await self._read_histogram()
 
