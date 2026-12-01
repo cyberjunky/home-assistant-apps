@@ -51,9 +51,10 @@ miner's Mining switch or Restart button in Home Assistant, or an automation of y
 - 🎯 **How close you came** — Your best share against what a block needs, on a scale you can read, and the closest tickets ever
 - 🍀 **Luck** — This session's best share against what is usual for the work done, and the chance of a new best today
 - 💰 **The prize and the price** — What a block pays now (reward plus recent fees) and what a day of tickets costs in kWh
-- ⛏️ **Per miner** — Hash rate and its averages, power and efficiency, temperatures, fan, frequency, shares, error rate, pool, Wi-Fi and every ASIC
+- ⛏️ **Per miner** — Hash rate and its averages, power and efficiency, temperatures, fan, frequency, shares, error rate, pool and its ping, Wi-Fi and every ASIC
+- ✅ **Is the pool paying you?** — With NerdOS, whether the block the pool hands out pays your address (its coinbase check), and your share of the reward
 - 📈 **History** — Hash rate, temperature, power and efficiency over 24 hours to 30 days with the paused stretches, and the best share per day against the network
-- 🔔 **What happened** — Paused, resumed, restarted, a new best, a pool lost, overheating, new firmware, and a found block
+- 🔔 **What happened** — Paused, resumed, restarted, a new best, a pool lost, a failed coinbase check, overheating, new firmware, and a found block
 - 📜 **Live log** — A miner's own log lines as they happen, with a filter, on its page
 - 📨 **MQTT discovery** — Each miner as a device with the Bitaxe integration's sensors, a Mining switch, a Restart button and a Firmware entity, plus a Lottery device with the totals
 

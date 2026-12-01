@@ -115,7 +115,11 @@ function renderMiner() {
         stat('Frequency', missing(v.frequency) ? null : `${num(v.frequency)}<small> MHz</small>`, missing(v.core_voltage) ? '' : `${num(v.core_voltage)} mV core`),
         stat('Shares', missing(v.shares_accepted) ? null : escapeHtml(big(v.shares_accepted)), missing(v.shares_rejected) ? '' : `${num(v.shares_rejected)} rejected (${num(v.shares_rejected / Math.max(1, v.shares_accepted + v.shares_rejected) * 100, 2)}%)`),
         stat('Error rate', missing(v.error_rate) ? null : `${num(v.error_rate, 2)}<small> %</small>`, 'of the hashes', v.error_rate > 3 ? 'warn' : ''),
-        stat('Pool difficulty', missing(v.pool_diff) ? null : escapeHtml(diff(v.pool_diff)), missing(v.pool_ping) && missing(v.pool_response) ? '' : `ping ${num(v.pool_ping ?? v.pool_response, 0)} ms${missing(v.ping_loss) ? '' : ` · ${num(v.ping_loss, 1)}% lost`}`),
+        stat('Pool difficulty', missing(v.pool_diff) ? null : escapeHtml(diff(v.pool_diff)), ''),
+        stat('Pool ping', missing(v.pool_ping ?? v.pool_response) ? null : `${num(v.pool_ping ?? v.pool_response, 0)}<small> ms</small>`,
+            missing(v.ping_loss) ? (missing(v.pool_ping) ? 'pool response time' : '') : `${num(v.ping_loss, 1)}% of the pings lost`,
+            v.ping_loss >= 5 || (v.pool_ping ?? v.pool_response) >= 250 ? 'warn' : ''),
+        payoutTile(v, stat),
         stat('Wi-Fi', missing(v.wifi_rssi) ? null : `${num(v.wifi_rssi)}<small> dBm</small>`, v.wifi_rssi < -75 ? 'weak' : v.wifi_rssi < -65 ? 'fair' : 'good', v.wifi_rssi < -75 ? 'warn' : ''),
         stat('Up', missing(v.uptime) ? null : escapeHtml(fmtDuration(v.uptime)), v.reset_reason ? `last reset: ${escapeHtml(v.reset_reason.toLowerCase())}` : ''),
         stat('Energy', `${num(m.energy_kwh, 2)}<small> kWh</small>`, m.first_seen ? `since ${fmtDay(m.first_seen)}` : ''),
@@ -124,6 +128,24 @@ function renderMiner() {
     renderChips(m);
     renderDetails(m);
     renderMinerLogControls();
+}
+
+// NerdOS's coinbase check: does the block the pool hands out pay this miner's address?
+const COINBASE_BLOCKED = {address_not_found: 'your address is not in the payout', fee_exceeded: 'the pool fee is over your limit'};
+
+function payoutTile(v, stat) {
+    if (missing(v.coinbase_mode)) return '';
+    const checks = missing(v.coinbase_checks) ? '' : ` · ${num(v.coinbase_checks)} checks`;
+    if (v.coinbase_blocked) {
+        return stat('Payout', 'blocked', `pool cut off: ${escapeHtml(COINBASE_BLOCKED[v.coinbase_blocked] || v.coinbase_blocked.replace(/_/g, ' '))}`, 'bad');
+    }
+    if (v.coinbase_mode === 'off') return stat('Payout', 'not checked', "turn on Coinbase Verification in the miner's pool settings");
+    if (v.coinbase_ok === undefined) return stat('Payout', 'checking…', "waiting for the pool's next block template");
+    const what = v.coinbase_mode === 'extended' && !missing(v.coinbase_max_fee) ? `to your address, fee ≤ ${num(v.coinbase_max_fee, 1)}%` : 'to your address';
+    const share = missing(v.coinbase_share) ? '' : ` · ${num(v.coinbase_share, 1)}% of the reward`;
+    if (v.coinbase_ok) return stat('Payout', 'verified', `${what}${share}${checks}`, 'pos');
+    const fails = missing(v.coinbase_fails) ? '' : ` · failed ${num(v.coinbase_fails)} of ${num(v.coinbase_checks)}`;
+    return stat('Payout', 'failed', `not ${what}${fails}`, 'bad');
 }
 
 function renderChips(m) {

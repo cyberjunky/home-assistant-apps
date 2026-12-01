@@ -11,7 +11,19 @@ from src import odds
 from src.config import Config, MinerConfig, parse_miners
 from src.database import Database
 from src.firmware import REPO_ESP_MINER, REPO_NERDOS, REPO_NERDQAXE, Firmware, repo_for
-from src.miner import AXEOS, NERDOS, NERDQAXE, OTHER, Miner, MinerError, chips, firmware_kind, normalize, pause_mode
+from src.miner import (
+    AXEOS,
+    NERDOS,
+    NERDQAXE,
+    OTHER,
+    Miner,
+    MinerError,
+    chips,
+    coinbase_values,
+    firmware_kind,
+    normalize,
+    pause_mode,
+)
 from src.minerlog import clean_lines
 from src.mqtt import MqttPublisher, discovery_messages, miner_payload, totals_payload
 from src.network import Network, summarize
@@ -238,6 +250,57 @@ async def test_nerdos_pauses_in_place(database):
             assert miner.connected and miner.values["mining"] is True
         assert {"paused", "resumed"} <= {e["kind"] for e in database.events()}
         assert miner.summary()["firmware_name"] == "NerdOS (Rust)"
+    finally:
+        await server.close()
+
+
+def test_coinbase_check_values():
+    def coinbase(mode, ok=None, blocked=""):
+        header = {"pool": 0, "blockHeight": 1}
+        if ok is not None:
+            header |= {
+                "verificationOk": ok,
+                "verificationCheckCount": 12,
+                "verificationFailCount": 0 if ok else 3,
+                "coinbaseValueTotalSatoshis": 312500000,
+                "coinbaseValueUserSatoshis": 306250000,
+            }
+        return {
+            "coinbase": {"blockHeaders": [header], "pools": [{"mode": mode, "maxFee": 3, "force": True}, {"mode": 0}]},
+            "dashboardPools": [{"verifyBlocked": blocked}, {"verifyBlocked": ""}],
+        }
+
+    assert coinbase_values({}, False) == {}
+    assert coinbase_values(coinbase(0), False) == {
+        "coinbase_mode": "off",
+        "coinbase_max_fee": 3,
+        "coinbase_enforced": True,
+    }
+    v = coinbase_values(coinbase(2, True), False)
+    assert v["coinbase_mode"] == "extended" and v["coinbase_ok"] is True
+    assert (v["coinbase_checks"], v["coinbase_fails"], v["coinbase_share"]) == (12, 0, 98.0)
+    v = coinbase_values(coinbase(1, False, "address_not_found"), False)
+    assert v["coinbase_ok"] is False and v["coinbase_blocked"] == "address_not_found"
+    # On the fallback pool its own setting counts: off here
+    assert coinbase_values(coinbase(1, True), True)["coinbase_mode"] == "off"
+
+
+async def test_coinbase_check_is_followed(database):
+    fake = Fake("nerdos")
+    server = await served(fake)
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}"), 15, database)
+    try:
+        async with aiohttp.ClientSession() as session:
+            await miner.poll(session)
+            v = miner.values
+            assert v["coinbase_mode"] == "basic" and v["coinbase_ok"] is True and v["pool_ping"] == 9.86
+            fake.coinbase_fails = True
+            await miner.poll(session)
+            assert miner.values["coinbase_ok"] is False
+            fake.coinbase_fails = False
+            await miner.poll(session)
+        texts = [e["text"] for e in database.events() if e["kind"] == "coinbase"]
+        assert any("failed" in t for t in texts) and any("again" in t for t in texts)
     finally:
         await server.close()
 
