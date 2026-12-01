@@ -318,7 +318,7 @@ function renderWeek() {
             <div class="wk-axis"><span class="wk-day"></span><span class="wk-ticks">${axis}</span></div>
             ${rows}
         </div>
-        <div class="legend pp-legend">${PROGRAM_PRESETS.map(s => `<span><i style="background:${presetColor(s)}"></i>${PRESETS[s]} ${fmtTemp(temp(s))} · ${num(shares[s], 0)} h</span>`).join('')}</div>`;
+        <div class="legend pp-legend">${PROGRAM_PRESETS.map(s => `<span style="--pc:${presetColor(s)}"><i></i>${PRESETS[s]} ${fmtTemp(temp(s))} · ${num(shares[s], 0)} h</span>`).join('')}</div>`;
     document.getElementById('pp-week-hint').textContent = 'choose a day to change its switch times';
     fitLabels(el);
     el.querySelectorAll('.wk-block').forEach(block => {
