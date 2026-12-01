@@ -221,6 +221,19 @@ def test_samples_rollup_and_retention(database):
     assert database.history(["room_temperature"], now - 300 * 86400, now)["room_temperature"]
 
 
+def test_pruning_rolls_up_only_the_hours_that_go(database):
+    # It ran on the event loop over all samples in the retention, and every page waited for it
+    now = int(time.time())
+    cutoff = now - 90 * 86400
+    going = cutoff // 3600 * 3600 - 3600
+    database.record("setpoint", going + 60, 18.0)
+    database.record("setpoint", now - 30 * 86400, 20.0)
+    database.prune(90)
+    rows = database._db.execute("SELECT ts, last FROM hourly").fetchall()
+    assert rows == [(going, 18.0)]
+    assert database.counts()["samples"] == 1
+
+
 def test_live_values_win_over_history(database):
     database.record("setpoint", 1000, 20.0)
     database.flush()
