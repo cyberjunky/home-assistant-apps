@@ -2,7 +2,7 @@
 
 The pages only read. Mining is paused and resumed with each miner's Mining switch in Home Assistant;
 the one change made here is deleting the app's own history, and that only through the signed-in
-ingress proxy.
+ingress proxy. A miner's live log is passed on the same way, only through the ingress proxy.
 """
 
 import asyncio
@@ -18,6 +18,7 @@ from .config import APP_VERSION, DATA_DIR, Config
 from .database import Database
 from .donate import DonatePrompt
 from .miner import Miner, local_day
+from .minerlog import relay
 from .stats import miner_odds, totals
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ class WebUI:
         self.app.router.add_get("/api/entities", self._entities)
         self.app.router.add_get("/api/backup", self._backup)
         self.app.router.add_post("/api/data/delete", self._delete_data)
+        self.app.router.add_get("/api/log", self._log)
         DonatePrompt(DATA_DIR / "donate_prompt.json").add_routes(self.app)
         self.app.router.add_static("/static", WEB_DIR)
 
@@ -153,6 +155,18 @@ class WebUI:
             else:
                 out[miner.name] = []
         return web.json_response(out)
+
+    async def _log(self, request: web.Request) -> web.StreamResponse:
+        """A miner's live log, as a web socket; it may show pool and network details, so ingress only."""
+        if os.environ.get("SUPERVISOR_TOKEN") and request.remote != INGRESS_ADDRESS:
+            raise web.HTTPForbidden(text="Use the sidebar")
+        slug = self._miner_arg(request)
+        if not slug:
+            raise web.HTTPBadRequest(text="miner is missing")
+        page = web.WebSocketResponse(heartbeat=30)
+        await page.prepare(request)
+        await relay(self.miners[slug], page)
+        return page
 
     async def _delete_data(self, request: web.Request) -> web.Response:
         """Delete the app's own history. The page asks for DELETE to be typed; so does this."""

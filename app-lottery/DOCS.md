@@ -47,9 +47,12 @@ So: note each miner's device name under **Settings → Devices**, remove the int
 
 Anything with AxeOS firmware or a fork of it works: the Bitaxe family (ESP-Miner), the NerdQAxe family, Lucky Miner and the forks other makers ship. They all answer `/api/system/info`; values a firmware doesn't report are left out, and so are their entities.
 
-- **Pausing** goes the way the firmware allows. AxeOS reports `miningPaused` and pauses and resumes in place. The NerdQAxe firmware reports `shutdown`: it can only shut its ASICs down, and needs a restart to mine again, so turning its Mining switch on restarts it. A firmware that reports neither gets no Mining switch.
+The NerdQAxe family has two firmware lines: the C++ [ESP-Miner-NerdQAxePlus](https://github.com/shufps/ESP-Miner-NerdQAxePlus) (1.x) and its Rust successor [NerdOS](https://github.com/shufps/nerd-os-rs) (2.x). The app tells them apart by themselves, and shows which one a miner runs under **Details** on its page.
+
+- **Pausing** goes the way the firmware allows. AxeOS (`miningPaused`) and NerdOS (`miningState`) pause and resume in place. The C++ NerdQAxe firmware reports `shutdown`: it can only shut its ASICs down, and needs a restart to mine again, so turning its Mining switch on restarts it. A firmware that reports none of these gets no Mining switch.
 - **Per ASIC** hash rate, errors and temperature, where the firmware gives them: AxeOS through its hash rate monitor, the NerdQAxe through its v2 dashboard.
-- **Firmware entity** only for firmware the app knows for sure: the NerdQAxe and Bitaxe boards. Other makers' forks, like Lucky Miner's, have their own releases, so they get no Firmware entity rather than a wrong one. Installing always stays in AxeOS.
+- **Firmware entity** only for firmware the app knows for sure: the Bitaxe boards and both NerdQAxe lines, each against its own releases (NerdOS's pre-releases count while it has no stable release). Other makers' forks, like Lucky Miner's, have their own releases, so they get no Firmware entity rather than a wrong one. Installing always stays in AxeOS.
+- **Live log:** **Open** under **Live log** on a miner's page shows its own log lines as they happen (AxeOS and both NerdQAxe lines). A miner sends its log to one listener at a time: opening it here closes it in the miner's own web page, and the other way round. The app connects only while the log is open, and only through the sidebar.
 
 ## What the app keeps
 
@@ -122,4 +125,5 @@ A miner's entities are unavailable while it doesn't answer, except **Online**, w
 - **A miner says it hasn't answered:** open its address in a browser. AxeOS should show its page, and `http://<address>/api/system/info` its values.
 - **No entities in Home Assistant:** check **Info** → **In Home Assistant** for the broker. Without the Mosquitto app, set `mqtt.host`, `mqtt.user` and `mqtt.password`.
 - **The entities got `_2` at the end:** the Bitaxe integration's entities still existed. Remove the integration, then remove the entities with `_2` (or the devices) and restart the app.
-- **No Mining switch:** the firmware reports no way to pause (`miningPaused` or `shutdown`). The Restart button is still there.
+- **No Mining switch:** the firmware reports no way to pause (`miningPaused`, `miningState` or `shutdown`). The Restart button is still there.
+- **The live log closes by itself:** the miner restarted, or its own web page opened the log (it serves one listener at a time). Open it again.
