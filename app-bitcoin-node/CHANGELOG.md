@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7
+
+**After updating:** on the node, add `Environment=MALLOC_ARENA_MAX=1` to the bitcoind service and restart it: see the [node setup guide](https://github.com/cyberjunky/home-assistant-apps/blob/main/app-bitcoin-node/NODE-SETUP.md), "After the sync: lower the cache".
+
+- **Less memory in Bitcoin Core:** the mempool fee histogram asks Bitcoin Core for every transaction in the mempool, a reply of tens of MB. The app did that every two minutes, and bitcoind kept the memory afterwards, growing to about 5 GB with a 1 GB cache. It is now read on each new block and otherwise every ten minutes.
+- **Node setup guide:** what to do after the first sync: lower the cache and restart Bitcoin Core, how to see what it really uses, the memory limit for its service, and why the Proxmox memory graph stays at 100%.
+
 ## 0.1.6
 
 **After updating:** nothing to do. For the new Pool page, set up the small status service on the node and `pool.url`: see the documentation, "Mining pool (ckpool)".
