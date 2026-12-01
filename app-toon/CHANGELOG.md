@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.8
+
+**After updating:** nothing to do.
+
+- **No more pause on every page:** 30 seconds after the app started, and then once an hour, every page stopped answering for seconds (up to a minute with a large history) while the app tidied its database. It went over all samples of the last 90 days each time; now it only handles the hour that is about to be removed, which takes a fraction of a second. Your history stays as it is.
+
 ## 0.5.7
 
 **After updating:** nothing to do.
