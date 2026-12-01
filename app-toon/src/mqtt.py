@@ -64,9 +64,6 @@ def climate_config(node: str, base: str, serial: str, device: dict, origin: dict
         "modes": list(CLIMATE_MODES),
         "action_topic": state,
         "action_template": "{{ 'heating' if value_json.burner_state in ('heating', 'preheating') else 'idle' }}",
-        "preset_mode_state_topic": state,
-        "preset_mode_value_template": f"{{{{ {presets}.get(value_json.active_state | int(-1), 'none') }}}}",
-        "preset_modes": list(CLIMATE_PRESETS),
         "min_temp": 6,
         "max_temp": 30,
         "temp_step": 0.5,
@@ -77,6 +74,10 @@ def climate_config(node: str, base: str, serial: str, device: dict, origin: dict
         config["temperature_command_topic"] = f"{base}/{serial}/set/setpoint"
         config["preset_mode_command_topic"] = f"{base}/{serial}/set/preset"
         config["mode_command_topic"] = f"{base}/{serial}/set/mode"
+        # Home Assistant shows presets only with a command topic
+        config["preset_mode_state_topic"] = state
+        config["preset_mode_value_template"] = f"{{{{ {presets}.get(value_json.active_state | int(-1), 'none') }}}}"
+        config["preset_modes"] = list(CLIMATE_PRESETS)
     return config
 
 
