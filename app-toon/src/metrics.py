@@ -201,7 +201,16 @@ METRICS: tuple[Metric, ...] = (
     Metric("meter_adapter_health", "Meter adapter health", whole=True, icon="mdi:heart-pulse", **_DIAG),
     # A Toon 2 has no /proc/net/wireless
     Metric("wifi_signal", "WiFi signal", unit="%", icon="mdi:wifi", only_on="Toon 1", **_DIAG),
-    Metric("wifi_rssi", "WiFi RSSI", unit="dBm", device_class="signal_strength", whole=True, **_DIAG),
+    # A Toon 1's Wi-Fi driver gives only a 0-100 level, also as wpa_cli's RSSI
+    Metric(
+        "wifi_rssi",
+        "WiFi RSSI",
+        unit="dBm",
+        device_class="signal_strength",
+        whole=True,
+        only_on="Toon 2",
+        **_DIAG,
+    ),
     Metric(
         "wifi_rx_dropped",
         "WiFi packets dropped",

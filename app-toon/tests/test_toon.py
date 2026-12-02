@@ -227,6 +227,13 @@ def test_parse_system_survives_garbage():
     assert parse_system("nonsense\nmore\nWeb:\nWifi: x\nRssi: RSSI=\n") == {}
 
 
+def test_rssi_of_a_toon_1_is_not_dbm():
+    """On a Toon 1, wpa_cli's RSSI is the driver's 0-100 level, the same as /proc/net/wireless."""
+    values = parse_system("0 0\n0 0 0 0/0 0\nWifi:  wlan0: 0000   70.   70.    0.  0 0 0 0 0 0\nRssi: RSSI=70\n")
+    assert values["wifi_signal"] == 70
+    assert "wifi_rssi" not in values
+
+
 def test_history_request_and_rows():
     archive = next(a for a in ARCHIVES if a.logger == "gas_quantity" and a.rra == "5yrhours")
     from zoneinfo import ZoneInfo

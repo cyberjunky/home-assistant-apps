@@ -111,7 +111,9 @@ def parse_system(output: str) -> dict[str, float]:
             elif name == "Wifi":
                 values["wifi_signal"] = float(fields[3].rstrip("."))
             elif name == "Rssi":
-                values["wifi_rssi"] = int(fields[0].removeprefix("RSSI="))
+                # Only a negative number is dBm; a Toon 1 reports its 0-100 level here
+                if (rssi := int(fields[0].removeprefix("RSSI="))) < 0:
+                    values["wifi_rssi"] = rssi
             elif name == "wlan0":
                 values["wifi_rx_dropped"] = int(fields[3])
     return values
