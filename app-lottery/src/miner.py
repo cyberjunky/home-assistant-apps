@@ -610,7 +610,11 @@ class Miner:
 
     async def set_mining(self, session, on: bool) -> None:
         mode = self.pause_mode
-        if mode == "pause":
+        if on and mode == "pause" and (self.info or self.snapshot).get("shutdown"):
+            # NerdOS refuses a resume while shut down (by its shutdown action or the display):
+            # only a restart gets it mining again
+            await self._post(session, "/api/system/restart")
+        elif mode == "pause":
             await self._post(session, "/api/system/resume" if on else "/api/system/pause")
         elif mode == "shutdown":
             # The C++ NerdQAxe firmware can't resume in place: a restart starts it mining again

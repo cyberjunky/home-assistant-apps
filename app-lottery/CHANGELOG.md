@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- **Mining switch on a shut down NerdOS miner:** NerdOS only resumes from a pause. A miner that was shut down (by its shutdown action, or from the display) refused the resume, so turning the switch on did nothing and it stayed idle. The switch now restarts it, as it does on the C++ NerdQAxe firmware.
+
 ## 0.2.1
 
 **After updating:** reload the Lottery page once.

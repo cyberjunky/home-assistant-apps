@@ -198,6 +198,9 @@ def make_app(fake: Fake) -> web.Application:
     async def command(request):
         up()
         action = request.match_info["action"]
+        if action in ("pause", "resume") and fake.shutdown:
+            # NerdOS refuses pause and resume while shut down: only a restart gets it mining again
+            return web.json_response({"ok": False, "miningState": fake.mining_state}, status=409)
         if action == "pause" and fake.kind in ("lv08", "nerdos"):
             fake.paused = True
         elif action == "resume" and fake.kind in ("lv08", "nerdos"):
