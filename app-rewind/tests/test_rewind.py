@@ -544,6 +544,10 @@ async def test_upload_endpoint(make_recorder, library, tmp_path):
         # Other posts still want JSON
         answer = await client.post("/api/events/1", data=form("d-front"))
         assert answer.status == 415
+        # A delete has no body, so no content type: it must go through
+        answer = await client.delete(f"/api/events/{event['id']}", skip_auto_headers=["Content-Type"])
+        assert answer.status == 200 and (await answer.json())["deleted"]
+        assert library.get(event["id"]) is None
     assert not list(recorder.upload_folder.glob("*"))
     await recorder.close()
 
