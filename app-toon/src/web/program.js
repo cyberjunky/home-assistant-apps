@@ -3,12 +3,6 @@
 
 const PROGRAM_PRESETS = [0, 1, 2, 3];
 const PRESET_KEYS = {0: 'preset_comfort', 1: 'preset_home', 2: 'preset_sleep', 3: 'preset_away'};
-const PRESET_ICONS = {
-    0: '<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M6 18v2M18 18v2"/>',
-    1: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
-    2: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-    3: '<path d="M9 4H5v16h4"/><path d="M14 8l4 4-4 4"/><path d="M18 12H9"/>',
-};
 // The limits of the Toon's own program screen; the server checks them too
 const DAY_MIN = 1440;
 const WEEK_MIN = 7 * DAY_MIN;
@@ -221,10 +215,6 @@ function copyDay() {
 // =====================================================================
 // Drawing
 // =====================================================================
-function presetIcon(state) {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PRESET_ICONS[state]}</svg>`;
-}
-
 function renderProgram() {
     const el = document.getElementById('program-body');
     if (!el) return;
@@ -262,17 +252,15 @@ function renderPresets() {
     const editable = canEdit();
     const active = value('active_state');
     const shares = weekShares(sortedEdit());
-    const total = Object.values(shares).reduce((a, b) => a + b, 0) || 1;
     const dirty = presetsDirty();
     el.innerHTML = `<div class="pp-grid">${PROGRAM_PRESETS.map(state => {
         const shown = prog.presetsEdit[state];
         const changed = shown !== prog.presets[state];
         const button = (dir, sign, limit) => `<button type="button" class="pp-step" aria-label="${dir < 0 ? 'Lower' : 'Raise'} ${PRESETS[state]}" ${!editable || shown === limit ? 'disabled' : ''} onclick="stepPreset(${state}, ${dir})">${sign}</button>`;
         return `<div class="pp-card${active === state ? ' running' : ''}${changed ? ' changed' : ''}" style="--pc:${presetColor(state)}">
-            <div class="pp-head"><span class="pp-icon">${presetIcon(state)}</span><span class="pp-name">${PRESETS[state]}</span>${active === state ? '<span class="pp-live">now</span>' : ''}</div>
-            <div class="pp-temp">${button(-1, '−', SETPOINT_MIN)}<b>${missing(shown) ? '–' : num(shown, 1)}<small>°C</small></b>${button(1, '+', SETPOINT_MAX)}</div>
+            <div class="pp-head"><i></i>${PRESETS[state]}${active === state ? '<span class="pp-live">now</span>' : ''}</div>
+            <div class="pp-temp"><b>${missing(shown) ? '–' : num(shown, 1)}<small>°C</small></b><span class="pp-steps">${button(-1, '−', SETPOINT_MIN)}${button(1, '+', SETPOINT_MAX)}</span></div>
             <div class="pp-foot">${changed ? `was ${fmtTemp(prog.presets[state])}` : `${num(shares[state], 0)} h a week`}</div>
-            <div class="pp-share"><i style="width:${(shares[state] / total * 100).toFixed(1)}%"></i></div>
         </div>`;
     }).join('')}</div>
     <div class="pp-actions${dirty ? ' dirty' : ''}">

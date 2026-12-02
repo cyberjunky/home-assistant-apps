@@ -13,7 +13,7 @@ from src.config import Config
 from src.database import Database
 from src.history import ARCHIVES, parse_rows, rrd_arguments
 from src.metrics import BINDINGS, METRIC_BY_KEY, convert, device_matches
-from src.monitor import ToonMonitor, classify_outage, parse_system
+from src.monitor import ToonMonitor, classify_outage, parse_system, toon_model
 from src.mqtt import discovery_messages, state_payload
 
 TH = "00000000-0000-4000-8000-000000000001"
@@ -326,6 +326,31 @@ def test_mqtt_payload_and_discovery(database):
     connected = messages["homeassistant/binary_sensor/toon_00_00_000_000/connected/config"]
     assert connected["availability_topic"] == "toon/status"
     assert connected["state_topic"] == "toon/00-00-000-000/link"
+
+
+@pytest.mark.parametrize(
+    ("arch_conf", "model"),
+    [
+        ("arch cortexa9hf-vfp-neon-mx6sx 51\narch nxt_display 61\narch nxt 66\narch nxt-priv 71\n", "Toon 2"),
+        ("arch armv5te 16\narch qb2 66\n", "Toon 1"),
+        ("arch nxt_display 61\narch nxt-priv 71\n", None),
+        ("", None),
+    ],
+)
+def test_toon_model_from_its_package_feed(arch_conf, model):
+    assert toon_model(arch_conf) == model
+
+
+@pytest.mark.parametrize(
+    ("model", "device_model", "wifi_signal"),
+    [("Toon 1", "Toon 1", True), ("Toon 2", "Toon 2", False), (None, "Toon", True)],
+)
+def test_mqtt_discovery_per_model(model, device_model, wifi_signal):
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon", model=model))
+    load = messages["homeassistant/sensor/toon_00_00_000_000/load/config"]
+    assert load["device"]["model"] == device_model
+    signal = messages["homeassistant/sensor/toon_00_00_000_000/wifi_signal/config"]
+    assert (signal is not None) is wifi_signal
 
 
 def test_gas_flow_is_litres_per_five_minutes():
