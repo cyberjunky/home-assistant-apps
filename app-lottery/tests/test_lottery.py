@@ -270,6 +270,13 @@ async def test_nerdos_restarts_after_a_shutdown(database):
         await server.close()
 
 
+def test_nerdos_pauses_without_its_dashboard():
+    # A poll whose dashboard request failed has no miningState: still NerdOS, by its version
+    info = {"deviceModel": "NerdQAxe+", "version": "v2.0.0-beta.2", "shutdown": False}
+    assert pause_mode(info) == "pause"
+    assert pause_mode({**info, "version": "v1.1.2"}) == "shutdown"
+
+
 def test_coinbase_check_values():
     def coinbase(mode, ok=None, blocked=""):
         header = {"pool": 0, "blockHeight": 1}

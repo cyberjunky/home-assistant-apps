@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- **No more shutdowns instead of pauses (NerdOS):** NerdOS says it can pause only in its v2 dashboard. When that one request failed in the poll before a switch-off, the app took the miner for the C++ firmware and shut it down instead of pausing it, which only a restart undoes. NerdOS is now also recognised by its version, so the switch always pauses it.
+
 ## 0.2.2
 
 - **Mining switch on a shut down NerdOS miner:** NerdOS only resumes from a pause. A miner that was shut down (by its shutdown action, or from the display) refused the resume, so turning the switch on did nothing and it stayed idle. The switch now restarts it, as it does on the C++ NerdQAxe firmware.
