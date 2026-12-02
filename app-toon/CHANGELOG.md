@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.10
+
+**After updating:** nothing to do.
+
+- **Read only:** with `read_only: true` the Thermostat entity now shows up in Home Assistant. Its discovery message was refused because it had the presets without their command topic. Thanks @darkrain-nl (#291).
+- **Two Toon apps on one Toon** (for example a second Home Assistant for testing) no longer take each other's replies. Every install introduced itself on the bus under the same name, so one of them kept losing the connection. Thanks @darkrain-nl (#292).
+
 ## 0.5.9
 
 **After updating:** nothing to do.
