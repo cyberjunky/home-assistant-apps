@@ -316,10 +316,10 @@ LABEL \
     io.hass.base.version=${BUILD_VERSION} \
     io.hass.base.name="alpine" \
     io.hass.base.image="hassioaddons/base" \
-    maintainer="Ron Klinkien <ron@cyberjunky.nl>" \
+    maintainer="cyberjunky <ron@cyberjunky.nl>" \
     org.opencontainers.image.title="Timescaledb HA Addon (${BUILD_ARCH})" \
     org.opencontainers.image.description="Home Assistant Add-on: TimescaleDb" \
-    org.opencontainers.image.authors="Ron Klinkien <ron@cyberjunky.nl>" \
+    org.opencontainers.image.authors="cyberjunky <ron@cyberjunky.nl>" \
     org.opencontainers.image.licenses="Apache 2.0" \
     org.opencontainers.image.url="https://ghcr.io/cyberjunky/app-timescaledb" \
     org.opencontainers.image.source="https://github.com/cyberjunky/home-assistant-apps" \

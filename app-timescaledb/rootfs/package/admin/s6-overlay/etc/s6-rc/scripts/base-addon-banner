@@ -27,7 +27,7 @@ bashio::log.blue " Add-on: TimescaleDB"
 bashio::log.blue " An open-source database built on PostgreSQL for analyzing time-series data with the power and convenience of SQL"
 bashio::log.blue \
     '-----------------------------------------------------------'
-bashio::log.blue " Provided by: Ron Klinkien <ron@cyberjunky.nl>"
+bashio::log.blue " Provided by: cyberjunky <ron@cyberjunky.nl>"
 bashio::log.blue \
     '-----------------------------------------------------------'
 

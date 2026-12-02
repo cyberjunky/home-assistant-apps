@@ -1,8 +1,8 @@
 TimescaleDB app for Home Assistant
-Copyright 2026 Ron Klinkien
+Copyright 2026 cyberjunky
 
 Derived from hassos-addon-timescaledb by Hans van Essen (Expaso BV), licensed
-under the Apache License, Version 2.0. Modified by Ron Klinkien.
+under the Apache License, Version 2.0. Modified by cyberjunky.
 
 PostgreSQL, TimescaleDB, TimescaleDB Toolkit, PostGIS, pgvector, pg_cron,
 pgAgent, system_stats and VectorChord are distributed under their own licenses.
