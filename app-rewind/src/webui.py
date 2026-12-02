@@ -29,6 +29,7 @@ INGRESS_ADDRESS = "172.30.32.2"
 FILE_KINDS = ("video", "thumb", "sprite", "original")
 # Uploads: at most this big, and what an upload may say it shows
 MAX_UPLOAD_BYTES = 8 * 1024**3
+MAX_DELETE_IDS = 5000
 UPLOAD_LABELS = ("human", "moving_vehicle", "package_delivery", "ding", "motion")
 SETTINGS_FILE = DATA_DIR / "settings.json"
 
@@ -59,6 +60,7 @@ class WebUI:
         r.add_get("/api/events/{id:\\d+}", self._event)
         r.add_post("/api/events/{id:\\d+}", self._change_event)
         r.add_delete("/api/events/{id:\\d+}", self._delete_event)
+        r.add_post("/api/events/delete", self._delete_events)
         r.add_get("/api/stats", self._stats)
         r.add_get("/api/battery", self._battery)
         r.add_post("/api/settings", self._save_settings)
@@ -215,6 +217,22 @@ class WebUI:
         event_id = int(request.match_info["id"])
         deleted = await asyncio.to_thread(self.library.delete, event_id, self.recorder.storage)
         return web.json_response({"deleted": deleted})
+
+    async def _delete_events(self, request: web.Request) -> web.Response:
+        """Several at once (the Library's selection): {"ids": [...]}, with their files."""
+        ids = (await self._body(request)).get("ids")
+        if not isinstance(ids, list) or not ids or len(ids) > MAX_DELETE_IDS:
+            raise web.HTTPBadRequest(text=f"Send 1 to {MAX_DELETE_IDS} event ids")
+        try:
+            wanted = sorted({int(i) for i in ids})
+        except (TypeError, ValueError) as e:
+            raise web.HTTPBadRequest(text="Event ids are numbers") from e
+        storage = self.recorder.storage
+
+        def delete_all() -> int:
+            return sum(self.library.delete(event_id, storage) for event_id in wanted)
+
+        return web.json_response({"deleted": await asyncio.to_thread(delete_all)})
 
     async def _file(self, request: web.Request) -> web.StreamResponse:
         kind = request.match_info["kind"]

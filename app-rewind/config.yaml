@@ -1,5 +1,5 @@
 name: Rewind
-version: "0.2.3"
+version: "0.2.4"
 slug: app-rewind
 description: "A recorder for your doorbell and cameras: every ding and motion from Ring and EZVIZ saved as a clip, with a timeline, a searchable library and history charts"
 url: "https://github.com/cyberjunky/home-assistant-apps/tree/main/app-rewind"
