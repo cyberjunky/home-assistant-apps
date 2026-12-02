@@ -90,7 +90,9 @@ class WebUI:
         sending = request.content_type
         if request.path == "/api/upload" and sending == "multipart/form-data":
             pass  # a video, streamed to disk
-        elif request.method in ("POST", "DELETE") and sending not in ("application/json", ""):
+        elif request.method == "DELETE" and not request.body_exists:
+            pass  # no body, so no type (aiohttp then says application/octet-stream)
+        elif request.method in ("POST", "DELETE") and sending != "application/json":
             return web.Response(status=415, text="Send JSON")
         return await handler(request)
 

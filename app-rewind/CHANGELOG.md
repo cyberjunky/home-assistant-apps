@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- **Deleting works again:** deleting an event gave HTTP 415.
+
 ## 0.2.1
 
 - **Upload a video:** a clip from your phone, the camera's own app or anywhere else, linked to one of the cameras (**Upload** in the Library, **+ Upload** above the cameras). Choose what it shows, a note and when it was recorded (empty: the time inside the video, else the file's date). It is starred by default so the clean-up keeps it. H.264 is kept as it is; anything else is converted for the browser. Filter them as **Uploaded**.
