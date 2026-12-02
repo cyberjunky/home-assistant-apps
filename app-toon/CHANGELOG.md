@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.12
+
+**After updating:** an automation that compares **Program state** or **Active preset** to a number needs the name now (see below).
+
+- **No more errors in the Home Assistant log** for sensors that have no value yet, or a value the Toon never sends: they show as unknown.
+- **Program state and Active preset by name:** `off`, `week_program`, `temporary_change`; `manual`, `comfort`, `home`, `sleep`, `away`, `holiday`, instead of numbers.
+- **Counters and codes as whole numbers:** `769` instead of `769.0`.
+- **Device classes** for Boiler module connected and Meter adapter connected (connectivity) and OpenTherm error (problem).
+- **No more "Toon Toon"** in sensor names. Existing entity IDs stay as they are.
+- **Toon 2:** bus threads and open files are found, a new WiFi RSSI sensor in dBm, and the air sensors as Humidity, eCO2 (an estimate from the VOC sensor) and TVOC. A Toon 1 keeps its WiFi signal in %.
+
+Thanks @darkrain-nl (#302).
+
 ## 0.5.11
 
 **After updating:** reload the Toon page once.
