@@ -124,7 +124,7 @@ class Recorder:
         if self.notifier.app_path is None:
             slug_ = await self.client.app_slug()
             # Where a notification opens Rewind; without the Supervisor (development) nowhere
-            self.notifier.app_path = f"/hassio/ingress/{slug_}" if slug_ else None
+            self.notifier.app_path = f"/app/{slug_}" if slug_ else None
         await self.ws.subscribe_events("state_changed", self._on_state_changed)
         await self.ws.subscribe_events("entity_registry_updated", lambda _e: self._schedule_scan())
         await self.scan()

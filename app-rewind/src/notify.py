@@ -63,7 +63,7 @@ class Notifier:
         self._last_event: dict[str, float] = {}  # camera id -> when it was last told
         self._last_problem: dict[str, float] = {}
         self.last_error = ""
-        # The app's page inside Home Assistant (/hassio/ingress/<slug>), once the Supervisor told
+        # The app's page inside Home Assistant (/app/<slug>), once the Supervisor told
         self.app_path: str | None = None
         self._address: tuple[float, str | None] = (0.0, None)
 
@@ -109,8 +109,21 @@ class Notifier:
         self._address = (time.monotonic(), found)
         return found
 
+    def link(self, event_id: int | None = None) -> str | None:
+        """Where a tap opens Rewind: the app's page, or straight at one event (the app panel hands
+        the path after /app/<slug> to the page)."""
+        if not self.app_path:
+            return None
+        return f"{self.app_path}/recorder/{event_id}" if event_id else self.app_path
+
     async def _send(
-        self, title: str, message: str, data: dict | None = None, video: Path | None = None, picture: Path | None = None
+        self,
+        title: str,
+        message: str,
+        data: dict | None = None,
+        video: Path | None = None,
+        picture: Path | None = None,
+        link: str | None = None,
     ) -> bool:
         """Send a notification. data is for the companion app; video and picture are files under
         /media, which Telegram gets instead (the clip when it isn't too big, else the picture)."""
@@ -120,7 +133,9 @@ class Notifier:
         domain, service = target
         telegram = self.telegram
         if telegram:
-            domain, service, payload = await self._telegram(telegram, service, title, message, video, picture)
+            domain, service, payload = await self._telegram(
+                telegram, service, title, message, video, picture, link or self.link()
+            )
         else:
             payload = {"title": title, "message": message}
             if data:
@@ -135,7 +150,14 @@ class Notifier:
             return False
 
     async def _telegram(
-        self, how: str, service: str, title: str, message: str, video: Path | None, picture: Path | None
+        self,
+        how: str,
+        service: str,
+        title: str,
+        message: str,
+        video: Path | None,
+        picture: Path | None,
+        link: str | None,
     ) -> tuple[str, str, dict]:
         """The call for Telegram: the clip or picture as a file, the text as its caption, and an
         Open Rewind button when Home Assistant has an https address."""
@@ -145,7 +167,7 @@ class Notifier:
         elif picture and picture.is_file() and picture.stat().st_size <= TELEGRAM_MAX_BYTES:
             sending, file = "photo", picture
         address = await self.address()
-        keyboard = [f"Open Rewind:{address}{self.app_path}"] if address and self.app_path else None
+        keyboard = [f"Open Rewind:{address}{link}"] if address and link else None
         text = f"{title}\n{message}"
         if how == "bot":
             payload: dict = {"message": message, "title": title} if not file else {"file": str(file), "caption": text}
@@ -199,26 +221,27 @@ class Notifier:
         if kind != "ding" and now - self._last_event.get(camera_id, 0) < cooldown:
             return False
         self._last_event[camera_id] = now
-        data = self._phone_data(f"rewind-{camera_id}")
+        data = self._phone_data(f"rewind-{camera_id}", self.link())
         if picture:
             data["image"] = picture
         if kind == "ding":
             data.update({"priority": "high", "ttl": 0})
         return await self._send(camera, describe(kind, label), data, picture=picture_file)
 
-    def _phone_data(self, tag: str) -> dict:
+    def _phone_data(self, tag: str, link: str | None) -> dict:
         """For the companion app: one notification per tag, and a tap opens Rewind."""
         data = {"tag": tag, "group": "rewind"}
-        if self.app_path:
-            data["url"] = self.app_path
-            data["clickAction"] = self.app_path  # Android
+        if link:
+            data["url"] = link
+            data["clickAction"] = link  # Android
         return data
 
     async def saved(self, camera: str, camera_id: str, event: dict, storage: Path) -> bool:
         """The clip (or picture) of an event is in the library."""
         if not self.settings().notify_saved:
             return False
-        data = self._phone_data(f"rewind-clip-{camera_id}")
+        link = self.link(event.get("id"))
+        data = self._phone_data(f"rewind-clip-{camera_id}", link)
         thumb = media_url(storage, event.get("thumb"))
         if thumb:
             data["image"] = thumb
@@ -229,7 +252,7 @@ class Notifier:
                 files[key] = Path(storage) / event[key]
         what = describe(event.get("kind") or "motion", event.get("label")).lower()
         return await self._send(
-            camera, f"Clip saved: {what}", data, video=files.get("video"), picture=files.get("thumb")
+            camera, f"Clip saved: {what}", data, video=files.get("video"), picture=files.get("thumb"), link=link
         )
 
     async def problem(self, key: str, title: str, message: str) -> bool:

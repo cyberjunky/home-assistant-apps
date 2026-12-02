@@ -555,7 +555,7 @@ async def test_upload_endpoint(make_recorder, library, tmp_path):
 # ----------------------------------------------------------------------
 # Notifications that open the app; Telegram gets the clip itself
 # ----------------------------------------------------------------------
-APP_PATH = "/hassio/ingress/1a2b3c4d_app-rewind"
+APP_PATH = "/app/1a2b3c4d_app-rewind"
 
 
 @needs_ffmpeg
@@ -567,7 +567,11 @@ async def test_phone_notification_opens_the_app(make_recorder, library, clip_ser
     await settle(recorder)
     ding, saved = [c["service_data"] for c in ws.services("notify")]
     assert ding["data"]["url"] == APP_PATH and ding["data"]["clickAction"] == APP_PATH
-    assert saved["message"] == "Clip saved: someone rang the doorbell" and saved["data"]["url"] == APP_PATH
+    # The clip opens straight at its event
+    [event] = library.search()
+    clip = f"{APP_PATH}/recorder/{event['id']}"
+    assert saved["message"] == "Clip saved: someone rang the doorbell"
+    assert saved["data"]["url"] == clip and saved["data"]["clickAction"] == clip
     await recorder.close()
 
 
@@ -582,8 +586,8 @@ async def test_telegram_gets_the_clip_and_a_button(make_recorder, library, clip_
     ws.change("event.front_door_ding", iso(time.time()), {"event_type": "ring"})
     ws.change("camera.front_door_last_recording", "idle", {"video_url": clip_server, "last_video_id": 2})
     await settle(recorder)
-    button = [f"Open Rewind:https://abc123.ui.nabu.casa{APP_PATH}"]
     [event] = library.search()
+    button = [f"Open Rewind:https://abc123.ui.nabu.casa{APP_PATH}/recorder/{event['id']}"]
     video = Path(settings.storage_path) / event["video"]
     picture = Path(settings.storage_path) / ".notify" / "front-door.jpg"
     assert picture.read_bytes() == b"\xff\xd8 a jpeg"
@@ -591,11 +595,14 @@ async def test_telegram_gets_the_clip_and_a_button(make_recorder, library, clip_
         ding, saved = ws.services("telegram_bot")
         assert ding["service"] == "send_photo" and ding["service_data"]["file"] == str(picture)
         assert ding["service_data"]["caption"] == "Front door\nSomeone rang the doorbell"
+        assert ding["service_data"]["inline_keyboard"] == [f"Open Rewind:https://abc123.ui.nabu.casa{APP_PATH}"]
         assert saved["service"] == "send_video" and saved["service_data"]["file"] == str(video)
         assert saved["service_data"]["inline_keyboard"] == button
     else:
         ding, saved = [c["service_data"] for c in ws.services("notify")]
-        assert ding["data"]["photo"]["file"] == str(picture) and ding["data"]["inline_keyboard"] == button
+        assert ding["data"]["photo"]["file"] == str(picture)
+        assert ding["data"]["inline_keyboard"] == [f"Open Rewind:https://abc123.ui.nabu.casa{APP_PATH}"]
+        assert saved["data"]["inline_keyboard"] == button
         assert saved["data"]["video"] == {
             "file": str(video),
             "caption": "Front door\nClip saved: someone rang the doorbell",
