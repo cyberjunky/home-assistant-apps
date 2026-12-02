@@ -249,6 +249,18 @@ window.addEventListener('hashchange', () => {
     if (name === 'recorder' && Number(id) && typeof openEvent === 'function' && (!rec.current || rec.current.id !== Number(id))) openEvent(Number(id), false);
 });
 
+// Inside Home Assistant's app panel: a link like /app/<slug>/recorder/12 (a notification) arrives
+// as the route after the slug; follow it like a #recorder/12 link
+let panelRoute = '';
+window.addEventListener('message', e => {
+    if (e.source !== window.parent || !e.data || e.data.type !== 'home-assistant/properties') return;
+    const path = ((e.data.route && e.data.route.path) || '').replace(/^\/+/, '');
+    if (path === panelRoute) return;
+    panelRoute = path;
+    if (path && TABS.includes(path.split('/')[0])) window.location.hash = path;
+});
+if (window.parent !== window) window.parent.postMessage({ type: 'home-assistant/subscribe-properties' }, '*');
+
 // ---------- Start ----------
 document.addEventListener('DOMContentLoaded', () => {
     initThemeToggle();

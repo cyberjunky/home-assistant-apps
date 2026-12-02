@@ -113,7 +113,7 @@ Under **Settings → Notifications**, pick a notify service (your phone's compan
 
 **Send a test** shows how they look.
 
-Tapping a notification on the phone opens Rewind.
+Tapping a notification on the phone opens Rewind; a saved clip opens at that clip.
 
 **Telegram** gets the clip itself as a video (the picture when the clip is over Telegram's 50 MB,
 or for a ding or motion before the clip is there) and an **Open Rewind** button. Pick
