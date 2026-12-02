@@ -101,3 +101,45 @@ async def transcode(source: Path, target: Path, width: int) -> bool:
         return False
     part.replace(target)
     return True
+
+
+async def probe(video: Path) -> dict | None:
+    """What an uploaded file holds: its video codec, container and when it was recorded (if the
+    file says). None when it is not a video ffprobe can read."""
+    code, out, _err = await _run(
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=codec_name:format=format_name:format_tags=creation_time",
+        "-of", "json", str(video), timeout=60,
+    )  # fmt: skip
+    if code != 0:
+        return None
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return None
+    streams = data.get("streams") or []
+    if not streams:
+        return None
+    fmt = data.get("format") or {}
+    return {
+        "codec": streams[0].get("codec_name"),
+        "format": fmt.get("format_name") or "",
+        "created": (fmt.get("tags") or {}).get("creation_time"),
+    }
+
+
+async def remux(source: Path, target: Path) -> bool:
+    """The same streams in an MP4 with its index first, so the player starts at once: for an
+    H.264 file that only needs a new box around it. Audio goes to AAC (a phone may record PCM)."""
+    part = target.with_name(target.stem + ".part.mp4")
+    code, _out, err = await _run(
+        "ffmpeg", "-y", "-v", "error", "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(part),
+        timeout=TRANSCODE_TIMEOUT,
+    )  # fmt: skip
+    if code != 0 or not part.exists():
+        part.unlink(missing_ok=True)
+        logger.warning(f"Could not repack {source.name}: {err.decode(errors='replace')[-300:]}")
+        return False
+    part.replace(target)
+    return True

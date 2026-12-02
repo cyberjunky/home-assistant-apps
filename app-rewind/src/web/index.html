@@ -39,7 +39,7 @@
         <section id="tab-recorder" class="tab-content view">
             <div class="recorder">
                 <aside class="rail">
-                    <div class="rail-head">Cameras</div>
+                    <div class="rail-head">Cameras<button type="button" class="rail-add" onclick="openUpload()" title="Upload a video and link it to a camera">+ Upload</button></div>
                     <div id="rail"></div>
                 </aside>
                 <div class="stage">
@@ -100,6 +100,7 @@
                             <button type="button" class="tab chip" id="lib-clips" onclick="toggleLibFlag('clips')">Clips only</button>
                         </div>
                         <span id="lib-count" class="range-text"></span>
+                        <button type="button" class="btn btn-primary" onclick="openUpload()" title="Upload a video and link it to a camera">Upload</button>
                     </div>
                     <div id="library"></div>
                     <div class="more"><button type="button" class="btn" id="lib-more" onclick="loadLibrary(true)" hidden>Show older</button></div>
@@ -178,6 +179,31 @@
         </div>
     </div>
 
+    <!-- Upload: a video from elsewhere (a phone, the camera's own app), kept with one of the cameras -->
+    <dialog id="upload" class="dialog" aria-labelledby="upload-title">
+        <form method="dialog" id="upload-form" onsubmit="sendUpload(event)">
+            <div class="section-title" id="upload-title">Upload a video</div>
+            <label class="field">Video file<input id="up-file" class="input" type="file" accept="video/*,.mp4,.mov,.mkv,.avi,.m4v,.webm" required onchange="uploadFilePicked()"></label>
+            <div class="field-row">
+                <label class="field">Camera<select id="up-camera" class="select wide-select" required></select></label>
+                <label class="field">What it shows<select id="up-label" class="select wide-select">
+                    <option value="">Not set</option><option value="human">Person</option><option value="moving_vehicle">Vehicle</option>
+                    <option value="package_delivery">Package</option><option value="ding">Ding</option><option value="motion">Motion</option>
+                </select></label>
+            </div>
+            <label class="field">Recorded at<input id="up-when" class="input" type="datetime-local" step="1"></label>
+            <p class="panel-sub" id="up-when-hint">Empty: the time inside the video, else the file's own date.</p>
+            <label class="field">Note<input id="up-note" class="input" maxlength="500" placeholder="Searchable, like any event's note"></label>
+            <label class="up-star"><input type="checkbox" id="up-starred" checked> ★ Star it: a starred event is never cleaned up</label>
+            <p class="panel-sub">Without a star, the clean-up treats it like any other event, by the date it was recorded. Anything but H.264 is converted for the browser (Settings, Clips for the browser).</p>
+            <div class="progress" id="up-progress" hidden><i></i><span></span></div>
+            <div class="detail-actions">
+                <button type="submit" class="btn btn-primary" id="up-send">Upload</button>
+                <button type="button" class="btn" id="up-cancel" onclick="cancelUpload()">Cancel</button>
+            </div>
+        </form>
+    </dialog>
+
     <footer class="statusbar" id="statusbar"></footer>
     <div id="toast-root"></div>
 
@@ -187,6 +213,7 @@
     <script src="static/library.js?v=__VERSION__"></script>
     <script src="static/insights.js?v=__VERSION__"></script>
     <script src="static/settings.js?v=__VERSION__"></script>
+    <script src="static/upload.js?v=__VERSION__"></script>
     <script src="static/donate.js?v=__VERSION__" data-app="Rewind" data-api="api/donate"></script>
 </body>
 </html>

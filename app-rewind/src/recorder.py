@@ -23,7 +23,7 @@ import aiohttp
 from . import media
 from .config import Config, Settings
 from .ha_client import HAClient, HAClientError, HAWebSocket
-from .library import FAILED, MISSED, SAVED, SNAPSHOT, WAITING, Library
+from .library import FAILED, MISSED, SAVED, SNAPSHOT, WAITING, Library, original_of
 from .notify import Notifier, media_url
 from .sources import Camera, find_cameras
 
@@ -59,6 +59,21 @@ def ezviz_label(text) -> str | None:
     if any(word in text for word in ("vehicle", "car")):
         return "moving_vehicle"
     return None
+
+
+def recorded_at(text: str | None) -> int | None:
+    """A file's own creation time (ISO, from its tags) as unix seconds, when it has a sensible one."""
+    if not text:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    ts = int(moment.timestamp())
+    # Some cameras write 1970 or 1904 when their clock was never set
+    return ts if 946684800 <= ts <= time.time() + 86400 else None
 
 
 def slug(text: str) -> str:
@@ -106,6 +121,10 @@ class Recorder:
 
     async def connected(self) -> None:
         """After every (re)connect: find the cameras and follow their entities."""
+        if self.notifier.app_path is None:
+            slug_ = await self.client.app_slug()
+            # Where a notification opens Rewind; without the Supervisor (development) nowhere
+            self.notifier.app_path = f"/hassio/ingress/{slug_}" if slug_ else None
         await self.ws.subscribe_events("state_changed", self._on_state_changed)
         await self.ws.subscribe_events("entity_registry_updated", lambda _e: self._schedule_scan())
         await self.scan()
@@ -269,7 +288,25 @@ class Recorder:
             picture = f"/api/camera_proxy/{camera.live}"
         elif camera.image:
             picture = f"/api/image_proxy/{camera.image}"
-        await self.notifier.event(self.camera_name(camera), camera.id, kind, label, picture)
+        picture_file = None
+        if picture and self.notifier.telegram and self.notifier.wants_event(camera.id, kind, label):
+            picture_file = await self._notify_picture(camera, picture)
+        await self.notifier.event(self.camera_name(camera), camera.id, kind, label, picture, picture_file)
+
+    async def _notify_picture(self, camera: Camera, picture: str) -> Path | None:
+        """The camera's picture as a file for Telegram, which can't fetch it from Home Assistant
+        itself: under /media, where Home Assistant may read it. One per camera, overwritten."""
+        if not media_url(self.storage, "picture.jpg"):
+            return None
+        target = self.storage / ".notify" / f"{slug(camera.name)}.jpg"
+        try:
+            body, _kind = await self.client.get_bytes(picture.removeprefix("/api"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+        except (HAClientError, OSError) as e:
+            logger.debug(f"No picture for the notification: {e}")
+            return None
+        return target
 
     async def _fire(self, event_type: str, camera: Camera, event_id: int) -> None:
         """An event on Home Assistant's bus, for automations: rewind_event when something happens,
@@ -342,7 +379,7 @@ class Recorder:
             self.library.update(event["id"], video_id=video_id)
             target = self._target(camera, event, ".mp4")
             try:
-                if not self._room():
+                if not self.has_room():
                     raise OSError("the disk is full")
                 await self._fetch(url, target)
                 info = await media.process(target)
@@ -365,13 +402,7 @@ class Recorder:
             )
             logger.info(f"{self.camera_name(camera)}: clip saved ({target.name})")
             saved = self.library.get(event["id"]) or event
-            await self.notifier.saved(
-                self.camera_name(camera),
-                camera.id,
-                saved["kind"],
-                saved["label"],
-                media_url(self.storage, saved["thumb"]),
-            )
+            await self.notifier.saved(self.camera_name(camera), camera.id, saved, self.storage)
             await self._fire("rewind_saved", camera, event["id"])
         finally:
             self._downloads.discard(video_id)
@@ -444,7 +475,7 @@ class Recorder:
             if not event:
                 return
             original = self._target(camera, event, ".orig.mp4")
-            if not self._room():
+            if not self.has_room():
                 await self.notifier.problem("disk_full", "Disk full", f"No room for clips in {self.storage}")
                 return
             since = datetime.fromtimestamp(event["ts"] - CLIP_EARLY_S, UTC).isoformat()
@@ -494,11 +525,69 @@ class Recorder:
         )
         logger.info(f"{self.camera_name(camera)}: clip saved ({video.name})")
         saved = self.library.get(event_id) or {}
-        await self.notifier.saved(
-            self.camera_name(camera), camera.id, saved.get("kind", "motion"), saved.get("label"),
-            media_url(self.storage, saved.get("thumb")),
-        )  # fmt: skip
+        await self.notifier.saved(self.camera_name(camera), camera.id, saved, self.storage)
         await self._fire("rewind_saved", camera, event_id)
+
+    # ------------------------------------------------------------------
+    # Uploads: a video from elsewhere (a phone, the camera's own app), kept with a camera
+    # ------------------------------------------------------------------
+    @property
+    def upload_folder(self) -> Path:
+        """Where an upload lands while it comes in: on the same disk as the clips."""
+        return self.storage / ".uploads"
+
+    async def add_upload(
+        self,
+        source: Path,
+        camera_id: str,
+        camera_name: str,
+        platform: str,
+        ts: int | None = None,
+        label: str | None = None,
+        note: str | None = None,
+        starred: bool = True,
+        modified: int | None = None,
+    ) -> int:
+        """Make an uploaded file an event of this camera: an MP4 the browser plays, with its
+        thumbnail and preview. Without a time it is when the file says it was recorded, else the
+        file's own date (modified). The file is moved or removed either way. Raises ValueError
+        when it can't be used."""
+        try:
+            info = await media.probe(source)
+            if info is None:
+                raise ValueError("This is not a video Rewind can read")
+            if ts is None:
+                ts = recorded_at(info.get("created")) or modified or int(time.time())
+            moment = datetime.fromtimestamp(ts)
+            folder = self.storage / slug(camera_name) / moment.strftime("%Y-%m-%d")
+            folder.mkdir(parents=True, exist_ok=True)
+            video = folder / f"{moment.strftime('%H%M%S')}-upload-{os.urandom(3).hex()}.mp4"
+            settings = self.settings()
+            mp4 = "mp4" in info["format"] or "mov" in info["format"]
+            # H.264 only needs a new box around it; anything else (HEVC from a 4K camera) is converted
+            ready = info["codec"] == "h264" and await media.remux(source, video)
+            if not ready and not await media.transcode(source, video, settings.clip_width or 1920):
+                raise ValueError("Could not convert this video for the browser")
+            original = Path(original_of(video.as_posix()))
+            if not ready and settings.keep_original and mp4:
+                source.replace(original)
+        finally:
+            source.unlink(missing_ok=True)
+        clip = await media.process(video)
+        extra = original.stat().st_size if original.exists() else 0
+        event_id = self.library.add(camera_id, camera_name, platform, "upload", ts, SAVED, label or None)
+        self.library.update(
+            event_id,
+            video=self._relative(video),
+            thumb=self._relative(clip["thumb"]),
+            sprite=self._relative(clip["sprite"]),
+            duration=clip["duration"],
+            size=clip["size"] + extra,
+            starred=1 if starred else 0,
+            note=note or None,
+        )
+        logger.info(f"{camera_name}: upload saved ({video.name})")
+        return event_id
 
     # ------------------------------------------------------------------
     # EZVIZ: the picture
@@ -511,7 +600,7 @@ class Recorder:
         target = self._target(camera, event, ".jpg")
         try:
             body, _kind = await self.client.get_bytes(f"/image_proxy/{camera.image}")
-            if not self._room():
+            if not self.has_room():
                 raise OSError("the disk is full")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)
@@ -548,7 +637,7 @@ class Recorder:
     # ------------------------------------------------------------------
     # Housekeeping
     # ------------------------------------------------------------------
-    def _room(self) -> bool:
+    def has_room(self) -> bool:
         try:
             self.storage.mkdir(parents=True, exist_ok=True)
             return shutil.disk_usage(self.storage).free >= MIN_FREE_BYTES
@@ -590,6 +679,11 @@ class Recorder:
         deleted = await asyncio.to_thread(self.library.prune, self.storage, s.keep_days, int(s.max_gb * 1024**3))
         if deleted:
             logger.info(f"Clean-up: {deleted} old events deleted")
+        # What is left of uploads that broke off (the app stopped halfway)
+        with contextlib.suppress(OSError):
+            for part in self.upload_folder.glob("*.part"):
+                if time.time() - part.stat().st_mtime > 86400:
+                    part.unlink(missing_ok=True)
         disk = self.disk() or {}
         if disk.get("error") or not disk.get("writable", True):
             text = f"The folder {self.storage} can't be written: {disk.get('error') or 'no permission'}"

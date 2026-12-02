@@ -5,6 +5,7 @@ const lib = {kinds: new Set(), starred: false, clips: false, events: [], loadedF
 const LIB_KINDS = [
     {key: 'ding', label: 'Ding'}, {key: 'human', label: 'Person'}, {key: 'moving_vehicle', label: 'Vehicle'},
     {key: 'package_delivery', label: 'Package'}, {key: 'motion', label: 'Motion'}, {key: 'recording', label: 'Other'},
+    {key: 'upload', label: 'Uploaded'},
 ];
 const PAGE = 60;
 let libTimer = null;

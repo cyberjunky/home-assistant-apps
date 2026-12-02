@@ -85,6 +85,7 @@ function renderPlayer(autoplay) {
     document.getElementById('osd-left').innerHTML = `<div class="big">${escapeHtml(e.camera)}</div><div>${fmtOsdDate(e.ts)}</div>`;
     document.getElementById('osd-right').innerHTML = `${kindBadge(e)}${e.status === 'waiting' ? '<div style="color:var(--rec);margin-top:4px">● REC</div>' : ''}`;
     const facts = [];
+    if (e.kind === 'upload' && e.label) facts.push('uploaded');
     if (e.duration) facts.push(fmtDuration(e.duration));
     if (e.size) facts.push(fmtBytes(e.size));
     if (e.status !== 'saved') facts.push(`<span class="why">${escapeHtml(e.error || STATUS_TEXT[e.status] || e.status)}</span>`);
@@ -274,7 +275,7 @@ setPlayIcon(false);
 
 // ---------- Keys ----------
 document.addEventListener('keydown', ev => {
-    if (app.tab !== 'recorder' || ev.target.closest('input, textarea, select') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (app.tab !== 'recorder' || document.querySelector('dialog[open]') || ev.target.closest('input, textarea, select') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const keys = {
         ArrowLeft: () => step(-1, true), ArrowRight: () => step(1, true), ' ': togglePlay,
         s: toggleStar, Delete: deleteCurrent, j: () => step(-1, true), l: () => step(1, true), k: togglePlay,
