@@ -149,8 +149,12 @@ def firmware_kind(info: dict) -> str:
 
 
 def pause_mode(info: dict) -> str | None:
-    """How this firmware stops mining: "pause" (and resume), "shutdown" (and restart), or None."""
-    if "miningPaused" in info or "miningState" in info:
+    """How this firmware stops mining: "pause" (and resume), "shutdown" (and restart), or None.
+
+    NerdOS is told by its version too: its miningState comes from the v2 dashboard, and a poll whose
+    dashboard request failed must not turn a pause into a shutdown it can only leave by a restart.
+    """
+    if "miningPaused" in info or "miningState" in info or firmware_kind(info) == NERDOS:
         return "pause"
     if "shutdown" in info:
         return "shutdown"
