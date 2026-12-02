@@ -402,28 +402,22 @@ button.preset:disabled { cursor: default; opacity: 0.65; }
 .program { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 
 /* ---------- Program ---------- */
-.pp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.pp-card {
-    position: relative; overflow: hidden; padding: 14px 16px 12px; border: var(--card-border); border-radius: 6px;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 13%, var(--ha-card-background)) 0%, var(--ha-card-background) 58%);
-    transition: border-color 0.15s, box-shadow 0.15s;
-}
-.pp-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--pc); }
-.pp-card.running { border-color: color-mix(in srgb, var(--pc) 55%, var(--divider-color)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc) 30%, transparent), var(--shadow-sm); }
-.pp-card.changed { border-style: dashed; border-color: var(--pc); }
-.pp-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--secondary-text-color); }
-.pp-icon { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; color: var(--pc); background: color-mix(in srgb, var(--pc) 16%, transparent); }
-.pp-icon svg { width: 15px; height: 15px; }
-.pp-live { margin-left: auto; padding: 1px 7px; border-radius: 9px; font-size: 10px; letter-spacing: 0.06em; color: var(--primary-text-color); background: color-mix(in srgb, var(--pc) 30%, var(--ha-card-background)); border: 1px solid color-mix(in srgb, var(--pc) 55%, transparent); }
-.pp-temp { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 12px 0 6px; }
-.pp-temp b { font-family: var(--mono); font-size: 30px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-.pp-temp b small { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); margin-left: 3px; }
-.pp-step { flex: none; width: 36px; height: 36px; border-radius: 50%; border: var(--card-border); background: var(--ha-card-background); color: var(--primary-text-color); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; transition: background 0.12s, border-color 0.12s; }
-.pp-step:hover:not(:disabled) { border-color: var(--pc); background: color-mix(in srgb, var(--pc) 12%, var(--ha-card-background)); }
+.pp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+/* Plain tiles like the Dashboard's; the preset colour only in the swatch */
+.pp-card { padding: 12px 16px; background: var(--ha-card-background); border: var(--card-border); border-radius: 6px; }
+.pp-card.running { border-color: var(--primary-color); background: var(--selected-bg); }
+.pp-card.changed { border-style: dashed; border-color: var(--primary-color); }
+.pp-head { display: flex; align-items: center; gap: 7px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
+.pp-head i { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--pc); }
+.pp-live { margin-left: auto; font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--primary-color); }
+.pp-temp { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.pp-temp b { font-family: var(--mono); font-size: 24px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-temp b small { font-size: 13px; font-weight: 500; color: var(--secondary-text-color); margin-left: 3px; font-family: 'IBM Plex Sans', sans-serif; }
+.pp-steps { margin-left: auto; display: flex; gap: 4px; }
+.pp-step { flex: none; width: 30px; height: 30px; border: var(--card-border); border-radius: 6px; background: var(--ha-card-background); color: var(--primary-text-color); font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+.pp-step:hover:not(:disabled) { background: var(--hover-bg); }
 .pp-step:disabled { opacity: 0.35; cursor: default; }
-.pp-foot { text-align: center; font-size: 11.5px; color: var(--secondary-text-color); font-family: var(--mono); }
-.pp-share { height: 3px; margin-top: 8px; border-radius: 2px; background: var(--grid-color); overflow: hidden; }
-.pp-share i { display: block; height: 100%; background: var(--pc); border-radius: 2px; transition: width 0.3s; }
+.pp-foot { font-size: 12px; color: var(--secondary-text-color); }
 .pp-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .pp-actions .panel-sub { margin-right: auto; }
 .pp-actions.dirty .panel-sub { color: var(--warning-color); }
@@ -510,7 +504,7 @@ button.preset:disabled { cursor: default; opacity: 0.65; }
     .fact .v { white-space: normal; }
     .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .pp-temp b { font-size: 24px; }
+    .pp-temp b { font-size: 20px; }
     .wk-axis, .wk-row { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
     .wk-day small { display: none; }
     .pp-switch { flex-wrap: wrap; }

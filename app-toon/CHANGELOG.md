@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.11
+
+**After updating:** reload the Toon page once.
+
+- **Calmer preset cards on the Program page:** plain tiles like the ones on the Dashboard, with a small colour square for the preset and square − and + buttons. The running preset has a blue border and "now"; a changed one that isn't saved yet keeps its dashed border.
+- **The Toon's model** (Toon 1 or Toon 2) shows on its Home Assistant device and on the Info page, and a Toon 2 no longer gets a WiFi signal sensor that never has a value. Thanks @darkrain-nl (#300).
+
 ## 0.5.10
 
 **After updating:** nothing to do.
