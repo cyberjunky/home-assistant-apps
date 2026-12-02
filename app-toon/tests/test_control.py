@@ -284,6 +284,7 @@ def test_climate_discovery_and_read_only():
     assert climate["current_temperature_topic"] == "toon/00-00-000-000/state"
     read_only = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon", controls=False))[topic]
     assert not any(key.endswith("command_topic") for key in read_only)
+    assert not any(key.startswith("preset_mode") for key in read_only)
 
 
 def test_climate_templates_render():
