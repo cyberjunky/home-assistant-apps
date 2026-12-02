@@ -6,7 +6,8 @@ const HEALTH_RANGES = [{key: '24', label: '24 hours'}, {key: '168', label: '7 da
 const HEALTH_CHARTS = [
     {title: 'Toon memory', unit: 'MB', series: ['memory_free', 'memory_cached', 'memory_gui', 'memory_web'], format: v => `${num(v, 1)} MB`},
     {title: 'Bus threads and open files', unit: 'count', series: ['bus_threads', 'bus_fds'], format: v => num(v)},
-    {title: 'WiFi signal', unit: '%', series: ['wifi_signal'], format: v => `${num(v)}%`},
+    {title: 'WiFi RSSI', unit: 'dBm', series: ['wifi_rssi'], format: v => `${num(v)} dBm`, only: 'Toon 2'},
+    {title: 'WiFi signal', unit: '%', series: ['wifi_signal'], format: v => `${num(v)}%`, only: 'Toon 1'},
     {title: 'WiFi packets dropped', unit: 'count since boot', series: ['wifi_rx_dropped'], format: v => num(v)},
     {title: 'Toon uptime', unit: 'hours', series: ['uptime'], format: v => `${num(v, 1)} h`},
     {title: 'Toon clock offset', unit: 'seconds', series: ['clock_offset'], format: v => `${num(v)} s`},
@@ -19,7 +20,8 @@ function renderHealth() {
     document.getElementById('health-tiles').innerHTML = [
         tile('Uptime', unit(value('uptime'), 1, 'h')),
         tile('Clock offset', missing(offset) ? '–' : withUnit(num(offset), 's'), Math.abs(offset) > 120 ? `${fmtDuration(Math.abs(offset))} off` : 'on time', Math.abs(offset) > 120 ? 'warn' : ''),
-        tile('WiFi signal', unit(value('wifi_signal'), 0, '%')),
+        // A Toon 2 gives dBm, a Toon 1 a level in percent
+        tile('WiFi signal', missing(value('wifi_rssi')) ? unit(value('wifi_signal'), 0, '%') : unit(value('wifi_rssi'), 0, 'dBm')),
         tile('WiFi dropped', num(value('wifi_rx_dropped')), 'packets since boot'),
         tile('Memory free', unit(value('memory_free'), 1, 'MB'), `cached ${num(value('memory_cached'), 1)} MB`),
         tile('Screen software', unit(value('memory_gui'), 1, 'MB')),
@@ -140,17 +142,19 @@ async function loadHealthCharts() {
     const end = Math.floor(Date.now() / 1000);
     const hours = Number(healthHours);
     const start = end - hours * 3600;
-    const keys = HEALTH_CHARTS.flatMap(c => c.series);
+    // A chart for one model only is left out on the other; all of them while the model is unknown
+    const charts = HEALTH_CHARTS.filter(c => !c.only || !app.status.model || c.only === app.status.model);
+    const keys = charts.flatMap(c => c.series);
     const data = await api(`history?start=${start}&end=${end}&metrics=${keys.join(',')}`);
     const step = hours <= 24 ? 300 : hours <= 168 ? 1800 : 3600;
     const xs = gridTimes(start, end, step);
     const ticks = hours <= 24 ? hourTicks(start, end, 4) : timeTicks(xs, 4, fmtDay);
     const host = document.getElementById('health-charts');
-    host.innerHTML = HEALTH_CHARTS.map((c, i) => `<div class="panel"><div class="panel-body"><div class="chart-title"><span>${escapeHtml(c.title)}</span><span class="hint">${escapeHtml(c.unit)}</span></div><div id="health-${i}" class="chart"></div><div class="legend" id="health-legend-${i}"></div></div></div>`).join('');
-    HEALTH_CHARTS.forEach((c, i) => {
+    host.innerHTML = charts.map((c, i) => `<div class="panel"><div class="panel-body"><div class="chart-title"><span>${escapeHtml(c.title)}</span><span class="hint">${escapeHtml(c.unit)}</span></div><div id="health-${i}" class="chart"></div><div class="legend" id="health-legend-${i}"></div></div></div>`).join('');
+    charts.forEach((c, i) => {
         const metrics = app.status.metrics;
         const series = c.series.map((key, s) => ({
-            name: metrics[key].name.replace(/^Toon /, ''), color: color(SERIES_COLORS[s]),
+            name: metrics[key].name, color: color(SERIES_COLORS[s]),
             values: grid(data[key], start, end, step, Math.max(1800, step * 2)),
         }));
         lineChart(document.getElementById(`health-${i}`), {x: xs, series, xTicks: ticks, formatX: fmtDateTime, formatY: c.format, height: 150, empty: 'No values in this period yet'});

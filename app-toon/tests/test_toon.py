@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from src.boxtalk import BoxTalkClient, BoxTalkError, leaf_values, parse_devices, parse_head
+from src.boxtalk import BoxTalkClient, BoxTalkError, Device, leaf_values, parse_devices, parse_head
 from src.config import Config
 from src.database import Database
 from src.history import ARCHIVES, parse_rows, rrd_arguments
@@ -192,9 +192,11 @@ def test_parse_system_output():
         "78731.21 1000.00\n0.86 0.5 0.4 1/135 23888\nMemFree:  2940 kB\nCached:  38328 kB\nNow: 1794134794\n"
         "VmRSS:\t   67516 kB\nWeb: VmRSS:\t 2276 kB\nBusThreads: Threads:\t36\nBusFds: 22\n"
         "Wifi: wlan0: 0000   76.   78.    0.  0 0 0 0 0 0\n"
+        "Rssi: RSSI=-45\n"
         " wlan0:       0 3380618    0 4448    0     0   0  0  0   91060\n"
     )
     values = parse_system(output)
+    assert values["wifi_rssi"] == -45
     assert values["uptime_seconds"] == 78731.21
     assert values["load"] == 0.86
     assert values["memory_free"] == 2.9
@@ -207,9 +209,29 @@ def test_parse_system_output():
     assert values["wifi_rx_dropped"] == 4448
 
 
+def test_parse_system_output_of_a_toon_2():
+    """A Toon 2 has no /proc/net/wireless, and its bus may not be found."""
+    output = (
+        "1000.00 900.00\n1.21 1.1 1.0 1/135 23888\nMemFree:  161000 kB\nNow: 1794134794\n"
+        "Wifi: \n wlan0: 637624126 1512153    0    7    0     0          0     60009\n"
+    )
+    values = parse_system(output)
+    assert values["wifi_rx_dropped"] == 7
+    assert "wifi_signal" not in values
+    assert "bus_threads" not in values
+    assert "bus_fds" not in values
+
+
 def test_parse_system_survives_garbage():
     assert parse_system("") == {}
-    assert parse_system("nonsense\nmore\nWeb:\nWifi: x\n") == {}
+    assert parse_system("nonsense\nmore\nWeb:\nWifi: x\nRssi: RSSI=\n") == {}
+
+
+def test_rssi_of_a_toon_1_is_not_dbm():
+    """On a Toon 1, wpa_cli's RSSI is the driver's 0-100 level, the same as /proc/net/wireless."""
+    values = parse_system("0 0\n0 0 0 0/0 0\nWifi:  wlan0: 0000   70.   70.    0.  0 0 0 0 0 0\nRssi: RSSI=70\n")
+    assert values["wifi_signal"] == 70
+    assert "wifi_rssi" not in values
 
 
 def test_history_request_and_rows():
@@ -328,6 +350,60 @@ def test_mqtt_payload_and_discovery(database):
     assert connected["state_topic"] == "toon/00-00-000-000/link"
 
 
+def test_mqtt_codes_are_whole_or_named(database):
+    monitor = make_monitor(database)
+    monitor.set_value("program_state", "2")
+    monitor.set_value("active_state", "-1")
+    monitor.set_value("boiler_error_code", "255")
+    monitor.set_value("bus_threads", 36)
+    payload = state_payload(monitor)
+    assert payload == {
+        "program_state": "temporary_change",
+        "active_state": "manual",
+        "boiler_error_code": 255,
+        "bus_threads": 36,
+    }
+    assert isinstance(payload["boiler_error_code"], int)
+    monitor.set_value("active_state", "7")
+    assert "active_state" not in state_payload(monitor)
+
+
+def test_mqtt_discovery_of_named_codes():
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    preset = messages["homeassistant/sensor/toon_00_00_000_000/active_state/config"]
+    assert preset["device_class"] == "enum"
+    assert preset["options"] == ["manual", "comfort", "home", "sleep", "away", "holiday"]
+    assert "state_class" not in preset
+    climate = messages["homeassistant/climate/toon_00_00_000_000/thermostat/config"]
+    assert "== 'off'" in climate["mode_state_template"]
+    assert "['comfort', 'home', 'sleep', 'away']" in climate["preset_mode_value_template"]
+
+
+def test_mqtt_missing_value_is_no_value():
+    """A numeric sensor refuses the text "unknown"; "None" is no value."""
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    signal = messages["homeassistant/sensor/toon_00_00_000_000/wifi_signal/config"]
+    assert signal["value_template"] == "{{ value_json.wifi_signal | default('None') }}"
+    climate = messages["homeassistant/climate/toon_00_00_000_000/thermostat/config"]
+    assert "value_json.get('program_state')" in climate["mode_state_template"]
+    assert "value_json.get('active_state')" in climate["preset_mode_value_template"]
+
+
+def test_mqtt_binary_device_classes():
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    binary = "homeassistant/binary_sensor/toon_00_00_000_000/{}/config".format
+    assert messages[binary("boiler_module_connected")]["device_class"] == "connectivity"
+    assert messages[binary("meter_adapter_connected")]["device_class"] == "connectivity"
+    assert messages[binary("opentherm_error")]["device_class"] == "problem"
+    assert "icon" not in messages[binary("opentherm_error")]
+
+
+def test_mqtt_names_dont_repeat_the_device_name():
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon"))
+    assert messages["homeassistant/sensor/toon_00_00_000_000/uptime/config"]["name"] == "Uptime"
+    assert not [config["name"] for config in messages.values() if config["name"].startswith("Toon")]
+
+
 @pytest.mark.parametrize(
     ("arch_conf", "model"),
     [
@@ -351,6 +427,46 @@ def test_mqtt_discovery_per_model(model, device_model, wifi_signal):
     assert load["device"]["model"] == device_model
     signal = messages["homeassistant/sensor/toon_00_00_000_000/wifi_signal/config"]
     assert (signal is not None) is wifi_signal
+
+
+class FakeBus:
+    """Devices as a Toon 2 announces them; records subscriptions."""
+
+    def __init__(self, devices):
+        self.devices = {device.uuid: device for device in devices}
+        self.subscribed = []
+
+    def subscribe(self, uuid, service):
+        self.subscribed.append((uuid, service))
+
+
+def test_air_sensors_of_a_toon_2(database):
+    """Humidity is Primary's at room temperature: TSC gave 42.9 for this."""
+    sensors = ["TemperatureSensor", "HumiditySensor", "FaultReporting", "HardwareSpecific"]
+    bus = FakeBus(
+        [
+            Device("ambient", "temperatureHumidityAmbient", "temperatureHumidityAmbient", sensors[:2]),
+            Device("primary", "temperatureHumidityPrimary", "/sys/bus/i2c/devices/3-0043", sensors),
+            Device("voc", "vocSensor", "vocSensor", ["vocSensor"]),
+        ]
+    )
+    monitor = make_monitor(database)
+    monitor._subscribe_new(bus)
+    assert ("voc", "vocSensor") in bus.subscribed
+    assert not [uuid for uuid, _ in bus.subscribed if uuid == "ambient"]
+    monitor._on_notify("ambient", {"CurrentHumidity": "NaN"})
+    monitor._on_notify("primary", {"CurrentHumidity": "34.37"})
+    assert "humidity" not in monitor.values
+    monitor.set_value("room_temperature", "19.66")
+    monitor._on_notify("primary", {"CurrentTemperature": "23.27"})
+    monitor._on_notify("voc", {"tvoc": "8", "eco2": "461", "m4ADC": "1792"})
+    assert {key: monitor.values[key] for key in ("humidity", "eco2", "tvoc")} == {
+        "humidity": 42.9,
+        "eco2": 461,
+        "tvoc": 8,
+    }
+    messages = dict(discovery_messages("00-00-000-000", "6.3.30", "homeassistant", "toon", model="Toon 1"))
+    assert messages["homeassistant/sensor/toon_00_00_000_000/humidity/config"] is None
 
 
 def test_gas_flow_is_litres_per_five_minutes():

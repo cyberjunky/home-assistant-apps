@@ -20,14 +20,14 @@ import paho.mqtt.client as mqtt
 from .config import APP_VERSION, Config
 from .control import CommandRefused
 from .ha_client import HAClient
-from .metrics import PUBLISHED
+from .metrics import PRESET_NAMES, PROGRAM_NAMES, PUBLISHED
 from .monitor import ToonMonitor, ToonNotConnected
 
 logger = logging.getLogger(__name__)
 
 PUBLISH_INTERVAL = 5
 # Home Assistant's preset names for the Toon's activeState 0 to 3
-CLIMATE_PRESETS = ("comfort", "home", "sleep", "away")
+CLIMATE_PRESETS = tuple(PRESET_NAMES[state] for state in range(4))
 # Mode "auto" follows the week program; "heat" holds the setpoint (the program off)
 CLIMATE_MODES = ("auto", "heat")
 
@@ -47,7 +47,6 @@ def climate_change(command: str, payload: str) -> dict:
 def climate_config(node: str, base: str, serial: str, device: dict, origin: dict, controls: bool) -> dict:
     """The thermostat as a climate entity, read from the same state message as the sensors."""
     state = f"{base}/{serial}/state"
-    presets = "{" + ", ".join(f"{i}: '{name}'" for i, name in enumerate(CLIMATE_PRESETS)) + "}"
     config = {
         "name": "Thermostat",
         "unique_id": f"{node}_thermostat",
@@ -60,7 +59,7 @@ def climate_config(node: str, base: str, serial: str, device: dict, origin: dict
         "temperature_state_topic": state,
         "temperature_state_template": "{{ value_json.setpoint }}",
         "mode_state_topic": state,
-        "mode_state_template": "{{ 'heat' if (value_json.program_state | int(1)) == 0 else 'auto' }}",
+        "mode_state_template": f"{{{{ 'heat' if value_json.get('program_state') == '{PROGRAM_NAMES[0]}' else 'auto' }}}}",
         "modes": list(CLIMATE_MODES),
         "action_topic": state,
         "action_template": "{{ 'heating' if value_json.burner_state in ('heating', 'preheating') else 'idle' }}",
@@ -76,7 +75,9 @@ def climate_config(node: str, base: str, serial: str, device: dict, origin: dict
         config["mode_command_topic"] = f"{base}/{serial}/set/mode"
         # Home Assistant shows presets only with a command topic
         config["preset_mode_state_topic"] = state
-        config["preset_mode_value_template"] = f"{{{{ {presets}.get(value_json.active_state | int(-1), 'none') }}}}"
+        config["preset_mode_value_template"] = (
+            f"{{{{ value_json.get('active_state') if value_json.get('active_state') in {list(CLIMATE_PRESETS)} else 'none' }}}}"
+        )
         config["preset_modes"] = list(CLIMATE_PRESETS)
     return config
 
@@ -86,8 +87,15 @@ def state_payload(monitor: ToonMonitor) -> dict:
     payload = {}
     for metric in PUBLISHED:
         value = monitor.values.get(metric.key)
-        if value is not None:
-            payload[metric.key] = ("ON" if value else "OFF") if metric.binary else value
+        if value is None:
+            continue
+        if metric.binary:
+            payload[metric.key] = "ON" if value else "OFF"
+        elif metric.names is None:
+            payload[metric.key] = value
+        # A code without a name would be refused by the enum sensor
+        elif value in metric.names:
+            payload[metric.key] = metric.names[value]
     return payload
 
 
@@ -123,7 +131,8 @@ def discovery_messages(
             **common,
             "name": metric.name,
             "unique_id": f"{node}_{metric.key}",
-            "value_template": f"{{{{ value_json.{metric.key} | default('unknown') }}}}",
+            # "None" is the payload MQTT entities take as "no value"
+            "value_template": f"{{{{ value_json.{metric.key} | default('None') }}}}",
         }
         if metric.device_class:
             config["device_class"] = metric.device_class
@@ -131,6 +140,8 @@ def discovery_messages(
             config["unit_of_measurement"] = metric.unit
         if metric.state_class and not metric.binary:
             config["state_class"] = metric.state_class
+        if metric.names:
+            config["options"] = list(metric.names.values())
         if metric.icon:
             config["icon"] = metric.icon
         if metric.diagnostic:

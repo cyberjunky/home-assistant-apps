@@ -301,10 +301,10 @@ def test_climate_templates_render():
     def render(key, **state):
         return env.from_string(climate[key]).render(value_json=state).strip()
 
-    assert render("preset_mode_value_template", active_state=2.0) == "sleep"
-    assert render("preset_mode_value_template", active_state=4.0) == "none"
-    assert render("mode_state_template", program_state=0.0) == "heat"
-    assert render("mode_state_template", program_state=2.0) == "auto"
+    assert render("preset_mode_value_template", active_state="sleep") == "sleep"
+    assert render("preset_mode_value_template", active_state="holiday") == "none"
+    assert render("mode_state_template", program_state="off") == "heat"
+    assert render("mode_state_template", program_state="temporary_change") == "auto"
     assert render("action_template", burner_state="preheating") == "heating"
     assert render("action_template", burner_state="hot_water") == "idle"
     assert render("current_temperature_template", room_temperature=18.9) == "18.9"

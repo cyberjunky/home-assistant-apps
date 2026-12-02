@@ -2,7 +2,7 @@
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,9 @@ class Metric:
     unsupported: float | None = None
     binary: bool = False
     text: bool = False
+    whole: bool = False
+    # Codes published to Home Assistant by name, as an enum sensor
+    names: dict[int, str] | None = field(default=None, hash=False)
     # Only for the dashboard's own use: no entity in Home Assistant
     published: bool = True
     # The one model that has this value; None for every model
@@ -34,14 +37,32 @@ GAS_FLOW_SCALE = 12 / 1000
 _KWH = {"unit": "kWh", "device_class": "energy", "state_class": "total_increasing", "scale": 0.001}
 _W = {"unit": "W", "device_class": "power"}
 _DIAG = {"diagnostic": True}
+PROGRAM_NAMES = {0: "off", 1: "week_program", 2: "temporary_change"}
+PRESET_NAMES = {-1: "manual", 0: "comfort", 1: "home", 2: "sleep", 3: "away", 4: "holiday"}
 
 METRICS: tuple[Metric, ...] = (
     # Thermostat
     Metric("room_temperature", "Room temperature", **_C),
     Metric("setpoint", "Setpoint", **_C),
     Metric("next_setpoint", "Next setpoint", scale=0.01, **_C),
-    Metric("program_state", "Program state", state_class=None, icon="mdi:calendar-clock", **_DIAG),
-    Metric("active_state", "Active preset", state_class=None, icon="mdi:thermostat", **_DIAG),
+    Metric(
+        "program_state",
+        "Program state",
+        device_class="enum",
+        state_class=None,
+        whole=True,
+        names=PROGRAM_NAMES,
+        **_DIAG,
+    ),
+    Metric(
+        "active_state",
+        "Active preset",
+        device_class="enum",
+        state_class=None,
+        whole=True,
+        names=PRESET_NAMES,
+        **_DIAG,
+    ),
     Metric("preheating", "Preheating", state_class=None, binary=True, icon="mdi:radiator"),
     Metric("setpoint_by_load_shifting", "Set by load shifting", state_class=None, binary=True, enabled=False, **_DIAG),
     Metric("preset_comfort", "Preset comfort", state_class=None, **_C, **_DIAG),
@@ -62,13 +83,27 @@ METRICS: tuple[Metric, ...] = (
     Metric("boiler_pressure", "Boiler pressure", unit="bar", device_class="pressure"),
     Metric("modulation", "Modulation", unit="%", icon="mdi:fire"),
     Metric("burner_state", "Burner", state_class=None, text=True, icon="mdi:fire"),
-    Metric("burner_hours", "Burner hours", unit="h", state_class="total_increasing", icon="mdi:counter"),
-    Metric("dhw_burner_hours", "Hot water burner hours", unit="h", state_class="total_increasing", icon="mdi:counter"),
-    Metric("failed_burner_starts", "Failed burner starts", state_class="total_increasing", icon="mdi:fire-alert"),
+    Metric("burner_hours", "Burner hours", unit="h", state_class="total_increasing", whole=True, icon="mdi:counter"),
+    Metric(
+        "dhw_burner_hours",
+        "Hot water burner hours",
+        unit="h",
+        state_class="total_increasing",
+        whole=True,
+        icon="mdi:counter",
+    ),
+    Metric(
+        "failed_burner_starts",
+        "Failed burner starts",
+        state_class="total_increasing",
+        whole=True,
+        icon="mdi:fire-alert",
+    ),
     Metric(
         "burner_starts",
         "Burner starts",
         state_class="total_increasing",
+        whole=True,
         icon="mdi:counter",
         enabled=False,
         unsupported=65535,
@@ -77,23 +112,46 @@ METRICS: tuple[Metric, ...] = (
         "dhw_burner_starts",
         "Hot water burner starts",
         state_class="total_increasing",
+        whole=True,
         icon="mdi:counter",
         enabled=False,
         unsupported=65535,
     ),
     Metric(
-        "pump_starts", "Pump starts", state_class="total_increasing", icon="mdi:pump", enabled=False, unsupported=65535
+        "pump_starts",
+        "Pump starts",
+        state_class="total_increasing",
+        whole=True,
+        icon="mdi:pump",
+        enabled=False,
+        unsupported=65535,
     ),
-    Metric("oem_fault_code", "OEM fault code", state_class=None, icon="mdi:alert-circle-outline", **_DIAG),
+    Metric("oem_fault_code", "OEM fault code", state_class=None, whole=True, icon="mdi:alert-circle-outline", **_DIAG),
     # The number the Toon's own screen shows with a boiler fault ("Errorcode", "ketelstoring")
-    Metric("boiler_error_code", "Boiler error code", state_class=None, icon="mdi:alert-circle-outline", **_DIAG),
-    Metric("slave_state", "Boiler status flags", state_class=None, icon="mdi:flag-outline", **_DIAG),
-    Metric("opentherm_error", "OpenTherm error", state_class=None, binary=True, icon="mdi:alert", **_DIAG),
+    Metric(
+        "boiler_error_code", "Boiler error code", state_class=None, whole=True, icon="mdi:alert-circle-outline", **_DIAG
+    ),
+    Metric("slave_state", "Boiler status flags", state_class=None, whole=True, icon="mdi:flag-outline", **_DIAG),
+    Metric("opentherm_error", "OpenTherm error", device_class="problem", state_class=None, binary=True, **_DIAG),
     Metric("boiler_fault", "Boiler fault", device_class="problem", state_class=None, binary=True),
-    Metric("boiler_module_connected", "Boiler module connected", state_class=None, binary=True, **_DIAG),
+    Metric(
+        "boiler_module_connected",
+        "Boiler module connected",
+        device_class="connectivity",
+        state_class=None,
+        binary=True,
+        **_DIAG,
+    ),
     Metric("dhw_enabled", "Hot water enabled", state_class=None, binary=True, icon="mdi:water-boiler"),
     Metric("dhw_setpoint", "Hot water setpoint", state_class=None, **_C),
     Metric("max_heater_temperature", "Maximum boiler temperature", state_class=None, **_C, **_DIAG),
+    # Air in the room, from the sensors a Toon 2 has
+    Metric("humidity", "Humidity", unit="%", device_class="humidity", only_on="Toon 2"),
+    Metric("sensor_humidity", "Air sensor humidity", unit="%", published=False),
+    Metric("sensor_temperature", "Air sensor temperature", published=False, **_C),
+    # Estimated from the VOC sensor, not measured
+    Metric("eco2", "eCO2", unit="ppm", device_class="carbon_dioxide", whole=True, only_on="Toon 2"),
+    Metric("tvoc", "TVOC", unit="ppb", device_class="volatile_organic_compounds_parts", whole=True, only_on="Toon 2"),
     # Energy; lt and nt are the low and normal tariff
     Metric("power_import", "Power from grid", **_W),
     Metric("power_export", "Power to grid", **_W),
@@ -132,20 +190,44 @@ METRICS: tuple[Metric, ...] = (
         published=False,
     ),
     # Health of the Toon itself
-    Metric("meter_adapter_connected", "Meter adapter connected", state_class=None, binary=True, **_DIAG),
-    Metric("meter_adapter_health", "Meter adapter health", icon="mdi:heart-pulse", **_DIAG),
+    Metric(
+        "meter_adapter_connected",
+        "Meter adapter connected",
+        device_class="connectivity",
+        state_class=None,
+        binary=True,
+        **_DIAG,
+    ),
+    Metric("meter_adapter_health", "Meter adapter health", whole=True, icon="mdi:heart-pulse", **_DIAG),
     # A Toon 2 has no /proc/net/wireless
     Metric("wifi_signal", "WiFi signal", unit="%", icon="mdi:wifi", only_on="Toon 1", **_DIAG),
-    Metric("wifi_rx_dropped", "WiFi packets dropped", state_class="total_increasing", icon="mdi:wifi-alert", **_DIAG),
-    Metric("clock_offset", "Toon clock offset", unit="s", device_class="duration", icon="mdi:clock-alert", **_DIAG),
-    Metric("uptime", "Toon uptime", unit="h", icon="mdi:timer-outline", **_DIAG),
-    Metric("memory_free", "Toon memory free", unit="MB", icon="mdi:memory", **_DIAG),
-    Metric("memory_cached", "Toon memory cached", unit="MB", icon="mdi:memory", **_DIAG),
-    Metric("memory_gui", "Toon screen software memory", unit="MB", icon="mdi:memory", **_DIAG),
-    Metric("memory_web", "Toon web server memory", unit="MB", icon="mdi:memory", **_DIAG),
-    Metric("bus_threads", "Toon bus threads", icon="mdi:transit-connection-variant", **_DIAG),
-    Metric("bus_fds", "Toon bus open files", icon="mdi:transit-connection-variant", **_DIAG),
-    Metric("load", "Toon load", icon="mdi:gauge", **_DIAG),
+    # A Toon 1's Wi-Fi driver gives only a 0-100 level, also as wpa_cli's RSSI
+    Metric(
+        "wifi_rssi",
+        "WiFi RSSI",
+        unit="dBm",
+        device_class="signal_strength",
+        whole=True,
+        only_on="Toon 2",
+        **_DIAG,
+    ),
+    Metric(
+        "wifi_rx_dropped",
+        "WiFi packets dropped",
+        state_class="total_increasing",
+        whole=True,
+        icon="mdi:wifi-alert",
+        **_DIAG,
+    ),
+    Metric("clock_offset", "Clock offset", unit="s", device_class="duration", icon="mdi:clock-alert", **_DIAG),
+    Metric("uptime", "Uptime", unit="h", icon="mdi:timer-outline", **_DIAG),
+    Metric("memory_free", "Memory free", unit="MB", icon="mdi:memory", **_DIAG),
+    Metric("memory_cached", "Memory cached", unit="MB", icon="mdi:memory", **_DIAG),
+    Metric("memory_gui", "Screen software memory", unit="MB", icon="mdi:memory", **_DIAG),
+    Metric("memory_web", "Web server memory", unit="MB", icon="mdi:memory", **_DIAG),
+    Metric("bus_threads", "Bus threads", whole=True, icon="mdi:transit-connection-variant", **_DIAG),
+    Metric("bus_fds", "Bus open files", whole=True, icon="mdi:transit-connection-variant", **_DIAG),
+    Metric("load", "Load", icon="mdi:gauge", **_DIAG),
 )
 PUBLISHED = tuple(metric for metric in METRICS if metric.published)
 METRIC_BY_KEY = {metric.key: metric for metric in METRICS}
@@ -210,6 +292,11 @@ BINDINGS: tuple[Binding, ...] = (
     Binding(_ADAPTER_GAS, "GasFlowMeter", "CurrentGasFlow", "gas_flow"),
     Binding(_ADAPTER, "ConnectedState", "IsConnected", "meter_adapter_connected"),
     Binding(_ADAPTER, "NetworkHealth", "HealthValue", "meter_adapter_health"),
+    # Ambient has no humidity; Primary's is converted to the room (monitor)
+    Binding("temperatureHumidityPrimary", "HumiditySensor", "CurrentHumidity", "sensor_humidity"),
+    Binding("temperatureHumidityPrimary", "TemperatureSensor", "CurrentTemperature", "sensor_temperature"),
+    Binding("vocSensor", "vocSensor", "eco2", "eco2"),
+    Binding("vocSensor", "vocSensor", "tvoc", "tvoc"),
 )
 
 
@@ -230,7 +317,19 @@ def convert(metric: Metric, raw) -> float | str | None:
         return None
     if not math.isfinite(number) or number == metric.unsupported:
         return None
+    if metric.whole:
+        return round(number * metric.scale)
     return round(number * metric.scale, 6)
+
+
+def vapour_pressure(temperature: float) -> float:
+    """Saturation vapour pressure in hPa, by the Magnus formula."""
+    return 6.11 * 10 ** (7.5 * temperature / (237.7 + temperature))
+
+
+def room_humidity(humidity: float, sensor_temperature: float, room_temperature: float) -> float:
+    """The air sensor's humidity at room temperature, as TSC works it out."""
+    return round(humidity * vapour_pressure(sensor_temperature) / vapour_pressure(room_temperature), 1)
 
 
 # What burnerInfo in the thermostatInfo dataset means

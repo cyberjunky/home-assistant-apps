@@ -17,7 +17,7 @@ from .boxtalk import BoxTalkClient, BoxTalkError, ConfigRefused, Device
 from .config import Config
 from .database import Database
 from .history import HistoryImporter
-from .metrics import BINDINGS, BURNER_STATES, METRIC_BY_KEY, Binding, convert, device_matches
+from .metrics import BINDINGS, BURNER_STATES, METRIC_BY_KEY, Binding, convert, device_matches, room_humidity
 from .toon_link import CredentialsRejected, HostKeyChanged, ToonLink, ToonSession
 
 logger = logging.getLogger(__name__)
@@ -47,10 +47,15 @@ SYSTEM_COMMAND = (
     'echo "Now: $(date +%s)"; '
     "grep VmRSS /proc/$(pidof qt-gui)/status; "
     'echo "Web: $(grep VmRSS /proc/$(pidof lighttpd)/status)"; '
-    "P=$(ps | awk '/[{]hcb_comm[}]/ {print $1; exit}'); "
-    'echo "BusThreads: $(grep Threads /proc/$P/status)"; '
+    # A Toon 2's ps shows plain hcb_comm, a Toon 1's shows {hcb_comm}
+    "P=$(pidof hcb_comm); P=${P%% *}; "
+    "[ -n \"$P\" ] || P=$(ps | awk '/[{]hcb_comm[}]/ {print $1; exit}'); "
+    # Without the bus's PID, ls /proc//fd would count 0 open files
+    '[ -n "$P" ] && echo "BusThreads: $(grep Threads /proc/$P/status)" && '
     'echo "BusFds: $(ls /proc/$P/fd | wc -l)"; '
     'echo "Wifi: $(grep wlan0 /proc/net/wireless)"; '
+    # Not on the login PATH; a Toon 2 has no /proc/net/wireless
+    'echo "Rssi: $(/usr/sbin/wpa_cli -i wlan0 signal_poll 2>/dev/null | grep RSSI=)"; '
     "grep wlan0 /proc/net/dev"
 )
 
@@ -105,6 +110,10 @@ def parse_system(output: str) -> dict[str, float]:
                 values["bus_fds"] = int(fields[0])
             elif name == "Wifi":
                 values["wifi_signal"] = float(fields[3].rstrip("."))
+            elif name == "Rssi":
+                # Only a negative number is dBm; a Toon 1 reports its 0-100 level here
+                if (rssi := int(fields[0].removeprefix("RSSI="))) < 0:
+                    values["wifi_rssi"] = rssi
             elif name == "wlan0":
                 values["wifi_rx_dropped"] = int(fields[3])
     return values
@@ -490,6 +499,13 @@ class ToonMonitor:
             metric = self._dispatch.get((uuid, variable))
             if metric:
                 self.set_value(metric, raw)
+        self._derive_humidity()
+
+    def _derive_humidity(self) -> None:
+        """The room's humidity, from the air sensor's and both temperatures."""
+        inputs = [self.values.get(key) for key in ("sensor_humidity", "sensor_temperature", "room_temperature")]
+        if None not in inputs:
+            self.set_value("humidity", room_humidity(*inputs))
 
     def _devices_of(self, bus: BoxTalkClient, binding: Binding) -> list[Device]:
         return [
@@ -506,6 +522,7 @@ class ToonMonitor:
                 except TimeoutError:
                     logger.debug(f"No answer for {binding.variable} of {device.address}")
                 await asyncio.sleep(0.05)
+        self._derive_humidity()
 
     # The web server and the system, through the session
 
