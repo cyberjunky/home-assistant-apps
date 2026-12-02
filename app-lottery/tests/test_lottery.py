@@ -254,6 +254,22 @@ async def test_nerdos_pauses_in_place(database):
         await server.close()
 
 
+async def test_nerdos_restarts_after_a_shutdown(database):
+    fake = Fake("nerdos")
+    fake.shutdown = fake.paused = True
+    server = await served(fake)
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}"), 15, database)
+    try:
+        async with aiohttp.ClientSession() as session:
+            await miner.poll(session)
+            assert miner.values["mining"] is False
+            # A resume is refused while shut down: the switch restarts it instead
+            await miner.set_mining(session, True)
+            assert not fake.shutdown and fake.down_until > 0
+    finally:
+        await server.close()
+
+
 def test_coinbase_check_values():
     def coinbase(mode, ok=None, blocked=""):
         header = {"pool": 0, "blockHeight": 1}
