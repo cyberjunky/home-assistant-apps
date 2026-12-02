@@ -69,7 +69,7 @@ function dayTitle(day) {
 // What a camera saw: its words, and the class that gives it its colour
 const KIND_NAMES = {
     ding: 'Ding', motion: 'Motion', human: 'Person', loitering: 'Loitering', moving_vehicle: 'Vehicle',
-    package_delivery: 'Package', package_pickup: 'Package picked up', other_motion: 'Motion', recording: 'Recording',
+    package_delivery: 'Package', package_pickup: 'Package picked up', other_motion: 'Motion', recording: 'Recording', upload: 'Uploaded',
 };
 const eventKind = e => e.kind === 'ding' ? 'ding' : (e.label === 'other_motion' ? 'motion' : (e.label || e.kind));
 const kindName = k => KIND_NAMES[k] || (k ? k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : '');

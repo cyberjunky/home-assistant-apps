@@ -45,7 +45,7 @@ async function loadNotifyServices() {
     } catch (e) { /* only the current one */ }
     if (current && !services.includes(current) && !services.includes('notify.' + current)) services.unshift(current);
     select.innerHTML = '<option value="">Don\'t send notifications</option>'
-        + services.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s.replace(/^notify\./, ''))}</option>`).join('');
+        + services.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s === 'telegram_bot' ? 'Telegram bot (clips as video)' : s.replace(/^notify\./, ''))}</option>`).join('');
     select.value = current && !current.includes('.') && services.includes('notify.' + current) ? 'notify.' + current : current;
 }
 

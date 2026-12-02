@@ -94,6 +94,16 @@ class HAClient:
             raise HAClientError(f"HA API error {status} for {path.split('?')[0]}")
         return body, kind
 
+    async def app_slug(self) -> str | None:
+        """This app's slug from the Supervisor (e.g. "1a2b3c4d_app-rewind"), None when unavailable."""
+        try:
+            status, body = await self._request("GET", f"{SUPERVISOR_URL}/addons/self/info")
+        except HAClientError:
+            return None
+        if status != 200 or not isinstance(body, dict):
+            return None
+        return (body.get("data") or {}).get("slug") or None
+
     async def close(self):
         if self._session and not self._session.closed:
             await self._session.close()

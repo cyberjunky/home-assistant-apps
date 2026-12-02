@@ -44,6 +44,7 @@ Ring or EZVIZ login of its own.
 - 🎯 **Only what you want** — Choose the events to keep (ding, person, vehicle, package, loitering, plain motion) and cameras to ignore
 - 🔎 **A library to search** — By camera, what was seen, date and your own notes; thumbnails grouped by day, and moving over one runs through the clip
 - ⭐ **Keep what matters** — Star an event and it is never cleaned up; add a note ("the postman")
+- 📤 **Upload your own videos** — A clip from your phone or the camera's own app, linked to one of the cameras and starred so it stays
 - 📊 **Insights** — Events per day by what was seen, when in the week things happen, per camera, and storage use
 - 🔋 **Battery log** — Every camera's battery level over time in a chart, with a warning when one runs low
 - 📲 **Notifications** — A ding, a person or a package on your phone with the picture, motion at most once per quiet time, and problems (disk almost full, a low battery, a clip that couldn't be saved) in Home Assistant too

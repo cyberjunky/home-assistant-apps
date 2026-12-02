@@ -27,6 +27,9 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 # Home Assistant's ingress proxy
 INGRESS_ADDRESS = "172.30.32.2"
 FILE_KINDS = ("video", "thumb", "sprite", "original")
+# Uploads: at most this big, and what an upload may say it shows
+MAX_UPLOAD_BYTES = 8 * 1024**3
+UPLOAD_LABELS = ("human", "moving_vehicle", "package_delivery", "ding", "motion")
 SETTINGS_FILE = DATA_DIR / "settings.json"
 
 
@@ -63,6 +66,7 @@ class WebUI:
         r.add_post("/api/notify-test", self._notify_test)
         r.add_post("/api/cameras/{id}/grab", self._grab)
         r.add_post("/api/cameras/{id}/enable-recording", self._enable_recording)
+        r.add_post("/api/upload", self._upload)
         r.add_get("/files/{id:\\d+}/{kind}", self._file)
         DonatePrompt(DATA_DIR / "donate_prompt.json").add_routes(self.app)
         r.add_static("/static", WEB_DIR)
@@ -83,7 +87,10 @@ class WebUI:
         in_ha = os.environ.get("SUPERVISOR_TOKEN") and not os.environ.get("REWIND_DEV")
         if in_ha and request.remote != INGRESS_ADDRESS:
             return web.Response(status=403, text="Open Rewind from the Home Assistant sidebar")
-        if request.method in ("POST", "DELETE") and request.content_type not in ("application/json", ""):
+        sending = request.content_type
+        if request.path == "/api/upload" and sending == "multipart/form-data":
+            pass  # a video, streamed to disk
+        elif request.method in ("POST", "DELETE") and sending not in ("application/json", ""):
             return web.Response(status=415, text="Send JSON")
         return await handler(request)
 
@@ -270,6 +277,9 @@ class WebUI:
         except HAClientError as e:
             return web.json_response({"services": [], "error": str(e)})
         names = sorted(f"notify.{name}" for name in (services or {}).get("notify", {}) if name != "send_message")
+        # The Telegram bot integration: clips as a video, straight to the bot's chat
+        if "send_video" in (services or {}).get("telegram_bot", {}):
+            names.insert(0, "telegram_bot")
         return web.json_response({"services": names})
 
     async def _notify_test(self, _request: web.Request) -> web.Response:
@@ -277,6 +287,84 @@ class WebUI:
             return web.json_response({"error": "Pick a notify service first"}, status=400)
         sent = await self.notifier.test()
         return web.json_response({"sent": sent, "error": self.notifier.last_error})
+
+    # ------------------------------------------------------------------
+    # Uploads
+    # ------------------------------------------------------------------
+    def _camera_for_upload(self, camera_id: str) -> tuple[str, str]:
+        """The name and platform of a camera an upload is linked to: one Home Assistant has, or
+        one that is only in the library any more."""
+        camera = self.recorder.cameras.get(camera_id)
+        if camera is not None:
+            own = self.settings.cameras.get(camera.id, {})
+            return own.get("name") or camera.name, camera.platform
+        last = (self.library.camera_summary().get(camera_id) or {}).get("last")
+        if last:
+            return last["camera"], last["platform"]
+        raise web.HTTPBadRequest(text="Pick one of the cameras")
+
+    async def _upload(self, request: web.Request) -> web.Response:
+        """A video file with the camera it belongs to: fields first, the file last."""
+        try:
+            reader = await request.multipart()
+        except (AssertionError, ValueError) as e:
+            raise web.HTTPBadRequest(text="Send the video as a form") from e
+        fields: dict[str, str] = {}
+        folder = self.recorder.upload_folder
+        target = None
+        try:
+            async for part in reader:
+                if part.name != "file":
+                    fields[part.name or ""] = (await part.text())[:600]
+                    continue
+                await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+                target = folder / f"{os.urandom(6).hex()}.part"
+                written, check_at = 0, 0
+                with target.open("wb") as handle:
+                    while chunk := await part.read_chunk(1024 * 1024):
+                        written += len(chunk)
+                        if written > MAX_UPLOAD_BYTES:
+                            raise web.HTTPRequestEntityTooLarge(max_size=MAX_UPLOAD_BYTES, actual_size=written)
+                        # Every 64 MB: is there still room on the disk?
+                        if written >= check_at:
+                            check_at = written + 64 * 1024 * 1024
+                            if not await asyncio.to_thread(self.recorder.has_room):
+                                raise web.HTTPInsufficientStorage(text=f"No room left in {self.recorder.storage}")
+                        await asyncio.to_thread(handle.write, chunk)
+                break
+            if target is None or not target.stat().st_size:
+                raise web.HTTPBadRequest(text="Pick a video file")
+            name, platform = await asyncio.to_thread(self._camera_for_upload, fields.get("camera_id", ""))
+            try:
+                ts = int(fields["ts"]) if fields.get("ts") else None
+                modified = int(fields["modified"]) if fields.get("modified") else None
+            except ValueError as e:
+                raise web.HTTPBadRequest(text="ts and modified must be numbers") from e
+            if ts is not None and not 0 < ts <= time.time() + 86400:
+                raise web.HTTPBadRequest(text="That date is in the future")
+            if modified is not None and not 946684800 <= modified <= time.time() + 86400:
+                modified = None
+            label = fields.get("label") if fields.get("label") in UPLOAD_LABELS else None
+            source, target = target, None  # add_upload removes it from here on
+            event_id = await self.recorder.add_upload(
+                source,
+                fields["camera_id"],
+                name,
+                platform,
+                ts=ts,
+                label=label,
+                note=fields.get("note", "").strip()[:500],
+                starred=fields.get("starred", "1") == "1",
+                modified=modified,
+            )
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        except web.HTTPException as e:
+            return web.json_response({"error": e.text or e.reason}, status=e.status)
+        finally:
+            if target is not None:
+                target.unlink(missing_ok=True)
+        return web.json_response({"event": await asyncio.to_thread(self.library.get, event_id)})
 
     async def _grab(self, request: web.Request) -> web.Response:
         result = await self.recorder.grab_last(request.match_info["id"])

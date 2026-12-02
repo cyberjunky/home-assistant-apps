@@ -72,6 +72,13 @@ An event waits up to 15 minutes for its clip (3 for a picture). What doesn't com
 - **Insights** — Events per day by what was seen (click a day for its timeline), a week of hours,
   what was seen, per camera, storage, and the battery levels over time.
 - **Star** an event to keep it: starred events are never cleaned up. A **note** is searchable.
+- **Upload** a video from elsewhere (a phone, the camera's own app, an old clip) with **Upload**
+  in the Library or **+ Upload** above the cameras. Pick the camera it belongs to, what it shows, a
+  note, and when it was recorded: left empty, that is the time written inside the video, else the
+  file's own date. It is starred by default, so the clean-up leaves it alone; without the star it
+  is cleaned up like any other event, by the date it was recorded (an old video goes at the next
+  clean-up). H.264 is kept as it is; anything else is converted like EZVIZ clips (Settings →
+  Storage). Uploads are at most 8 GB, and filter as **Uploaded** in the Library.
 
 ## Storage
 
@@ -105,6 +112,19 @@ Under **Settings → Notifications**, pick a notify service (your phone's compan
   Assistant's notifications, and are sent at most twice a day.
 
 **Send a test** shows how they look.
+
+Tapping a notification on the phone opens Rewind.
+
+**Telegram** gets the clip itself as a video (the picture when the clip is over Telegram's 50 MB,
+or for a ding or motion before the clip is there) and an **Open Rewind** button. Pick
+**Telegram bot (clips as video)** (the Telegram bot integration) or your `notify.telegram…`
+service. This needs:
+
+- The clips under **/media** (Settings → Storage): Home Assistant may send files from there
+  without any setup.
+- An **https** address for Home Assistant for the button: the external URL (Settings → System →
+  Network) or Home Assistant Cloud's remote address. Without one the message comes without
+  the button.
 
 ## For automations
 

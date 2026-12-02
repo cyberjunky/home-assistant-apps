@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- **Upload a video:** a clip from your phone, the camera's own app or anywhere else, linked to one of the cameras (**Upload** in the Library, **+ Upload** above the cameras). Choose what it shows, a note and when it was recorded (empty: the time inside the video, else the file's date). It is starred by default so the clean-up keeps it. H.264 is kept as it is; anything else is converted for the browser. Filter them as **Uploaded**.
+- **Notifications open Rewind:** tapping one on the phone now opens the app (the link pointed to a wrong address).
+- **Telegram gets the clip:** with the Telegram bot integration (**Telegram bot (clips as video)**) or a `notify.telegram…` service, a saved clip arrives as a video, a ding or motion with its picture, each with an **Open Rewind** button. Needs the clips under /media, and an https address for Home Assistant for the button (external URL or Home Assistant Cloud).
+
 ## 0.2.0
 
 **After updating:** for EZVIZ clips, install the custom [EZVIZ integration](https://github.com/cyberjunky/home-assistant-ezviz) (HACS), then choose per camera under Settings → Cameras. Nothing changes until you do.

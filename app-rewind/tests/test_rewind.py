@@ -218,6 +218,10 @@ class FakeWS:
             return DEVICES
         if kind == "get_states":
             return list(self.states.values())
+        if kind == "get_config":
+            return {"external_url": None, "internal_url": "http://192.168.1.2:8123"}
+        if kind == "cloud/status":
+            return {"remote_enabled": True, "remote_domain": "abc123.ui.nabu.casa"}
         if kind == "get_services":
             return {"notify": {"phone": {}}, "ezviz": {"save_clip": {}} if self.clip_service else {}}
         if kind == "call_service" and message["domain"] == "ezviz":
@@ -247,6 +251,9 @@ class FakeWS:
 
 
 class FakeClient:
+    async def app_slug(self):
+        return "1a2b3c4d_app-rewind"
+
     async def get_bytes(self, path, timeout=20):
         return b"\xff\xd8 a jpeg", "image/jpeg"
 
@@ -445,3 +452,164 @@ async def test_ezviz_clip_only_when_wanted(make_recorder, library):
     ws.clip_service = False
     await recorder.scan()
     assert not recorder.cameras["d-garden"].clip_service
+
+
+# ----------------------------------------------------------------------
+# Uploads
+# ----------------------------------------------------------------------
+def make_video(path: Path, *args: str) -> Path:
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10", "-t", "2",
+         "-pix_fmt", "yuv420p", *args, str(path)],
+        check=True,
+    )  # fmt: skip
+    return path
+
+
+def codec(path: Path) -> str:
+    return subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0",
+         str(path)],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+
+
+@needs_ffmpeg
+async def test_upload_h264_starred_and_kept(make_recorder, library, tmp_path):
+    """An H.264 file is only repacked, takes the time written inside it, and a star keeps it."""
+    recorder, _ws, settings = make_recorder()
+    source = make_video(tmp_path / "phone.mov", "-c:v", "libx264", "-metadata", "creation_time=2025-06-01T10:00:00Z")
+    event_id = await recorder.add_upload(source, "d-front", "Front door", "ring", note="The fox", modified=1)
+    event = library.get(event_id)
+    assert event["kind"] == "upload" and event["status"] == SAVED and event["starred"] == 1
+    assert event["ts"] == int(datetime(2025, 6, 1, 10, tzinfo=UTC).timestamp())
+    assert event["note"] == "The fox" and event["duration"] and event["thumb"] and event["sprite"]
+    storage = Path(settings.storage_path)
+    assert event["video"].startswith("front-door/2025-06-01/") and codec(storage / event["video"]) == "h264"
+    assert not source.exists()
+    assert [e["id"] for e in library.search(kinds=["upload"])] == [event_id]
+    # Over a year old, yet the clean-up leaves it alone
+    assert library.prune(storage, keep_days=30, max_bytes=1) == 0
+    library.update(event_id, starred=0)
+    assert library.prune(storage, keep_days=30, max_bytes=0) == 1
+
+
+@needs_ffmpeg
+async def test_upload_converts_and_refuses(make_recorder, library, tmp_path):
+    """Another codec is converted to H.264; without a time inside, the file's own date counts;
+    something that isn't a video is refused and removed."""
+    recorder, _ws, _settings = make_recorder()
+    source = make_video(tmp_path / "old.avi", "-c:v", "mpeg4")
+    event_id = await recorder.add_upload(
+        source, "d-garden", "Garden", "ezviz", label="human", starred=False, modified=1_700_000_000
+    )
+    event = library.get(event_id)
+    assert event["ts"] == 1_700_000_000 and event["label"] == "human" and event["starred"] == 0
+    assert codec(Path(recorder.storage) / event["video"]) == "h264"
+    junk = tmp_path / "notes.mp4"
+    junk.write_text("not a video")
+    with pytest.raises(ValueError):
+        await recorder.add_upload(junk, "d-garden", "Garden", "ezviz")
+    assert not junk.exists() and len(library.search()) == 1
+
+
+@needs_ffmpeg
+async def test_upload_endpoint(make_recorder, library, tmp_path):
+    """The form: fields first, then the file; an unknown camera is refused and leaves nothing."""
+    from aiohttp import FormData
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from src.webui import WebUI
+
+    recorder, ws, settings = make_recorder()
+    await recorder.connected()
+    webui = WebUI(0, Config(), ws, library, recorder, recorder.notifier, settings)
+    video = make_video(tmp_path / "clip.mp4", "-c:v", "libx264")
+
+    def form(camera_id):
+        data = FormData()
+        data.add_field("camera_id", camera_id)
+        data.add_field("ts", str(int(time.time()) - 3600))
+        data.add_field("starred", "1")
+        data.add_field("file", video.read_bytes(), filename="clip.mp4", content_type="video/mp4")
+        return data
+
+    async with TestClient(TestServer(webui.app)) as client:
+        answer = await client.post("/api/upload", data=form("d-nope"))
+        assert answer.status == 400 and "camera" in (await answer.json())["error"]
+        answer = await client.post("/api/upload", data=form("d-front"))
+        assert answer.status == 200, await answer.text()
+        event = (await answer.json())["event"]
+        assert event["camera"] == "Front door" and event["platform"] == "ring" and event["starred"] == 1
+        # Other posts still want JSON
+        answer = await client.post("/api/events/1", data=form("d-front"))
+        assert answer.status == 415
+    assert not list(recorder.upload_folder.glob("*"))
+    await recorder.close()
+
+
+# ----------------------------------------------------------------------
+# Notifications that open the app; Telegram gets the clip itself
+# ----------------------------------------------------------------------
+APP_PATH = "/hassio/ingress/1a2b3c4d_app-rewind"
+
+
+@needs_ffmpeg
+async def test_phone_notification_opens_the_app(make_recorder, library, clip_server):
+    recorder, ws, _settings = make_recorder(notify_service="notify.mobile_app_phone", notify_saved=True)
+    await recorder.connected()
+    ws.change("event.front_door_ding", iso(time.time()), {"event_type": "ring"})
+    ws.change("camera.front_door_last_recording", "idle", {"video_url": clip_server, "last_video_id": 1})
+    await settle(recorder)
+    ding, saved = [c["service_data"] for c in ws.services("notify")]
+    assert ding["data"]["url"] == APP_PATH and ding["data"]["clickAction"] == APP_PATH
+    assert saved["message"] == "Clip saved: someone rang the doorbell" and saved["data"]["url"] == APP_PATH
+    await recorder.close()
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("service", ["telegram_bot", "notify.telegram"])
+async def test_telegram_gets_the_clip_and_a_button(make_recorder, library, clip_server, tmp_path, monkeypatch, service):
+    """Under /media Home Assistant may read the files: the ding's picture and then the clip go as
+    files, with a button to Rewind at Home Assistant's https address (here Nabu Casa's)."""
+    monkeypatch.setattr("src.notify.MEDIA_ROOT", tmp_path / "media")
+    recorder, ws, settings = make_recorder(notify_service=service, notify_saved=True)
+    await recorder.connected()
+    ws.change("event.front_door_ding", iso(time.time()), {"event_type": "ring"})
+    ws.change("camera.front_door_last_recording", "idle", {"video_url": clip_server, "last_video_id": 2})
+    await settle(recorder)
+    button = [f"Open Rewind:https://abc123.ui.nabu.casa{APP_PATH}"]
+    [event] = library.search()
+    video = Path(settings.storage_path) / event["video"]
+    picture = Path(settings.storage_path) / ".notify" / "front-door.jpg"
+    assert picture.read_bytes() == b"\xff\xd8 a jpeg"
+    if service == "telegram_bot":
+        ding, saved = ws.services("telegram_bot")
+        assert ding["service"] == "send_photo" and ding["service_data"]["file"] == str(picture)
+        assert ding["service_data"]["caption"] == "Front door\nSomeone rang the doorbell"
+        assert saved["service"] == "send_video" and saved["service_data"]["file"] == str(video)
+        assert saved["service_data"]["inline_keyboard"] == button
+    else:
+        ding, saved = [c["service_data"] for c in ws.services("notify")]
+        assert ding["data"]["photo"]["file"] == str(picture) and ding["data"]["inline_keyboard"] == button
+        assert saved["data"]["video"] == {
+            "file": str(video),
+            "caption": "Front door\nClip saved: someone rang the doorbell",
+        }
+        assert "url" not in saved["data"]  # the phone's keys mean nothing to Telegram
+    await recorder.close()
+
+
+async def test_telegram_without_https_or_media(make_recorder, monkeypatch):
+    """No https address: no button; files outside /media: just the text."""
+    recorder, ws, _settings = make_recorder(notify_service="telegram_bot")
+    recorder.notifier.app_path = APP_PATH
+
+    async def no_cloud(message, timeout=30):
+        ws.calls.append(message)
+        return {"internal_url": "http://192.168.1.2:8123"} if message["type"] == "get_config" else None
+
+    monkeypatch.setattr(ws, "call", no_cloud)
+    await recorder.notifier.test()
+    [call] = ws.services("telegram_bot")
+    assert call["service"] == "send_message" and "inline_keyboard" not in call["service_data"]
