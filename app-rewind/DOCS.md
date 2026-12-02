@@ -68,7 +68,8 @@ An event waits up to 15 minutes for its clip (3 for a picture). What doesn't com
   and next, space play and pause, `s` star, Delete delete.
 - **Library** — Everything, newest first, grouped by day. Search the camera, what was seen and your
   notes; filter by kind, camera, dates, starred, or clips only. Move over a thumbnail to run
-  through the clip; click it to play it in the recorder.
+  through the clip; click it to play it in the recorder. **Select** picks several to delete them
+  together: tap the cards (shift-click for a range), **Select day**, or **Select all shown**.
 - **Insights** — Events per day by what was seen (click a day for its timeline), a week of hours,
   what was seen, per camera, storage, and the battery levels over time.
 - **Star** an event to keep it: starred events are never cleaned up. A **note** is searchable.

@@ -548,6 +548,18 @@ async def test_upload_endpoint(make_recorder, library, tmp_path):
         answer = await client.delete(f"/api/events/{event['id']}", skip_auto_headers=["Content-Type"])
         assert answer.status == 200 and (await answer.json())["deleted"]
         assert library.get(event["id"]) is None
+        # Several at once, with their files; unknown ids are skipped
+        now = int(time.time())
+        ids = [library.add("d-front", "Front door", "ring", "motion", now - n * 60, SAVED) for n in range(3)]
+        thumb = Path(settings.storage_path) / "thumb.jpg"
+        thumb.write_bytes(b"jpeg")
+        library.update(ids[0], thumb="thumb.jpg")
+        answer = await client.post("/api/events/delete", json={"ids": [*ids[:2], 999999]})
+        assert answer.status == 200 and (await answer.json())["deleted"] == 2
+        assert library.get(ids[0]) is None and library.get(ids[1]) is None and library.get(ids[2])
+        assert not thumb.exists()
+        for bad in ({"ids": []}, {"ids": ["x"]}, {"ids": 3}):
+            assert (await client.post("/api/events/delete", json=bad)).status == 400
     assert not list(recorder.upload_folder.glob("*"))
     await recorder.close()
 

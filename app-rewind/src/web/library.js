@@ -1,7 +1,7 @@
 // Rewind - Library view: search everything, grouped by day.
 'use strict';
 
-const lib = {kinds: new Set(), starred: false, clips: false, events: [], loadedFor: null};
+const lib = {kinds: new Set(), starred: false, clips: false, events: [], loadedFor: null, selecting: false, picked: new Set(), anchor: null};
 const LIB_KINDS = [
     {key: 'ding', label: 'Ding'}, {key: 'human', label: 'Person'}, {key: 'moving_vehicle', label: 'Vehicle'},
     {key: 'package_delivery', label: 'Package'}, {key: 'motion', label: 'Motion'}, {key: 'recording', label: 'Other'},
@@ -63,18 +63,104 @@ function renderLibrary() {
     let html = '';
     days.forEach((events, day) => {
         const dings = events.filter(e => e.kind === 'ding').length;
-        html += `<div class="day-head">${escapeHtml(dayTitle(day))}<small>${num(events.length)} event${events.length === 1 ? '' : 's'}${dings ? ` · ${num(dings)} ding${dings === 1 ? '' : 's'}` : ''}</small></div>
-            <div class="cards">${events.map(e => cardHtml(e)).join('')}</div>`;
+        const pick = lib.selecting ? `<button type="button" class="day-pick" data-day="${day}">${events.every(e => lib.picked.has(e.id)) ? 'Unselect day' : 'Select day'}</button>` : '';
+        html += `<div class="day-head">${escapeHtml(dayTitle(day))}<small>${num(events.length)} event${events.length === 1 ? '' : 's'}${dings ? ` · ${num(dings)} ding${dings === 1 ? '' : 's'}` : ''}</small>${pick}</div>
+            <div class="cards">${events.map(e => cardHtml(e, lib.selecting && lib.picked.has(e.id))).join('')}</div>`;
     });
     el.innerHTML = html;
-    bindScrub(el);
+    el.classList.toggle('selecting', lib.selecting);
+    if (!lib.selecting) bindScrub(el);
+    renderSelection();
 }
 
 document.getElementById('library').addEventListener('click', ev => {
+    const dayPick = ev.target.closest('.day-pick');
+    if (dayPick) {
+        const events = lib.events.filter(e => isoDay(new Date(e.ts * 1000)) === dayPick.dataset.day);
+        const all = events.every(e => lib.picked.has(e.id));
+        events.forEach(e => { if (all) lib.picked.delete(e.id); else lib.picked.add(e.id); });
+        renderLibrary();
+        return;
+    }
     const card = ev.target.closest('.card');
     if (!card) return;
+    const id = Number(card.dataset.id);
+    if (lib.selecting) {
+        pickCard(id, ev.shiftKey);
+        return;
+    }
     switchTab('recorder');
-    openEvent(Number(card.dataset.id), true);
+    openEvent(id, true);
+});
+
+// ---------- Selecting several to delete them together ----------
+function setSelecting(on) {
+    lib.selecting = on;
+    if (!on) { lib.picked.clear(); lib.anchor = null; }
+    document.getElementById('lib-select').classList.toggle('active', on);
+    renderLibrary();
+}
+
+function pickCard(id, range) {
+    const ids = lib.events.map(e => e.id);
+    if (range && lib.anchor !== null && ids.includes(lib.anchor)) {
+        // Shift: everything from the last card picked to this one, the same way as that one
+        const [a, b] = [ids.indexOf(lib.anchor), ids.indexOf(id)].sort((x, y) => x - y);
+        const on = lib.picked.has(lib.anchor);
+        ids.slice(a, b + 1).forEach(i => { if (on) lib.picked.add(i); else lib.picked.delete(i); });
+    } else {
+        if (lib.picked.has(id)) lib.picked.delete(id); else lib.picked.add(id);
+        lib.anchor = id;
+    }
+    renderLibrary();
+}
+
+function selectShown() {
+    lib.events.forEach(e => lib.picked.add(e.id));
+    renderLibrary();
+}
+
+function clearSelection() {
+    lib.picked.clear();
+    lib.anchor = null;
+    renderLibrary();
+}
+
+function renderSelection() {
+    // Only what is still shown counts (a filter change can hide picked ones)
+    const shown = new Set(lib.events.map(e => e.id));
+    [...lib.picked].forEach(id => { if (!shown.has(id)) lib.picked.delete(id); });
+    document.getElementById('lib-selbar').hidden = !lib.selecting;
+    const n = lib.picked.size;
+    document.getElementById('lib-selcount').textContent = n ? `${num(n)} selected` : 'Nothing selected';
+    document.getElementById('lib-delete').disabled = !n;
+}
+
+async function deleteSelected() {
+    const picked = lib.events.filter(e => lib.picked.has(e.id));
+    if (!picked.length) return;
+    const starred = picked.filter(e => e.starred).length;
+    const what = `${num(picked.length)} event${picked.length === 1 ? '' : 's'}`;
+    const note = starred ? `\n\n${num(starred)} of them ${starred === 1 ? 'is' : 'are'} starred.` : '';
+    if (!confirm(`Delete ${what}, with their clips and pictures?${note}`)) return;
+    const button = document.getElementById('lib-delete');
+    button.disabled = true;
+    try {
+        const data = await api('events/delete', {body: {ids: picked.map(e => e.id)}});
+        toast(`Deleted ${num(data.deleted)} event${data.deleted === 1 ? '' : 's'}`, 'success');
+        lib.picked.clear();
+        lib.anchor = null;
+        if (rec.current && picked.some(e => e.id === rec.current.id)) clearPlayer();
+        await loadLibrary();
+        loadStatus();
+    } catch (e) {
+        toast(e.message, 'error');
+        renderSelection();
+    }
+}
+
+document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && lib.selecting && app.tab === 'library' && !document.querySelector('dialog[open]')) setSelecting(false);
 });
 
 function libSearchSoon() {

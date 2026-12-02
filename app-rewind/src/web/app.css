@@ -375,6 +375,15 @@ a { color: var(--primary-color); }
 .day-head small { color: var(--secondary-text-color); font-weight: 400; font-size: 12px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .more { text-align: center; margin-top: 16px; }
+/* Library selection: a check on every card, filled when picked */
+.selbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 14px; padding: 8px 10px; border-radius: 6px; background: var(--ha-card-background); border: 1px solid var(--primary-color); }
+.selbar #lib-selcount { font-weight: 600; }
+.selbar .hint { color: var(--secondary-text-color); font-size: 12px; margin-right: auto; }
+#lib-select.active { border-color: var(--primary-color); color: var(--primary-color); }
+.selecting .card .pic::after { content: ''; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,0.35); box-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+.selecting .card.sel .pic::after { content: '✓'; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 15px; background: var(--primary-color); border-color: var(--primary-color); }
+.selecting .card .scrub { display: none; }
+.day-head .day-pick { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--primary-color); background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 12px; }
 
 /* ---------- Insights & Settings ---------- */
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }

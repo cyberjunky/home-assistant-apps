@@ -100,7 +100,16 @@
                             <button type="button" class="tab chip" id="lib-clips" onclick="toggleLibFlag('clips')">Clips only</button>
                         </div>
                         <span id="lib-count" class="range-text"></span>
+                        <button type="button" class="btn" id="lib-select" onclick="setSelecting(!lib.selecting)" title="Pick events to delete them together">Select</button>
                         <button type="button" class="btn btn-primary" onclick="openUpload()" title="Upload a video and link it to a camera">Upload</button>
+                    </div>
+                    <div id="lib-selbar" class="selbar" hidden>
+                        <span id="lib-selcount">Nothing selected</span>
+                        <span class="hint">Tap to pick · shift-click for a range</span>
+                        <button type="button" class="btn" onclick="selectShown()">Select all shown</button>
+                        <button type="button" class="btn" onclick="clearSelection()">Clear</button>
+                        <button type="button" class="btn btn-danger" id="lib-delete" onclick="deleteSelected()" disabled>Delete</button>
+                        <button type="button" class="btn" onclick="setSelecting(false)">Done</button>
                     </div>
                     <div id="library"></div>
                     <div class="more"><button type="button" class="btn" id="lib-more" onclick="loadLibrary(true)" hidden>Show older</button></div>

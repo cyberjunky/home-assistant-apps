@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- **Large uploads work:** an upload over 16 MB gave HTTP 413; it now streams straight through to the app.
+- **Delete several at once:** **Select** in the Library, tap the events (shift-click for a range, or a whole day, or all shown) and delete them together. The question says how many of them are starred.
+
 ## 0.2.3
 
 - **Notifications open Rewind, for real:** tapping one landed on the dashboard (Home Assistant opens apps at a new address). A saved clip's notification, and its Telegram button, now open Rewind at that clip.

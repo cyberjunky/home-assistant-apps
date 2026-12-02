@@ -1,5 +1,5 @@
 name: Rewind
-version: "0.2.3"
+version: "0.2.4"
 slug: app-rewind
 description: "A recorder for your doorbell and cameras: every ding and motion from Ring and EZVIZ saved as a clip, with a timeline, a searchable library and history charts"
 url: "https://github.com/cyberjunky/home-assistant-apps/tree/main/app-rewind"
@@ -10,6 +10,9 @@ arch:
 # Prebuilt by the repository Builder workflow; bump `version` to publish a new image
 image: "ghcr.io/cyberjunky/app-rewind"
 ingress: true
+# Uploads go straight through to the app; without it the Supervisor reads the whole request
+# first and refuses anything over 16 MB (HTTP 413)
+ingress_stream: true
 panel_icon: mdi:history
 panel_title: Rewind
 # The camera and event entities, their devices, and the recordings and pictures behind them
