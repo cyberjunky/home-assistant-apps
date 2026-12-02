@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4
+
+**After updating:** nothing to do.
+
+- **A paused NerdOS miner stays paused on screen:** NerdOS says whether it is paused only in its v2 dashboard, the largest request. On a weak Wi-Fi link that request fails now and then, and the miner then showed as mining, so its Mining switch flipped back to on seconds after it was turned off. The last known pause state is now kept until the dashboard answers again.
+
 ## 0.2.3
 
 - **No more shutdowns instead of pauses (NerdOS):** NerdOS says it can pause only in its v2 dashboard. When that one request failed in the poll before a switch-off, the app took the miner for the C++ firmware and shut it down instead of pausing it, which only a restart undoes. NerdOS is now also recognised by its version, so the switch always pauses it.

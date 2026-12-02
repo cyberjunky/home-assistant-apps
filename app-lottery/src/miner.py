@@ -314,6 +314,8 @@ class Miner:
         self.last_seen: float | None = None
         self.error = ""
         self._dashboard: bool | None = None
+        # NerdOS's last pause state, for polls whose dashboard request failed
+        self._mining_state: str | None = None
         # The live log (/api/ws): None until a log was opened, then whether the firmware has one
         self.log_supported: bool | None = None
         self._wake = asyncio.Event()
@@ -428,12 +430,17 @@ class Miner:
                         system = dashboard.get("system")
                         if isinstance(system, dict) and isinstance(system.get("miningState"), str):
                             info["miningState"] = system["miningState"]
+                            self._mining_state = info["miningState"]
                         # NerdOS's coinbase check
                         if isinstance(dashboard.get("coinbase"), dict):
                             info["coinbase"] = dashboard["coinbase"]
                             stratum = dashboard.get("stratum")
                             if isinstance(stratum, dict) and isinstance(stratum.get("pools"), list):
                                 info["dashboardPools"] = stratum["pools"]
+            # A failed dashboard request (a weak Wi-Fi link) says nothing about the pause: keep the
+            # last state instead of showing a paused miner as mining
+            if "miningState" not in info and self._mining_state is not None:
+                info["miningState"] = self._mining_state
         except MinerError as e:
             if self.connected or (self.last_seen is None and not self.error):
                 logger.info(f"{self.name}: unreachable, probably switched off: {e}")

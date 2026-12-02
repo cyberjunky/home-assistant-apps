@@ -270,6 +270,27 @@ async def test_nerdos_restarts_after_a_shutdown(database):
         await server.close()
 
 
+async def test_nerdos_stays_paused_when_its_dashboard_fails(database):
+    fake = Fake("nerdos")
+    fake.paused = True
+    server = await served(fake)
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}"), 15, database)
+    try:
+        async with aiohttp.ClientSession() as session:
+            await miner.poll(session)
+            assert miner.values["mining"] is False
+
+            # A weak Wi-Fi link: the dashboard request fails, the system info still comes
+            async def no_dashboard(session):
+                raise MinerError("timeout")
+
+            miner._get_dashboard = no_dashboard
+            await miner.poll(session)
+            assert miner.values["mining"] is False and miner.pause_mode == "pause"
+    finally:
+        await server.close()
+
+
 def test_nerdos_pauses_without_its_dashboard():
     # A poll whose dashboard request failed has no miningState: still NerdOS, by its version
     info = {"deviceModel": "NerdQAxe+", "version": "v2.0.0-beta.2", "shutdown": False}
