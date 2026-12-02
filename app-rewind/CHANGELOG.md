@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- **Notifications open Rewind, for real:** tapping one landed on the dashboard (Home Assistant opens apps at a new address). A saved clip's notification, and its Telegram button, now open Rewind at that clip.
+
 ## 0.2.2
 
 - **Deleting works again:** deleting an event gave HTTP 415.
