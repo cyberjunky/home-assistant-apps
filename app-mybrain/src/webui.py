@@ -14,10 +14,11 @@ import os
 import re
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from aiohttp import web
 
-from . import classify, urls
+from . import classify, files, urls
 from .brain import Brain
 from .config import APP_VERSION, DATA_DIR, Config
 from .donate import DonatePrompt
@@ -108,8 +109,10 @@ class WebUI:
         add("/api/mindmap", self._mind_map)
         add("/api/export.csv", self._export_csv)
         add("/thumbs/{name}", self._thumb)
+        add("/files/{id}", self._file)
         post = self.app.router.add_post
         post("/api/add", self._add)
+        post("/api/upload", self._upload)
         post("/api/item", self._edit)
         post("/api/item/open", self._open)
         post("/api/item/again", self._again)
@@ -278,6 +281,30 @@ class WebUI:
         # The name changes when the picture does, so it may be cached for good
         return web.FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
+    async def _file(self, request: web.Request) -> web.StreamResponse:
+        """A saved file, for whoever may see its item. ?download=1 saves it instead of showing it."""
+        item = await asyncio.to_thread(self.store.get, self._int(request.match_info["id"], 0))
+        if not item or not Store.visible(item, self._who(request)):
+            raise web.HTTPNotFound()
+        path = await asyncio.to_thread(self.brain.file_path, item)
+        if not path:
+            raise web.HTTPNotFound()
+        extra = item.get("extra") or {}
+        name = extra.get("file_name") or item.get("title") or path.name
+        content_type, inline = files.how_to_send(name, extra.get("file_type") or "")
+        if request.query.get("download") == "1":
+            inline = False
+        headers = {
+            "Content-Type": content_type,
+            "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=3600",
+        }
+        if content_type != "application/pdf":
+            # Served from Home Assistant's own address: nothing in it may run. (Chrome shows no PDF in a sandbox.)
+            headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'"
+        return web.FileResponse(path, headers=headers)
+
     # ------------------------------------------------------------------
     # Changes: only from Home Assistant's signed-in ingress, as JSON
     # ------------------------------------------------------------------
@@ -307,6 +334,47 @@ class WebUI:
         if not text.strip():
             return web.json_response({"error": "Paste a link or type a note"}, status=400)
         ids = await self.brain.add(text=text, via="add", owner=self._who(request))
+        return web.json_response({"ok": True, "ids": ids})
+
+    async def _upload(self, request: web.Request) -> web.Response:
+        """Files from the Add dialog, streamed to disk: the note first, then one or more files.
+
+        The page sends its own header with it; another site's page can't without the browser asking first."""
+        if request.headers.get("X-MyBrain-Upload") != "1" or request.content_type != "multipart/form-data":
+            raise web.HTTPUnsupportedMediaType(text="Send the files from the MyBrain page")
+        try:
+            reader = await request.multipart()
+        except (AssertionError, ValueError) as e:
+            raise web.HTTPBadRequest(text="Send the files as a form") from e
+        owner = self._who(request)
+        note = ""
+        ids: list[int] = []
+        folder = self.brain.files_dir
+        async for part in reader:
+            if part.name == "note":
+                note = (await part.text())[:50000]
+                continue
+            if part.name != "file":
+                await part.release()
+                continue
+            await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+            upload = folder / f"{os.urandom(6).hex()}.part"
+            try:
+                written = 0
+                with upload.open("wb") as handle:
+                    while chunk := await part.read_chunk(1024 * 1024):
+                        written += len(chunk)
+                        if written > files.MAX_FILE_BYTES:
+                            raise web.HTTPRequestEntityTooLarge(max_size=files.MAX_FILE_BYTES, actual_size=written)
+                        await asyncio.to_thread(handle.write, chunk)
+                if not written:
+                    continue
+                sent_type = part.headers.get("Content-Type", "")
+                ids.append(await self.brain.add_file(upload, part.filename or "", sent_type, note, owner=owner))
+            finally:
+                upload.unlink(missing_ok=True)  # gone already when it was saved
+        if not ids:
+            return web.json_response({"error": "Pick a file"}, status=400)
         return web.json_response({"ok": True, "ids": ids})
 
     async def _edit(self, request: web.Request) -> web.Response:

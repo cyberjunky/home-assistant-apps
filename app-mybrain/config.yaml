@@ -1,5 +1,5 @@
 name: MyBrain
-version: "0.1.9"
+version: "0.1.10"
 slug: app-mybrain
 description: "Share links and notes from your phone in two taps; they are read, sorted and kept searchable, with an inbox and a dashboard so nothing saved gets forgotten"
 url: "https://github.com/cyberjunky/home-assistant-apps/tree/main/app-mybrain"
@@ -10,6 +10,8 @@ arch:
 # Prebuilt by the repository Builder workflow; bump `version` to publish a new image
 image: "ghcr.io/cyberjunky/app-mybrain"
 ingress: true
+# Files from the Add dialog are streamed, so one can be larger than ingress' 16 MB
+ingress_stream: true
 panel_icon: mdi:brain
 panel_title: MyBrain
 # Everyone in the household has their own MyBrain, so the panel is not for administrators only

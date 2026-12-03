@@ -5,7 +5,7 @@ const SOURCE_COLORS = {
     instagram: '#d62976', facebook: '#1877f2', linkedin: '#0a66c2', tiktok: '#25f4ee', wikipedia: '#8a96a3',
     medium: '#3e8e41', substack: '#ff6719', stackoverflow: '#f48024', shop: '#f5a524', forum: '#18bcf2',
     docs: '#18bcf2', spotify: '#1db954', maps: '#34a853', keep: '#fbbc04', email: '#ea4335',
-    whatsapp: '#25d366', telegram: '#29a9eb', web: '#4c8dff', note: '#2bb3a3',
+    whatsapp: '#25d366', telegram: '#29a9eb', web: '#4c8dff', note: '#2bb3a3', file: '#7a6ff0',
 };
 const PURPOSES = {
     read: ['📖', 'To read'], watch: ['▶', 'To watch'], listen: ['🎧', 'To listen'], buy: ['🛒', 'To buy'],
@@ -29,6 +29,7 @@ function savedHow(via, item) {
         return 'shared to Home Assistant';
     }
     if (via === 'add') return 'added with + Add';
+    if (via === 'upload') return 'uploaded with + Add';
     if (via === 'copy') return 'copied to yours';
     return via || '';
 }
@@ -60,7 +61,7 @@ const itemCache = new Map();
 
 function thumbHtml(item, cls) {
     if (item.image) return `<img class="${cls || ''}" src="thumbs/${encodeURIComponent(item.image)}" alt="" loading="lazy">`;
-    const letter = item.kind === 'note' ? '✎' : item.source !== 'web' ? sourceName(item.source)[0] : (item.site || '?')[0].toUpperCase();
+    const letter = item.kind === 'note' ? '✎' : item.kind === 'file' ? '📎' : item.source !== 'web' ? sourceName(item.source)[0] : (item.site || '?')[0].toUpperCase();
     return `<div class="ph ${cls || ''}" style="--src:${sourceColor(item.source)}"><span>${escapeHtml(letter)}</span></div>`;
 }
 
@@ -263,10 +264,12 @@ function renderSheet() {
     const link = item.url ? `<a class="open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" data-open>${escapeHtml(item.url.replace(/^https?:\/\//, '').slice(0, 90))} ↗</a>` : '';
     const extra = item.extra || {};
     const mine = item.mine;
+    const file = item.kind === 'file' ? fileView(item) : '';
     const facts = [
         !mine ? ['Saved by', `👤 ${escapeHtml(item.owner_name || nameOf(item.owner))}`] : null,
         ['Source', `<span class="src-dot" style="background:${sourceColor(item.source)}"></span>${escapeHtml(sourceName(item.source))}${item.detail ? ' · ' + escapeHtml(item.detail) : ''}`],
         item.author ? ['By', escapeHtml(item.author)] : null,
+        extra.file_name ? ['File', `${escapeHtml(extra.file_name)} <span class="muted">(${escapeHtml(fmtBytes(extra.file_size || 0))}, ${escapeHtml(extra.file_type || '')})</span>`] : null,
         item.site ? ['Site', escapeHtml(extra.site_name || item.site)] : null,
         ['Saved', `${fmtDateTime(item.created_at)} <span class="muted">(${fmtAge(item.created_at)}, ${escapeHtml(savedHow(item.via, item))})</span>`],
         item.shares > 1 ? ['Saved', `${item.shares} times`] : null,
@@ -287,7 +290,7 @@ function renderSheet() {
                 <button class="modal-close" data-close aria-label="Close">✕</button>
             </div>
             <div class="sheet-body">
-                ${item.image ? `<a class="sheet-media" href="${escapeHtml(item.url || '#')}" target="_blank" rel="noopener noreferrer" data-open>${thumbHtml(item)}</a>` : ''}
+                ${file || (item.image ? `<a class="sheet-media" href="${escapeHtml(item.url || '#')}" target="_blank" rel="noopener noreferrer" data-open>${thumbHtml(item)}</a>` : '')}
                 ${link}
                 ${item.summary ? `<p class="summary">${escapeHtml(item.summary)}</p>` : ''}
                 ${mine ? `<div class="form-grid">
@@ -303,12 +306,13 @@ function renderSheet() {
                 <h3>Your note</h3>
                 <textarea class="input note-edit" data-field="note" rows="3" placeholder="Why did you save this?">${escapeHtml(item.note || '')}</textarea>`
                 : `<div class="badges"><span class="badge cat">${escapeHtml(item.category)}</span><span class="purpose">${purposeIcon(item.purpose)} ${escapeHtml(purposeLabel(item.purpose))}</span>${dateBadges(item)}${tagChips(item, 8)}</div>
-                ${item.note ? `<h3>${escapeHtml(item.owner_name || nameOf(item.owner))}'s note</h3><p>${escapeHtml(item.note)}</p>` : ''}
+                ${item.note ? `<h3>${escapeHtml(item.owner_name || nameOf(item.owner))}'s note</h3><p class="own-text">${escapeHtml(item.note)}</p>` : ''}
                 <div class="detail-actions"><button class="btn btn-primary btn-small" data-copy>+ Save to my MyBrain</button></div>`}
                 ${item.description && item.description !== item.summary ? `<h3>From the page</h3><p class="desc">${escapeHtml(item.description)}</p>` : ''}
                 <h3>Details</h3>
                 <div class="facts">${facts.map(([l, v]) => infoRow(l, v)).join('')}</div>
-                ${item.text ? `<details class="saved-text"><summary>Saved text of the page <span class="muted">(${num(item.text.length)} characters, searchable)</span></summary><div class="page-text">${escapeHtml(item.text).replace(/\n\n/g, '<br><br>')}</div></details>` : ''}
+                ${item.text && item.kind === 'file' ? `<details class="saved-text"><summary>Text of the file <span class="muted">(${num(item.text.length)} characters, searchable)</span></summary><pre class="page-text file-text">${escapeHtml(item.text)}</pre></details>` : ''}
+                ${item.text && item.kind !== 'file' ? `<details class="saved-text"><summary>Saved text of the page <span class="muted">(${num(item.text.length)} characters, searchable)</span></summary><div class="page-text">${escapeHtml(item.text).replace(/\n\n/g, '<br><br>')}</div></details>` : ''}
                 ${mine ? `<div class="detail-actions">
                     ${item.kind === 'link' ? '<button class="btn btn-small" data-again="refetch" title="Read the page again: title, picture and text">⟳ Read again</button>' : ''}
                     <button class="btn btn-small" data-again="resort" title="Sort it again${s.ai.entity ? ' with ' + escapeHtml(s.ai.entity) : ' by the rules'}">✦ Sort again</button>
@@ -320,6 +324,36 @@ function renderSheet() {
         </aside>
     </div>`;
     bindSheet();
+}
+
+// A saved file in the sheet: the picture, video or sound itself, and buttons to open or download it
+function fileView(item) {
+    const extra = item.extra || {};
+    const type = extra.file_type || '';
+    const src = `files/${item.id}`;
+    let media = '';
+    if (/^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(type)) {
+        media = `<a class="file-media" href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${escapeHtml(extra.file_name || '')}"></a>`;
+    } else if (/^video\//.test(type)) {
+        media = `<video class="file-media" src="${src}" controls preload="metadata" playsinline></video>`;
+    } else if (/^audio\//.test(type)) {
+        media = `<audio class="file-audio" src="${src}" controls preload="metadata"></audio>`;
+    }
+    return `${media}<div class="file-line">
+        <span class="file-name">📎 ${escapeHtml(extra.file_name || item.title || 'file')}</span>
+        <span class="muted">${escapeHtml(fmtBytes(extra.file_size || 0))}</span>
+        <span class="spacer"></span>
+        <a class="btn btn-small" href="${src}" target="_blank" rel="noopener">Open ↗</a>
+        <a class="btn btn-small" href="${src}?download=1" download>⤓ Download</a>
+    </div>`;
+}
+
+function fmtBytes(n) {
+    if (n < 1024) return `${n} bytes`;
+    const units = ['KB', 'MB', 'GB'];
+    let i = -1;
+    do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+    return `${n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
 }
 
 function dateField(name, value) {
@@ -452,33 +486,107 @@ function openAdd(prefill) {
                 <div class="modal-head"><span>Save to MyBrain</span><button class="modal-close" data-close aria-label="Close">✕</button></div>
                 <div class="modal-body">
                     <textarea class="input" id="add-text" rows="5" placeholder="Paste a link, several links, or type a note…">${escapeHtml(prefill || '')}</textarea>
-                    <div class="muted add-hint">Every link becomes an item of its own; the text around it becomes its note. From your phone: share to the Home Assistant app.</div>
+                    <div class="add-files" id="add-files" hidden></div>
+                    <div class="muted add-hint" id="add-hint"></div>
                 </div>
-                <div class="modal-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="add-save">Save</button></div>
+                <div class="modal-foot">
+                    <label class="btn" title="Photos, PDFs, code, any file up to ${MAX_FILE_MB} MB">📎 Files<input type="file" id="add-file" multiple hidden></label>
+                    <span class="spacer"></span>
+                    <button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="add-save">Save</button>
+                </div>
             </div>
         </div>`;
     const text = root.querySelector('#add-text');
-    const close = () => { root.innerHTML = ''; };
+    const picker = root.querySelector('#add-file');
+    const list = root.querySelector('#add-files');
+    const hint = root.querySelector('#add-hint');
+    const saveButton = root.querySelector('#add-save');
+    const chosen = [];
+    let busy = null;
+    const close = () => { if (busy) busy.abort(); root.innerHTML = ''; };
+
+    const draw = () => {
+        list.hidden = !chosen.length;
+        list.innerHTML = chosen.map((f, i) => `<div class="add-file"><span class="name">📎 ${escapeHtml(f.name)}</span><span class="muted">${escapeHtml(fmtBytes(f.size))}</span><button type="button" class="btn btn-small" data-unpick="${i}" aria-label="Remove ${escapeHtml(f.name)}">✕</button></div>`).join('');
+        hint.textContent = chosen.length
+            ? `Every file becomes an item of its own; the text above becomes its note.`
+            : 'Every link becomes an item of its own; the text around it becomes its note. From your phone: share a link or text to the Home Assistant app, or open MyBrain there and pick 📎 Files.';
+    };
+    const pick = (fileList) => {
+        for (const f of fileList) {
+            if (f.size > MAX_FILE_MB * 1024 * 1024) { toast(`${f.name} is larger than ${MAX_FILE_MB} MB`); continue; }
+            chosen.push(f);
+        }
+        draw();
+    };
+    draw();
+    picker.addEventListener('change', () => { pick(picker.files); picker.value = ''; });
+    list.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-unpick]');
+        if (b) { chosen.splice(Number(b.dataset.unpick), 1); draw(); }
+    });
+    const modal = root.querySelector('.add-modal');
+    modal.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); modal.classList.add('drop'); } });
+    modal.addEventListener('dragleave', (e) => { if (!modal.contains(e.relatedTarget)) modal.classList.remove('drop'); });
+    modal.addEventListener('drop', (e) => {
+        modal.classList.remove('drop');
+        if (e.dataTransfer.files.length) { e.preventDefault(); pick(e.dataTransfer.files); }
+    });
+    // A pasted screenshot or file is a file; pasted text stays text
+    text.addEventListener('paste', (e) => {
+        const pasted = [...(e.clipboardData || {}).files || []];
+        if (pasted.length) { e.preventDefault(); pick(pasted.map((f, i) => f.name && f.name !== 'image.png' ? f : new File([f], `pasted-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}${i ? '-' + i : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, {type: f.type}))); }
+    });
     root.querySelector('.modal-overlay').addEventListener('click', (e) => {
         if (e.target.classList.contains('modal-overlay') || e.target.hasAttribute('data-close')) close();
     });
+
+    const upload = () => new Promise((resolve, reject) => {
+        const form = new FormData();
+        form.append('note', text.value);  // first: the server reads the note before the files
+        for (const f of chosen) form.append('file', f, f.name);
+        const xhr = new XMLHttpRequest();
+        busy = xhr;
+        xhr.open('POST', 'api/upload');
+        xhr.setRequestHeader('X-MyBrain-Upload', '1');
+        xhr.upload.addEventListener('progress', (e) => {
+            if (e.lengthComputable) saveButton.textContent = `Uploading ${Math.round(e.loaded / e.total * 100)}%`;
+        });
+        xhr.addEventListener('load', () => {
+            let body = {};
+            try { body = JSON.parse(xhr.responseText); } catch (_) { /* not JSON */ }
+            if (xhr.status === 200) resolve(body);
+            else reject(new Error(body.error || (xhr.status === 413 ? `A file is larger than ${MAX_FILE_MB} MB` : xhr.responseText || `Upload failed (${xhr.status})`)));
+        });
+        xhr.addEventListener('error', () => reject(new Error('Upload failed: no connection')));
+        xhr.addEventListener('abort', () => reject(new Error('Upload stopped')));
+        xhr.send(form);
+    });
+
     const save = async () => {
-        if (!text.value.trim()) return;
+        if (busy || (!chosen.length && !text.value.trim())) return;
+        saveButton.disabled = true;
         try {
-            const result = await apiPost('add', {text: text.value});
-            close();
+            const result = chosen.length ? await upload() : await apiPost('add', {text: text.value});
+            busy = null;
+            root.innerHTML = '';
             toast(result.ids.length > 1 ? `Saved ${result.ids.length} items` : 'Saved', 'success');
             await refreshStatus();
             renderActive();
-        } catch (e) { toast(e.message); }
+        } catch (e) {
+            busy = null;
+            if (root.contains(saveButton)) { saveButton.disabled = false; saveButton.textContent = 'Save'; toast(e.message); }
+        }
     };
-    root.querySelector('#add-save').addEventListener('click', save);
+    saveButton.addEventListener('click', save);
     text.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') close();
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
     });
     text.focus();
 }
+
+const MAX_FILE_MB = 100;
 
 function showTag(tag) {
     closeSheet();

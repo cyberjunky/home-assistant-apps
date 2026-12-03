@@ -7,11 +7,14 @@ a worker fills in the rest. After a restart the worker picks up whatever was sti
 import asyncio
 import contextlib
 import logging
+import os
 import re
+import shutil
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import classify, dates, urls
+from . import classify, dates, files, urls
 from .config import Config
 from .fetch import Fetcher, FetchError
 from .ha import HA, HAError
@@ -32,11 +35,13 @@ AI_RETRY_MAX = 900.0
 
 
 class Brain:
-    def __init__(self, config: Config, store: Store, ha: HA, fetcher: Fetcher):
+    def __init__(self, config: Config, store: Store, ha: HA, fetcher: Fetcher, files_dir: Path | None = None):
         self.config = config
         self.store = store
         self.ha = ha
         self.fetcher = fetcher
+        # Saved files, next to the thumbnails
+        self.files_dir = files_dir or fetcher.thumb_dir.parent / "files"
         self.queue: asyncio.Queue[tuple[int, bool]] = asyncio.Queue()
         self._queued: set[int] = set()
         self._ai_lock = asyncio.Lock()
@@ -91,11 +96,15 @@ class Brain:
         for found in urls.find_urls(text):
             if found not in links:
                 links.append(found)
-        note = text
-        for link in links:
-            note = note.replace(link, " ")
-        note = re.sub(r"[ \t]+", " ", note)
-        note = re.sub(r"\n\s*\n+", "\n\n", note).strip(" \n-\u2013\u2014|:")
+        if links:
+            note = text
+            for link in links:
+                note = note.replace(link, " ")
+            note = re.sub(r"[ \t]+", " ", note)
+            note = re.sub(r"\n\s*\n+", "\n\n", note).strip(" \n-\u2013\u2014|:")
+        else:
+            # Only text: kept as it was typed, so code keeps its indentation
+            note = text.strip("\n").rstrip()
         extra = {k: v for k, v in (("subject", subject), ("device", device)) if v}
         # Only for whoever saved it, until they share it (unless the household shares by default)
         private = 0 if self.config.share_by_default or not owner else 1
@@ -151,6 +160,63 @@ class Brain:
             self._enqueue(item_id)
             ids.append(item_id)
         return ids
+
+    async def add_file(
+        self, upload: Path, name: str, sent_type: str = "", note: str = "", via: str = "upload", owner: str = ""
+    ) -> int:
+        """Keep an uploaded file (moved away from `upload`) as an item: the name as its title, a
+        thumbnail for a picture, the words of a text file for the search."""
+        name = files.clean_name(name)
+        media_type = files.type_of(name, sent_type)
+        ext = files.extension(name)
+        stored = os.urandom(12).hex() + (f".{ext}" if ext else "")
+        await asyncio.to_thread(self.files_dir.mkdir, parents=True, exist_ok=True)
+        target = self.files_dir / stored
+        await asyncio.to_thread(shutil.move, upload, target)
+        size = target.stat().st_size
+        text = ""
+        if files.is_text(name, media_type):
+            text = await asyncio.to_thread(files.read_text, target)
+        note = (note or "").strip("\n").rstrip()
+        try:
+            item_id = await asyncio.to_thread(
+                self.store.add,
+                {
+                    "kind": "file",
+                    "title": name,
+                    "note": note,
+                    "text": text,
+                    "source": "file",
+                    "detail": f"{ext.upper()} file" if ext else "File",
+                    "via": via,
+                    "fetch_state": "skipped",
+                    "extra": {"file": stored, "file_name": name, "file_type": media_type, "file_size": size},
+                    "owner": owner,
+                    "private": 0 if self.config.share_by_default or not owner else 1,
+                },
+            )
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+        if media_type.startswith("image/") and size <= files.MAX_PICTURE_BYTES:
+            thumb = await self.fetcher.thumbnail_of(target, f"{item_id}-{int(time.time())}")
+            if thumb:
+                await asyncio.to_thread(self.store.update, item_id, {"image": thumb}, False)
+        self._enqueue(item_id)
+        return item_id
+
+    def file_path(self, item: dict) -> Path | None:
+        """Where an item's file is on disk, or None."""
+        stored = (item.get("extra") or {}).get("file") or ""
+        if item.get("kind") != "file" or not files.STORED_NAME.match(stored):
+            return None
+        path = self.files_dir / stored
+        return path if path.is_file() else None
+
+    def _remove_file(self, item: dict) -> None:
+        stored = (item.get("extra") or {}).get("file") or ""
+        if files.STORED_NAME.match(stored):
+            (self.files_dir / stored).unlink(missing_ok=True)
 
     async def _shared_again(self, item: dict, note: str) -> None:
         """Saving something again says it still matters: count it, bring it back, keep a new note."""
@@ -452,24 +518,37 @@ class Brain:
         if not item:
             raise LookupError("No such item")
         self._remove_thumb(item.get("image"))
+        self._remove_file(item)
         self._sensor_dirty.set()
 
     async def delete_all(self, user: str) -> int:
         """Every item of this user, with their history and thumbnails. Others' items stay."""
         if not user:
             raise PermissionError("Home Assistant did not say who you are")
-        count, images = await asyncio.to_thread(self.store.delete_all_of, user)
-        for name in images:
-            self._remove_thumb(name)
+        count, gone = await asyncio.to_thread(self.store.delete_all_of, user)
+        for item in gone:
+            self._remove_thumb(item.get("image"))
+            self._remove_file(item)
         self._sensor_dirty.set()
         logger.info(f"Deleted all {count} items of {self.name_of(user)}")
         return count
 
     async def copy(self, item_id: int, user: str) -> list[int]:
-        """Save someone else's public item to your own: the link (read again) or the note."""
+        """Save someone else's public item to your own: the link (read again), the file (a copy of its
+        own) or the note."""
         item = await asyncio.to_thread(self.store.get, item_id)
         if not item or not Store.visible(item, user):
             raise LookupError("No such item")
+        if item["kind"] == "file":
+            source = self.file_path(item)
+            if not source:
+                raise LookupError("The file is gone")
+            extra = item.get("extra") or {}
+            await asyncio.to_thread(self.files_dir.mkdir, parents=True, exist_ok=True)
+            upload = self.files_dir / f"{os.urandom(6).hex()}.part"
+            await asyncio.to_thread(shutil.copyfile, source, upload)
+            name = extra.get("file_name") or item.get("title") or "file"
+            return [await self.add_file(upload, name, extra.get("file_type", ""), via="copy", owner=user)]
         if item["kind"] == "link" and item.get("url"):
             return await self.add(url=item["url"], via="copy", owner=user)
         return await self.add(text=item.get("note") or item.get("title") or "", via="copy", owner=user)

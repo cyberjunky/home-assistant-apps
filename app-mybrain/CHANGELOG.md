@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10
+
+**After updating:** reload the MyBrain page once.
+
+- **📎 Files:** **+ Add** has a **📎 Files** button: photos, PDFs, code, any file up to 100 MB each, also by dragging them onto the dialog or pasting a screenshot. On the phone, open MyBrain in the Home Assistant app and the button opens the phone's own picker; sharing a file *to* the Home Assistant app isn't possible, the companion app only accepts text. Each file is an item of its own with your text as its note: pictures get a thumbnail and open full size, videos and sounds play, text and code files are searchable. **Open** and **Download** in the item; deleting the item deletes the file.
+- **Notes keep their spacing:** a typed or shared note without links keeps its line breaks and indentation, so pasted code stays readable.
+
 ## 0.1.9
 
 **After updating:** reload the MyBrain page once.

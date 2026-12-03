@@ -311,13 +311,21 @@ class Store:
         return {"total": sum(n for _, n in counts), "categories": list(out.values())}
 
     def delete_all_of(self, owner: str) -> tuple[int, list[str]]:
-        """The danger zone: every item of one user and their history. Returns (items, thumbnails)."""
+        """The danger zone: every item of one user and their history. Returns (count, the items'
+        kind, image and extra, so their thumbnails and files can go too)."""
         with self._lock:
-            rows = self._db.execute("SELECT image FROM items WHERE owner = ?", (owner,)).fetchall()
+            rows = self._db.execute("SELECT kind, image, extra FROM items WHERE owner = ?", (owner,)).fetchall()
             self._db.execute("DELETE FROM items WHERE owner = ?", (owner,))
             self._db.execute("DELETE FROM events WHERE owner = ?", (owner,))
             self._db.commit()
-        return len(rows), [r[0] for r in rows if r[0]]
+        gone = []
+        for row in rows:
+            try:
+                extra = json.loads(row["extra"] or "{}")
+            except ValueError:
+                extra = {}
+            gone.append({"kind": row["kind"], "image": row["image"], "extra": extra})
+        return len(rows), gone
 
     def waiting(self) -> list[int]:
         """Items whose page is still to be read or that are still to be sorted (after a restart)."""

@@ -23,8 +23,17 @@ So you know what is at stake:
 
 - **What you save.** Links, the text you share with them, your notes, and the
   title, picture and text of each page, in a SQLite database and a folder of
-  thumbnails in the app's own storage. They are in Home Assistant's backups of
-  the app. Nothing leaves Home Assistant except as listed below.
+  thumbnails in the app's own storage. Files you add with 📎 Files are kept as
+  they are, under a random name, in a folder of their own. They are all in Home
+  Assistant's backups of the app. Nothing leaves Home Assistant except as listed
+  below.
+- **Saved files are shown, never run.** The page serves a file only to someone
+  who may see its item. Pictures, PDFs, video and sound are shown as they are;
+  HTML, SVG, scripts and other text are only ever sent as plain text, and
+  anything else as a download, all with `nosniff` and (except PDFs, which
+  Chrome won't show otherwise) a sandboxing Content Security Policy. Uploads
+  are only taken with the page's own header, which another site can't send
+  without the browser asking first.
 - **It fetches the links you save.** Each link is opened once (and again when
   you press Read again), from your Home Assistant, with a user agent that names
   the app. The site sees your home's address, as it would from your browser.
@@ -36,7 +45,7 @@ So you know what is at stake:
   cookies.
 - **AI sorting sends a summary of the item.** With an AI Task entity set in
   `ai_task_entity`, the source, link, title, description, your
-  note, the first 2,500 characters of the page and up to 60 of your existing
+  note, the first 2,500 characters of the page (or of a text or code file) and up to 60 of your existing
   tags go to that entity, and so to the AI service its integration uses. Leave
   `ai_task_entity` empty to keep everything at home.
 - **Rights it asks for.** `homeassistant_api` only: to receive the

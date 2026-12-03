@@ -208,3 +208,17 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px s
 .search-row .select, .search-row .btn { height: 36px; }
 .search-row .select { font-size: 13px; padding: 0 8px 0 12px; }
 .search-row .tabs .tab { height: 30px; }
+
+/* Files */
+.file-media { display: block; margin: -16px -18px 10px; background: var(--grid-color); }
+.file-media img, video.file-media { display: block; width: 100%; max-height: 60vh; object-fit: contain; }
+.file-audio { width: 100%; margin-bottom: 8px; }
+.file-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.file-line .file-name { font-weight: 600; overflow-wrap: anywhere; }
+.file-text { white-space: pre; overflow-x: auto; font-family: var(--mono); font-size: 12px; line-height: 1.45; margin: 8px 0 0; }
+.own-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.add-files { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.add-file { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: var(--card-border); border-radius: 6px; font-size: 13px; }
+.add-file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-modal.drop { outline: 2px dashed var(--primary-color); outline-offset: -6px; }
+.modal-foot label.btn { cursor: pointer; }
