@@ -36,9 +36,11 @@ The Home Assistant companion app is in your phone's share sheet. Sharing to it f
 - **Text without a link** becomes a note. Start it with `todo:` and it is marked as a to-do.
 - **The same link again** (with other tracking codes, from another app, or as a short link) is not saved twice: the item comes back to the inbox, with the count and any new text added to its note.
 
-Files and photos can't be shared to Home Assistant; the companion app only passes on text.
+Files and photos can't be shared to Home Assistant; the companion app only passes on text. Save them with **📎 Files** in **+ Add** instead (below); in the Home Assistant app that opens the phone's own picker: photos, files, the camera.
 
-On the page, **+ Add** (or the key `n`) takes a link, several links or a note typed or pasted.
+On the page, **+ Add** (or the key `n`) takes a link, several links or a note typed or pasted. A note keeps its line breaks and indentation, so a piece of code stays readable.
+
+**📎 Files** in the same dialog saves files: photos, PDFs, code, anything up to 100 MB each. You can also drag files onto the dialog or paste a screenshot into it. Every file becomes an item of its own, with the text you typed as its note; it is sorted like any other item. A picture gets a thumbnail; a text or code file (up to 1 MB) is searchable by its words. Open the item to see the picture, play the video or sound, or **Open** / **Download** the file. A file is private like everything else until you share it 👪, and **Save to my MyBrain** gives you a copy of your own.
 
 ## Saving from your PC (Edge, Chrome)
 
@@ -201,7 +203,7 @@ categories:
 
 ## Your data
 
-Everything is in the app's own storage: a SQLite database and a folder of thumbnails, part of Home Assistant's backups of the app. A few thousand items with their page text take some tens of megabytes. **Info → Export to CSV** downloads your items as a spreadsheet (one row per item: link, note, category, tags, dates); **Export everything (JSON)** has all of it, the page text too. The **Danger zone** on Info deletes all your own items, with their pictures and history, after you type DELETE; what others saved stays. Private means private from the other users in the app; whoever can make or read backups of Home Assistant can read everything.
+Everything is in the app's own storage: a SQLite database, a folder of thumbnails and a folder of saved files, part of Home Assistant's backups of the app. A few thousand items with their page text take some tens of megabytes; saved files add their own size to every backup, so keep big videos elsewhere. **Info → Export to CSV** downloads your items as a spreadsheet (one row per item: link, note, category, tags, dates); **Export everything (JSON)** has all of it, the page text too. The **Danger zone** on Info deletes all your own items, with their pictures, files and history, after you type DELETE; what others saved stays. Private means private from the other users in the app; whoever can make or read backups of Home Assistant can read everything.
 
 See [SECURITY.md](SECURITY.md) for what leaves your Home Assistant: the sites of the links you save, FixTweet for posts on X, and with AI sorting on, the start of each item to the AI service you chose.
 
@@ -209,4 +211,5 @@ See [SECURITY.md](SECURITY.md) for what leaves your Home Assistant: the sites of
 
 - Reddit, and sites that block anything but a browser, give little more than what the link says.
 - The search matches words, not meaning: "heat pump" doesn't find "warmtepomp".
+- Only the words of text and code files are searched; a PDF or a photo is found by its name and your note.
 - This first version was tried against a stand-in Home Assistant with a stand-in AI and calendar. Please report what it gets wrong on yours.

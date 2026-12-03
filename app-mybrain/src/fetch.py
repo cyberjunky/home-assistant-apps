@@ -445,6 +445,14 @@ class Fetcher:
             logger.debug(f"Picture {image_url} ({content_type}): {e}")
             return ""
 
+    async def thumbnail_of(self, path: Path, name: str) -> str:
+        """A small copy of a picture on disk (a saved file). Returns the file name, or empty."""
+        try:
+            return await asyncio.to_thread(lambda: self._save_thumb(path.read_bytes(), name))
+        except Exception as e:
+            logger.debug(f"Picture {path.name}: {e}")
+            return ""
+
     def _save_thumb(self, body: bytes, name: str) -> str:
         from PIL import Image  # only here: Pillow is not needed for anything else
 

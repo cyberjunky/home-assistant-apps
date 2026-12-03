@@ -160,6 +160,7 @@ SOURCE_NAMES = {
     "telegram": "Telegram",
     "web": "Web",
     "note": "Note",
+    "file": "File",
 }
 
 
