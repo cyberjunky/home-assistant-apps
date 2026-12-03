@@ -26,7 +26,7 @@ class Catalog:
     def __init__(self, cache_dir: Path, sources: dict[str, str] | None = None):
         self.cache_dir = cache_dir
         self.sources = sources or SOURCES
-        self.fetched_at = 0.0
+        self.fetched_at: dict[str, float] = {}
         self.error: str | None = None
         self._by_repository: dict[str, dict] = {}
         self._by_domain: dict[str, dict] = {}
@@ -42,7 +42,7 @@ class Catalog:
         for name in self.sources:
             try:
                 data[name] = json.loads(self._path(name).read_text())
-                self.fetched_at = max(self.fetched_at, self._path(name).stat().st_mtime)
+                self.fetched_at[name] = self._path(name).stat().st_mtime
             except (OSError, ValueError):
                 continue
         self._index(data)
@@ -67,12 +67,20 @@ class Catalog:
             }
 
     async def refresh(self, session: aiohttp.ClientSession, force: bool = False) -> None:
-        """Fetch what is older than a day. What fails keeps its earlier copy."""
-        if not force and time.time() - self.fetched_at < REFRESH_EVERY and self._by_repository:
+        """Fetch each source that is missing or older than a day. What fails keeps its earlier copy and is
+        tried again on the next refresh; the error names only what failed this time."""
+        now = time.time()
+        stale = {
+            name: url
+            for name, url in self.sources.items()
+            if force or now - self.fetched_at.get(name, 0.0) >= REFRESH_EVERY
+        }
+        if not stale:
+            self.error = None
             return
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         errors = []
-        for name, url in self.sources.items():
+        for name, url in stale.items():
             try:
                 async with session.get(url, timeout=aiohttp.ClientTimeout(total=90)) as response:
                     if response.status != 200:

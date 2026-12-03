@@ -269,7 +269,7 @@ class Engine:
                 "scanning": self.scanning,
                 "last_scan": self.results["last_scan"],
                 "notes": list(self.notes.values()),
-                "catalog_at": int(self.catalog.fetched_at) or None,
+                "catalog_at": int(min(self.catalog.fetched_at.values(), default=0)) or None,
                 "custom_components": self.custom_components.is_dir(),
             },
             config=self.config.public(),
