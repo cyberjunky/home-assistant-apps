@@ -160,3 +160,33 @@ def test_catalog_reads_its_cache(tmp_path):
     assert catalog.entry("a/one")["domain"] == "one" and catalog.entry(domain="two")["full_name"] == "b/two"
     assert catalog.removed("X/Gone")["reason"] == "r" and catalog.removed(None) is None
     assert [e["domain"] for e in catalog.top(5)] == ["two", "one"]
+
+
+async def test_catalog_retries_a_failed_source_and_clears_the_error(tmp_path):
+    from aiohttp import ClientSession, web
+
+    hits: dict[str, int] = {}
+    failing = {"integration"}
+
+    async def serve(request):
+        name = request.match_info["name"]
+        hits[name] = hits.get(name, 0) + 1
+        if name in failing:
+            return web.Response(status=503)
+        body = {"integration": {"1": {"full_name": "a/one", "domain": "one"}}, "removed": [], "installs": {}}[name]
+        return web.json_response(body)
+
+    app = web.Application()
+    app.router.add_get("/{name}", serve)
+    async with TestServer(app) as server, ClientSession() as session:
+        catalog = Catalog(tmp_path, {n: str(server.make_url(f"/{n}")) for n in ("integration", "removed", "installs")})
+        await catalog.refresh(session)
+        assert catalog.error and catalog.error.startswith("integration:") and not catalog.loaded
+
+        failing.clear()
+        await catalog.refresh(session)  # not forced: only the failed source is fetched again
+        assert catalog.error is None and catalog.loaded
+        assert hits == {"integration": 2, "removed": 1, "installs": 1}
+
+        await catalog.refresh(session)  # everything fresh: nothing fetched, no stale error
+        assert catalog.error is None and sum(hits.values()) == 4
