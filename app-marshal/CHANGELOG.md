@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+**After updating:** nothing to do.
+
+- **"The catalog could not be refreshed" no longer sticks:** when one refresh failed (a short DNS hiccup, say), the one catalog file that did come in made Marshal think the whole catalog was fresh, so for a day nothing was fetched again, Try again included, and the old error kept showing. Each file now keeps its own age: what failed is fetched again on the next scan, and the message only names what failed on the last try.
+
 ## 0.4.0
 
 **After updating:** nothing to do. Everything is scanned again at start; integrations with the new findings score lower.
