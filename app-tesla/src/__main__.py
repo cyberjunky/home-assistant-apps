@@ -13,6 +13,7 @@ from .ha_client import HAClient
 from .monitor import Garage
 from .mqtt import MqttPublisher
 from .places import Places
+from .public_chargers import PublicChargers
 from .tesla_api import TeslaApi
 from .tesla_auth import TeslaAuth
 from .webui import WebUI
@@ -48,7 +49,8 @@ async def main() -> int:
     garage = Garage(config, database, auth, api, places)
     mqtt = MqttPublisher(config, ha_client, garage)
     costs = ChargingCosts(config, database, auth, api)
-    webui = WebUI(WEB_PORT, config, database, auth, garage, mqtt, ha_client, costs)
+    chargers = PublicChargers(ha_client)
+    webui = WebUI(WEB_PORT, config, database, auth, garage, mqtt, ha_client, costs, chargers)
 
     cars = database.list_cars()
     logger.info(
@@ -83,6 +85,7 @@ async def main() -> int:
         asyncio.create_task(forever(mqtt.run()), name="mqtt"),
         asyncio.create_task(forever(costs.run()), name="costs"),
         asyncio.create_task(places.keep_zones_fresh(), name="zones"),
+        asyncio.create_task(chargers.run(), name="public chargers"),
         asyncio.create_task(forever(name_places()), name="places"),
         asyncio.create_task(forever(map_cells()), name="cells"),
     ]
@@ -110,7 +113,7 @@ async def main() -> int:
     # Stay within S6_SERVICES_GRACETIME (see Dockerfile), or s6 kills us mid-shutdown
     with contextlib.suppress(TimeoutError):
         await asyncio.wait_for(asyncio.gather(*services, return_exceptions=True), timeout=6.0)
-    for closer in (webui.stop, api.close, auth.close, places.close, ha_client.close):
+    for closer in (webui.stop, api.close, auth.close, places.close, chargers.close, ha_client.close):
         with contextlib.suppress(Exception):
             await closer()
     database.close()

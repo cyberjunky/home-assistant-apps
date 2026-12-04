@@ -26,6 +26,7 @@ from .donate import DonatePrompt
 from .ha_client import HAClient, HAClientError
 from .monitor import Garage
 from .mqtt import MqttPublisher
+from .public_chargers import NdwError, PublicChargers
 from .tesla_api import TeslaApiError
 from .tesla_auth import AuthError, SignOnUnavailable, TeslaAuth
 
@@ -121,6 +122,7 @@ class WebUI:
         mqtt: MqttPublisher,
         ha_client: HAClient,
         costs: ChargingCosts,
+        chargers: PublicChargers,
     ):
         self.port = port
         self.config = config
@@ -130,6 +132,7 @@ class WebUI:
         self.mqtt = mqtt
         self.ha_client = ha_client
         self.costs = costs
+        self.chargers = chargers
         self.app = web.Application(middlewares=[self._ingress_only])
         self._runner: web.AppRunner | None = None
         self._stopping = False
@@ -190,6 +193,14 @@ class WebUI:
 
         post("/api/places/apply-zones", self._handle_apply_zones)
         post("/api/places/rename", self._handle_rename_place)
+
+        get("/api/public-chargers", self._handle_public_chargers)
+        get("/api/public-chargers/nearby", self._handle_public_chargers_nearby)
+        post("/api/public-chargers/watch", self._handle_public_charger_watch)
+        post("/api/public-chargers/update", self._handle_public_charger_update)
+        post("/api/public-chargers/unwatch", self._handle_public_charger_unwatch)
+        post("/api/public-chargers/settings", self._handle_public_charger_settings)
+        post("/api/public-chargers/test-notify", self._handle_public_charger_test)
 
         get("/api/tags", self._handle_tags)
         post("/api/tags", self._handle_tag_save)
@@ -779,6 +790,87 @@ class WebUI:
         result = await asyncio.to_thread(self.garage.places.rename_place, old, new)
         logger.info(f"Place renamed: {old!r} -> {new!r} ({result})")
         return web.json_response(result)
+
+    # ------------------------------------------------------------------
+    # Public chargers: free or taken, from NDW's open data
+    # ------------------------------------------------------------------
+    async def _handle_public_chargers(self, request: web.Request) -> web.Response:
+        return web.json_response(self.chargers.summary())
+
+    async def _handle_public_chargers_nearby(self, request: web.Request) -> web.Response:
+        try:
+            west, south, east, north = (float(v) for v in request.query.get("bbox", "").split(","))
+        except ValueError:
+            return _error("bbox must be west,south,east,north")
+        try:
+            return web.json_response(await self.chargers.nearby(west, south, east, north))
+        except ValueError as e:
+            return _error(str(e))
+        except NdwError as e:
+            return _error(str(e), 502)
+
+    @staticmethod
+    def _charger_id(body: dict) -> str:
+        location_id = body.get("id")
+        if not isinstance(location_id, str) or not location_id:
+            raise web.HTTPBadRequest(text=json.dumps({"error": "id is missing"}), content_type="application/json")
+        return location_id
+
+    async def _handle_public_charger_watch(self, request: web.Request) -> web.Response:
+        body = await _json_body(request)
+        name = body.get("name") if isinstance(body.get("name"), str) else ""
+        try:
+            watch = await self.chargers.watch(self._charger_id(body), body.get("lat"), body.get("lon"), name)
+        except (ValueError, TypeError, KeyError) as e:
+            return _error(str(e) or "That is not a charger")
+        except LookupError as e:
+            return _error(str(e), 404)
+        except NdwError as e:
+            return _error(str(e), 502)
+        return web.json_response(watch)
+
+    async def _handle_public_charger_update(self, request: web.Request) -> web.Response:
+        body = await _json_body(request)
+        name = body.get("name")
+        notify = body.get("notify")
+        if (name is not None and not isinstance(name, str)) or (notify is not None and not isinstance(notify, str)):
+            return _error("name and notify must be text")
+        try:
+            return web.json_response(self.chargers.update(self._charger_id(body), name, notify))
+        except ValueError as e:
+            return _error(str(e))
+        except LookupError as e:
+            return _error(str(e), 404)
+
+    async def _handle_public_charger_unwatch(self, request: web.Request) -> web.Response:
+        body = await _json_body(request)
+        try:
+            self.chargers.unwatch(self._charger_id(body))
+        except LookupError as e:
+            return _error(str(e), 404)
+        return web.json_response({"ok": True})
+
+    async def _handle_public_charger_settings(self, request: web.Request) -> web.Response:
+        body = await _json_body(request)
+        service = body.get("notify_service", "")
+        if not isinstance(service, str):
+            return _error("notify_service must be text")
+        try:
+            self.chargers.set_notify_service(service)
+        except ValueError as e:
+            return _error(str(e))
+        return web.json_response(self.chargers.summary())
+
+    async def _handle_public_charger_test(self, request: web.Request) -> web.Response:
+        if not self.ha_client.available:
+            return _error("Notifications only work when the app runs in Home Assistant", 409)
+        try:
+            await self.chargers.notify(
+                "⚡ Tesla: test", "Notifications about public chargers arrive here.", "tesla-charger-test"
+            )
+        except HAClientError as e:
+            return _error(f"The notification failed: {e}", 502)
+        return web.json_response({"ok": True})
 
     async def _handle_tags(self, request: web.Request) -> web.Response:
         return web.json_response(

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.5
+
+**After updating:** reload the Tesla page once.
+
+- **🅿️ Chargers:** a new page with the public chargers in the Netherlands, free or taken, from NDW's open data, where every Dutch operator (Allego, Shell, Vattenfall, TotalEnergies, ...) has to publish them. Zoom in on the map, click a charger and press **Watch**: it's checked every minute, listed with how many points are free, and you get a notification through the Home Assistant notify action you choose when it turns free or taken (per charger: both, only free, only taken or off). Each change also fires the event `tesla_public_charger` for your own automations. When NDW can't be reached the last state stays, marked, and the app tries again with longer pauses.
+
 ## 0.8.4
 
 **After updating:** nothing to do.

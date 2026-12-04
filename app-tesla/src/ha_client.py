@@ -51,6 +51,28 @@ class HAClient:
         except Exception as e:
             raise HAClientError(f"{type(e).__name__}: {e}") from e
 
+    async def _post(self, url: str, body: dict) -> Any:
+        """POST JSON, raising HAClientError on anything but a 200 or 201 answer."""
+        try:
+            session = await self._get_session()
+            async with session.post(url, json=body) as resp:
+                if resp.status not in (200, 201):
+                    detail = (await resp.text())[:200].strip()
+                    raise HAClientError(f"HTTP {resp.status}: {detail}" if detail else f"HTTP {resp.status}")
+                return await resp.json(content_type=None)
+        except HAClientError:
+            raise
+        except Exception as e:
+            raise HAClientError(f"{type(e).__name__}: {e}") from e
+
+    async def call_service(self, domain: str, service: str, data: dict) -> None:
+        """Call a Home Assistant action, e.g. notify.mobile_app_phone."""
+        await self._post(f"{CORE_API_URL}/services/{domain}/{service}", data)
+
+    async def fire_event(self, event_type: str, data: dict) -> None:
+        """Fire an event on Home Assistant's event bus, for automations."""
+        await self._post(f"{CORE_API_URL}/events/{event_type}", data)
+
     async def get_zones(self) -> list[dict]:
         """Home Assistant's zones (home, work, ...) as name, lat, lon and radius in metres."""
         states = await self._get(f"{CORE_API_URL}/states")

@@ -48,6 +48,7 @@ This app follows Home Assistant's light or dark theme; the dashboard above is th
 - 🔑 **One-time sign-in** — Tesla's own sign-in page right in the dashboard, with nothing to copy or paste and no separate token app. Access renews itself from then on
 - 🗺️ **Live dashboard** — The car on the map with its heading, today's routes, battery, range, charging and driving details, temperatures, locks, doors, tire pressures and software version
 - 🛣️ **Trips** — Every drive with start and end address, distance, duration, energy, consumption, speed, power and elevation; pick one to see it on the map, coloured by speed, and export it as GPX
+- 🅿️ **Public chargers** — Watch chosen public chargers in the Netherlands (Allego, Shell, Vattenfall and every other operator, from NDW's open data) and get a notification when one turns free or taken
 - 🔌 **Charging** — Every session with energy added, energy drawn from the charger, efficiency, AC/DC, power curve and cost: what Tesla billed at Superchargers, your price per kWh elsewhere, or set per session
 - 📊 **Statistics** — Distance, energy used and energy charged per day, week, month or year; consumption over time and by outside temperature; charging cost per 100 km
 - 🔋 **Battery health** — The usable capacity every charge measures, followed over time, with degradation against the capacity when new and the range a full battery gives
