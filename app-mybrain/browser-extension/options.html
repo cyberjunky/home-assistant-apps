@@ -11,7 +11,7 @@
     <div class="brand"><img src="icons/icon32.png" alt="">MyBrain</div>
     <div class="card">
         <h1>Connect to Home Assistant</h1>
-        <p class="hint">The extension sends what you save to Home Assistant, the same way the phone app shares. It lands in the MyBrain of the person the token belongs to.</p>
+        <p class="hint">The extension sends links and notes to Home Assistant the same way the phone app shares, and files to MyBrain's page through Home Assistant. Everything lands in the MyBrain of the person the token belongs to.</p>
         <form id="form">
             <label for="ha">Home Assistant address</label>
             <input id="ha" type="url" placeholder="http://homeassistant.local:8123" required autocomplete="url">
@@ -19,7 +19,7 @@
 
             <label for="token">Long-lived access token</label>
             <input id="token" type="password" required autocomplete="off" spellcheck="false">
-            <p class="hint">In Home Assistant: your profile → <b>Security</b> → <b>Long-lived access tokens</b> → <b>Create token</b>. It must be an administrator's: only they may send events. The token stays in this browser.</p>
+            <p class="hint">In Home Assistant: your profile → <b>Security</b> → <b>Long-lived access tokens</b> → <b>Create token</b>. It must be an administrator's: only they may send events and open MyBrain for an upload. The token stays in this browser.</p>
 
             <div class="row">
                 <button class="primary" type="submit" id="save">Save and test</button>
@@ -30,7 +30,8 @@
     <div class="card">
         <h1>Saving</h1>
         <ol>
-            <li>The <b>MyBrain button</b> in the toolbar saves the page you are on, with a note if you like (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>).</li>
+            <li>The <b>MyBrain button</b> in the toolbar saves the page you are on, with a note if you like (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>). Untick the page to save just the note.</li>
+            <li><b>📎 Files</b> in the same popup saves files, up to 100 MB each: pick them, drop them on the popup or paste a screenshot into the note. Each file is an item of its own, with the note.</li>
             <li><b>Right-click</b> a page, a link, an image or selected text: <b>Save to MyBrain</b>. Selected text goes along as the note.</li>
             <li><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> saves the page straight away. A ✓ on the button says it worked.</li>
         </ol>

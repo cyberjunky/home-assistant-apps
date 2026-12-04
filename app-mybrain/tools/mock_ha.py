@@ -1,5 +1,8 @@
 """A stand-in Home Assistant for development: the Supervisor's Core proxy, a websocket that sends
 mobile_app.share events, an AI Task entity that answers with a plausible sort, and the states API.
+For the browser extension: Core's own websocket at /core/api/websocket with the ingress commands,
+and ingress at /core/api/hassio_ingress/<token>/ in front of the app (MOCK_APP_PORT, default 18124),
+which wants the session as its cookie, as the Supervisor does.
 
     python3 -m tools.mock_ha            # port 18123
     curl -X POST localhost:18123/mock/share -d '{"url": "https://example.com", "caller": "com.android.chrome"}'
@@ -13,7 +16,7 @@ import os
 import re
 import uuid
 
-from aiohttp import WSMsgType, web
+from aiohttp import ClientSession, WSMsgType, web
 
 subscribers: list[tuple[web.WebSocketResponse, int]] = []
 states: dict[str, dict] = {}
@@ -22,6 +25,39 @@ DEVICE = "d3v1c3"
 # A Local Calendar named MyBrain (MOCK_NO_CALENDAR=1: none)
 CALENDAR = None if os.environ.get("MOCK_NO_CALENDAR") else "calendar.mybrain"
 events: dict[str, dict] = {}
+# Ingress: the app's slug, its address and the sessions handed out
+SLUG = "a0d7b954_app-mybrain"
+INGRESS_TOKEN = "Zm9vYmFyX2luZ3Jlc3M"
+APP_PORT = int(os.environ.get("MOCK_APP_PORT", "18124"))
+sessions: set[str] = set()
+
+
+def supervisor_command(data: dict) -> dict:
+    """The websocket commands the extension sends to upload files through ingress."""
+    kind = data["type"]
+    if kind == "supervisor/api" and data.get("endpoint") == "/addons":
+        return {
+            "success": True,
+            "result": {
+                "addons": [{"slug": "core_mosquitto", "name": "Mosquitto broker"}, {"slug": SLUG, "name": "MyBrain"}]
+            },
+        }
+    if kind == "supervisor/ingress/info" and data.get("slug") == SLUG:
+        return {
+            "success": True,
+            "result": {
+                "name": "MyBrain",
+                "slug": SLUG,
+                "version": "0.1.10",
+                "state": "started",
+                "ingress_url": f"/api/hassio_ingress/{INGRESS_TOKEN}/",
+            },
+        }
+    if kind == "supervisor/ingress/session" and data.get("slug") == SLUG:
+        session = uuid.uuid4().hex
+        sessions.add(session)
+        return {"success": True, "result": {"session": session}}
+    return {"success": False, "error": {"code": "unknown_error", "message": "not known to the mock"}}
 
 
 def calendar_command(data: dict) -> dict:
@@ -70,6 +106,8 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
             await ws.send_json({"id": data["id"], "type": "result", "success": True, "result": None})
         elif str(data.get("type", "")).startswith("calendar/event/"):
             await ws.send_json({"id": data["id"], "type": "result", **calendar_command(data)})
+        elif str(data.get("type", "")).startswith("supervisor/"):
+            await ws.send_json({"id": data["id"], "type": "result", **supervisor_command(data)})
         else:
             await ws.send_json({"id": data.get("id"), "type": "result", "success": False, "error": {"code": "unknown"}})
     return ws
@@ -210,9 +248,34 @@ async def api_root(request: web.Request) -> web.Response:
     return web.json_response({"message": "API running."})
 
 
+async def ingress(request: web.Request) -> web.StreamResponse:
+    """Ingress in front of the app: only with a session cookie handed out above; the app hears who."""
+    if request.match_info["token"] != INGRESS_TOKEN:
+        raise web.HTTPNotFound()
+    if request.cookies.get("ingress_session") not in sessions:
+        raise web.HTTPUnauthorized()
+    headers = {k: v for k, v in request.headers.items() if k.lower() in ("content-type", "x-mybrain-upload")}
+    headers.update({"X-Remote-User-Id": "u-ron", "X-Remote-User-Name": "ron", "X-Remote-User-Display-Name": "Ron"})
+    url = f"http://127.0.0.1:{APP_PORT}/{request.match_info['tail']}"
+    async with (
+        ClientSession() as session,
+        session.request(
+            request.method,
+            url,
+            params=request.query,
+            headers=headers,
+            data=request.content if request.can_read_body else None,
+        ) as answer,
+    ):
+        body = await answer.read()
+        return web.Response(body=body, status=answer.status, content_type=answer.content_type)
+
+
 def make_app() -> web.Application:
     app = web.Application()
     app.router.add_get("/core/websocket", websocket)
+    app.router.add_get("/core/api/websocket", websocket)
+    app.router.add_route("*", "/core/api/hassio_ingress/{token}/{tail:.*}", ingress)
     app.router.add_post("/mock/share", share)
     app.router.add_get("/core/api/states", get_states)
     app.router.add_post("/core/api/template", render_template)

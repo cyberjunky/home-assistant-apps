@@ -56,7 +56,11 @@ So you know what is at stake:
   long-lived access token of an administrator in that browser's extension
   storage and sends it only to the Home Assistant address you give it. It asks
   for permission to reach that one address, and sends the page's address and
-  title, plus your note or selected text, when you save. It reads no pages by
+  title, plus your note or selected text, when you save. Files go to MyBrain's
+  page through Home Assistant's ingress: with the token it asks Home Assistant's
+  websocket for MyBrain's ingress address and a session, as the Home Assistant
+  page does, and puts that session on the one upload request (a rule only for
+  requests from the extension itself, removed right after). It reads no pages by
   itself. Revoke the token in Home Assistant to cut it off.
 - **The calendar.** With `calendar_sync` on, the title, link and note of each
   open item with a date are written to `calendar.mybrain` (or

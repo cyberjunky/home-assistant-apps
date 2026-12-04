@@ -1,5 +1,13 @@
 # Changelog
 
+## Browser extension 0.2.0
+
+Not part of the app: unpack the new [zip](https://github.com/cyberjunky/home-assistant-apps/raw/main/app-mybrain/mybrain-browser-extension.zip) over the old folder and press the reload arrow on its card in `edge://extensions`. Edge asks for one more permission (changing the headers of the extension's own requests to Home Assistant).
+
+- **📎 Files from the PC:** the popup has a **📎 Files** button: photos, PDFs, code, up to 100 MB each, also by dropping them on the popup or pasting a screenshot into the note. They go to MyBrain through Home Assistant's ingress, as **+ Add** does, so they land in the token's user's MyBrain. Needs MyBrain 0.1.10.
+- **Only a note:** untick the page in the popup and the note is saved by itself.
+- **Save and test** in the options checks links and files separately.
+
 ## 0.1.10
 
 **After updating:** reload the MyBrain page once.

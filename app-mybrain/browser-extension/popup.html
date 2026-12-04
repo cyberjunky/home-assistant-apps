@@ -12,14 +12,19 @@
         <button class="primary" id="open-options">Set up</button>
     </div>
     <form id="form" hidden>
-        <div class="page">
-            <div class="title" id="title"></div>
-            <div class="url" id="url"></div>
-        </div>
-        <label for="note">Note <span class="hint">(optional)</span></label>
+        <label class="page" id="page">
+            <input type="checkbox" id="with-page" checked>
+            <span class="what">
+                <span class="title" id="title"></span>
+                <span class="url" id="url"></span>
+            </span>
+        </label>
+        <label for="note">Note <span class="hint" id="note-hint">(optional)</span></label>
         <textarea id="note" placeholder="Why you keep it, what to do with it"></textarea>
+        <div class="files" id="files" hidden></div>
         <div class="row">
-            <span class="keys"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves</span>
+            <label class="button" title="Photos, PDFs, code, any file up to 100 MB">📎 Files<input type="file" id="pick" multiple hidden></label>
+            <span class="keys"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>
             <button class="primary" type="submit" id="save">Save</button>
         </div>
         <div class="status" id="status" role="status"></div>
