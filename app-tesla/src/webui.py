@@ -201,6 +201,7 @@ class WebUI:
         post("/api/public-chargers/unwatch", self._handle_public_charger_unwatch)
         post("/api/public-chargers/settings", self._handle_public_charger_settings)
         post("/api/public-chargers/test-notify", self._handle_public_charger_test)
+        get("/api/public-chargers/notify-services", self._handle_public_charger_notify_services)
 
         get("/api/tags", self._handle_tags)
         post("/api/tags", self._handle_tag_save)
@@ -860,6 +861,14 @@ class WebUI:
         except ValueError as e:
             return _error(str(e))
         return web.json_response(self.chargers.summary())
+
+    async def _handle_public_charger_notify_services(self, request: web.Request) -> web.Response:
+        if not self.ha_client.available:
+            return web.json_response({"services": [], "error": "Only when the app runs in Home Assistant"})
+        try:
+            return web.json_response({"services": await self.chargers.notify_services(), "error": ""})
+        except HAClientError as e:
+            return web.json_response({"services": [], "error": f"Home Assistant's actions could not be read: {e}"})
 
     async def _handle_public_charger_test(self, request: web.Request) -> web.Response:
         if not self.ha_client.available:

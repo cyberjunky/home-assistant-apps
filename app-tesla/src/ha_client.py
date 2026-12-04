@@ -69,6 +69,20 @@ class HAClient:
         """Call a Home Assistant action, e.g. notify.mobile_app_phone."""
         await self._post(f"{CORE_API_URL}/services/{domain}/{service}", data)
 
+    async def get_notify_services(self) -> list[str]:
+        """Home Assistant's notify actions that take a title and message, e.g. notify.mobile_app_phone, sorted."""
+        domains = await self._get(f"{CORE_API_URL}/services")
+        for entry in domains if isinstance(domains, list) else []:
+            if isinstance(entry, dict) and entry.get("domain") == "notify":
+                services = entry.get("services")
+                # send_message is for notify entities: it needs an entity_id, not a title and message
+                return sorted(
+                    f"notify.{name}"
+                    for name in (services if isinstance(services, dict) else {})
+                    if name != "send_message"
+                )
+        return []
+
     async def fire_event(self, event_type: str, data: dict) -> None:
         """Fire an event on Home Assistant's event bus, for automations."""
         await self._post(f"{CORE_API_URL}/events/{event_type}", data)

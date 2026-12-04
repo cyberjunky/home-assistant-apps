@@ -62,6 +62,7 @@ class FakeHA:
         self.calls = []
         self.events = []
         self.fail = False
+        self.services = ["notify.mobile_app_pixel", "notify.persistent_notification"]
 
     async def call_service(self, domain, service, data):
         if self.fail:
@@ -70,6 +71,9 @@ class FakeHA:
 
     async def fire_event(self, event_type, data):
         self.events.append((event_type, data))
+
+    async def get_notify_services(self):
+        return list(self.services)
 
 
 @contextlib.asynccontextmanager
@@ -280,6 +284,8 @@ def test_the_page_api(tmp_path, monkeypatch):
                 await http.post("/api/public-chargers/settings", json={"notify_service": "notify.mobile_app_pixel"})
             ).status == 200
             assert (await http.post("/api/public-chargers/test-notify")).status == 200 and ha.calls
+            listed = await (await http.get("/api/public-chargers/notify-services")).json()
+            assert listed == {"services": ha.services, "error": ""}
             fake.status = 500
             chargers._nearby_cache.clear()
             assert (await http.get("/api/public-chargers/nearby?bbox=4.80,52.36,4.82,52.37")).status == 502
@@ -289,6 +295,91 @@ def test_the_page_api(tmp_path, monkeypatch):
             assert (await http.post("/api/public-chargers/unwatch", json={"id": "NL-ALL-1"})).status == 404
 
     run(scenario)
+
+
+def test_a_missing_notify_action_is_explained(tmp_path):
+    async def scenario(fake, client):
+        ha = FakeHA()
+        ha.fail = True
+        ha.services = ["notify.mobile_app_pixel_10_pro_xl", "notify.persistent_notification"]
+        chargers = PublicChargers(ha, client, tmp_path / "c.json")
+        chargers.set_notify_service("notify.pixel_10_pro_xl")
+        with pytest.raises(HAClientError, match=r"Did you mean notify\.mobile_app_pixel_10_pro_xl"):
+            await chargers.notify("t", "m")
+        assert chargers.summary()["notify_error"].startswith("Home Assistant has no action notify.pixel_10_pro_xl")
+
+        chargers.set_notify_service("notify.nothing_like_it")
+        with pytest.raises(HAClientError, match="Choose one from the list"):
+            await chargers.notify("t", "m")
+
+        # The action exists: the error stays as Home Assistant gave it
+        chargers.set_notify_service("notify.persistent_notification")
+        with pytest.raises(HAClientError, match="HTTP 400"):
+            await chargers.notify("t", "m")
+
+    run(scenario)
+
+
+def test_the_suggested_action_fits_best():
+    services = ["notify.mobile_app_old_phone_backup", "notify.mobile_app_phone", "notify.persistent_notification"]
+    assert pc.suggest_service("notify.phone", services) == "notify.mobile_app_phone"
+    assert pc.suggest_service("notify.old_phone", services) == "notify.mobile_app_old_phone_backup"
+    assert pc.suggest_service("notify.notify", services) is None  # not every action through "notify."
+    assert pc.suggest_service("notify.ph", services) is None
+
+
+def test_a_notification_failing_while_the_action_changes(tmp_path):
+    async def scenario(fake, client):
+        ha = FakeHA()
+        ha.fail = True
+        chargers = PublicChargers(ha, client, tmp_path / "c.json")
+        chargers.set_notify_service("notify.pixel")
+
+        async def services_while_switching_off():
+            chargers.set_notify_service("")  # saved on the page while HA was asked
+            return list(ha.services)
+
+        ha.get_notify_services = services_while_switching_off
+        with pytest.raises(HAClientError, match=r"Did you mean notify\.mobile_app_pixel"):
+            await chargers.notify("t", "m")
+        assert chargers.notify_error == ""  # the newer choice starts clean
+
+    run(scenario)
+
+
+def test_only_a_400_asks_for_the_actions(tmp_path):
+    async def scenario(fake, client):
+        ha = FakeHA()
+        asked = []
+
+        async def unreachable(*args):
+            raise HAClientError("TimeoutError: ")
+
+        async def services():
+            asked.append(1)
+            return []
+
+        ha.call_service, ha.get_notify_services = unreachable, services
+        chargers = PublicChargers(ha, client, tmp_path / "c.json")
+        chargers.set_notify_service("notify.pixel")
+        with pytest.raises(HAClientError, match="TimeoutError"):
+            await chargers.notify("t", "m")
+        assert asked == []
+
+    run(scenario)
+
+
+def test_notify_services_leaves_out_send_message(monkeypatch):
+    from src.ha_client import HAClient
+
+    async def answer(self, url):
+        return [
+            {"domain": "light", "services": {"turn_on": {}}},
+            {"domain": "notify", "services": {"send_message": {}, "mobile_app_b": {}, "mobile_app_a": {}}},
+        ]
+
+    monkeypatch.setattr(HAClient, "_get", answer)
+    assert asyncio.run(HAClient().get_notify_services()) == ["notify.mobile_app_a", "notify.mobile_app_b"]
 
 
 def test_backoff_grows_to_fifteen_minutes():

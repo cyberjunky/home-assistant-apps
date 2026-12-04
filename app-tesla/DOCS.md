@@ -156,7 +156,7 @@ overrides that).
   Click one and press **Watch** to keep an eye on it (up to 20). Watched chargers are listed
   on the left with how many of how many points are free, checked every minute. Give each a
   name and pick when to be told: **Free and taken**, **When free**, **When taken** or
-  **Off**. Under the list, fill in a notify action of Home Assistant (for example
+  **Off**. Under the list, pick one of Home Assistant's notify actions (for example
   `notify.mobile_app_your_phone`) and press **Send a test**. A notification replaces the
   previous one of the same charger on the phone. Every change also fires the event
   `tesla_public_charger` (with `id`, `name`, `state`, `previous`, `available`, `total`,

@@ -37,16 +37,46 @@ async function loadPc(quiet) {
     if (pcSelected) renderPcDetail();
 }
 
+// The notify actions Home Assistant has, read once per visit to the page
+let pcServices = null;         // {services, error}
+
+async function loadPcServices() {
+    try {
+        pcServices = await api('public-chargers/notify-services');
+    } catch (e) {
+        pcServices = {services: [], error: e.message};
+    }
+    if (!pcSummary) return;
+    // Fill the list now even when it has focus (renderPcList leaves a focused list alone),
+    // keeping what is picked in it
+    fillPcNotify(document.getElementById('pc-notify').value);
+    renderPcList();
+}
+
+function fillPcNotify(chosen) {
+    const select = document.getElementById('pc-notify');
+    const services = (pcServices && pcServices.services) || [];
+    const options = [['', 'No notifications']];
+    // A chosen action Home Assistant doesn't (or no longer) know stays visible, marked when the list could be read
+    const known = pcServices && !pcServices.error;
+    if (chosen && !services.includes(chosen)) options.push([chosen, known ? `${chosen} (not found)` : chosen]);
+    for (const service of services) options.push([service, service]);
+    select.innerHTML = options.map(([value, text]) =>
+        `<option value="${escapeHtml(value)}">${escapeHtml(text)}</option>`).join('');
+    select.value = chosen;
+}
+
 function renderPcList() {
     const s = pcSummary;
     const rows = document.getElementById('pc-rows');
     const input = document.getElementById('pc-notify');
-    if (document.activeElement !== input) input.value = s.notify_service || '';
+    if (document.activeElement !== input) fillPcNotify(s.notify_service || '');
     const note = document.getElementById('pc-notify-note');
     note.className = 'pc-note' + (s.notify_error ? ' bad' : '');
     note.textContent = s.notify_error ? `Last notification failed: ${s.notify_error}`
+        : pcServices && pcServices.error ? pcServices.error
         : s.notify_service ? 'A notification when a watched charger turns free or taken (per charger below), and the event tesla_public_charger for automations.'
-            : 'Fill in a notify action of Home Assistant to get notifications; the event tesla_public_charger is sent either way.';
+            : 'Choose a notify action of Home Assistant to get notifications; the event tesla_public_charger is sent either way.';
     const status = s.error ? `⚠ ${s.error}` : s.last_poll ? `checked ${fmtAgo(s.last_poll)}` : '';
     const statusEl = document.getElementById('pc-status');
     statusEl.textContent = `${s.watched.length}/${s.max_watched}${status ? ' · ' + status : ''}`;
@@ -217,7 +247,7 @@ async function unwatchPc() {
 async function savePcNotify(event) {
     event.preventDefault();
     try {
-        await api('public-chargers/settings', {method: 'POST', body: {notify_service: document.getElementById('pc-notify').value.trim()}});
+        await api('public-chargers/settings', {method: 'POST', body: {notify_service: document.getElementById('pc-notify').value}});
         toast('Saved', 'success');
     } catch (e) {
         toast(e.message, 'error');
@@ -242,6 +272,7 @@ map.on('moveend', () => {
 });
 
 onTab('chargers', () => {
+    loadPcServices();
     loadPc().then(() => {
         // The first time: show the watched chargers, if there are any and nothing is in view
         const w = pcSummary && pcSummary.watched;
