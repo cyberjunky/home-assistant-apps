@@ -150,6 +150,21 @@ overrides that).
 - **Charging** — Pick a period the same way, then a session to see where it was, its power curve and battery level.
   **Set cost** overrides the calculated cost, for example for a fast charger with its own
   price.
+- **Chargers** — Public chargers in the Netherlands, free or taken, from NDW's open data
+  (every Dutch operator publishes there by law: Allego, Shell, Vattenfall, TotalEnergies and
+  the rest). Zoom in on the map to see them: green is free, red is taken, grey is unknown.
+  Click one and press **Watch** to keep an eye on it (up to 20). Watched chargers are listed
+  on the left with how many of how many points are free, checked every minute. Give each a
+  name and pick when to be told: **Free and taken**, **When free**, **When taken** or
+  **Off**. Under the list, fill in a notify action of Home Assistant (for example
+  `notify.mobile_app_your_phone`) and press **Send a test**. A notification replaces the
+  previous one of the same charger on the phone. Every change also fires the event
+  `tesla_public_charger` (with `id`, `name`, `state`, `previous`, `available`, `total`,
+  `operator`, `address`, `latitude`, `longitude`) for automations of your own.
+  *Operator's last update* says when the operator last reported the charger; some report
+  rarely, so an old time means the state may be out of date. When NDW can't be reached the
+  last known state stays, with a ⚠, and the app tries again with longer pauses (up to 15
+  minutes).
 - **Stats** — Pick a period and bar size, including tire pressure over time. Hover any chart for exact values; click a record
   to open that trip or session. The "Where you've been" map is built from cells of about
   100 m that each trip is mapped into when it ends, so it stays quick however much history
@@ -249,6 +264,7 @@ fetches, stores and sends, and why.
 | Tesla charging history (same API) | Your sessions at Tesla's chargers: time, location name and billed amounts | The real cost of Supercharger sessions (`supercharger_costs`) |
 | Tesla's picture service (`static-assets.tesla.com`) | A picture of the car's model and paint, once per paint and wheels. The request holds no VIN or account | The picture on the dashboard |
 | OpenStreetMap Nominatim | The address at a coordinate | Naming where trips and charging sessions start and end (`geocoding`) |
+| NDW open data (`dotnl.ndw.nu`) | Public chargers in an area of the map: address, operator, connectors and how many are free | The Chargers page, and every minute for the chargers you watch. Only when you open that page or watch a charger |
 | Home Assistant | Your zones (name, position, radius), map tiles, time zone, and the MQTT broker's address and login | Place names such as "Home", the maps, local times, and publishing entities |
 | Another logger's database (only when you run the import) | Your drives, charges, positions, states, versions and the car's details, read once from the PostgreSQL database you point it at | Bringing your existing history into this app; nothing is written back |
 
@@ -269,6 +285,7 @@ backups of the app.
 | `tesla.db`: trips and charges | Start and end time, place and position, distance, energy, battery levels, speeds, temperatures; per charging session also the power curve, cable, charger type, offered and requested current, battery heater state, cost and what Tesla billed | The Trips, Charging and Stats pages |
 | `tesla.db`: states and software versions | When the car was driving, charging, online, asleep or offline; when a software version was first seen | Time-in-state, parking loss and how much the car slept while parked, software history |
 | `tesla.db`: addresses | Looked-up addresses per coordinate | So the same place is never looked up twice |
+| `public_chargers.json` | The public chargers you watch (id, position, your name for it, when to notify) and the notify action | The Chargers page |
 
 The database is never sent anywhere. You can download it, or trips and charges as CSV,
 under **Settings → Data**; those downloads never contain the tokens. Uninstalling the app
@@ -280,6 +297,8 @@ removes all of it.
 |----|------|------|
 | Tesla | Your tokens with every request; your keystrokes and clicks while you sign in; the token requests, made by the app's own browser | Always; the sign-in runs in a browser inside the app, so what you type travels from your browser through Home Assistant to that browser and on to Tesla. It is not stored or logged, and that browser's cookies and cache are deleted when the dialog closes |
 | OpenStreetMap Nominatim | The coordinates where a trip or charging session starts and ends, once each | Only with `geocoding` on. Places inside a Home Assistant zone are named without a lookup |
+| NDW open data | The corners of the map area you look at on the Chargers page, and a small area around each watched charger, every minute | Only when you use the Chargers page; never the car's position |
+| Home Assistant | A notification through the notify action you chose, and the event `tesla_public_charger` | When a watched charger turns free or taken |
 | Your MQTT broker | The car's current state including its position, as one retained message | Only with MQTT on and a broker available |
 | Google Fonts | A request for the IBM Plex fonts, from your browser | When the dashboard loads; without internet it falls back to system fonts |
 

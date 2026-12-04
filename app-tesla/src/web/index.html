@@ -25,6 +25,7 @@
             <button type="button" class="tab" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</button>
             <button type="button" class="tab" data-tab="trips" onclick="switchTab('trips')">Trips</button>
             <button type="button" class="tab" data-tab="charging" onclick="switchTab('charging')">Charging</button>
+            <button type="button" class="tab" data-tab="chargers" onclick="switchTab('chargers')" title="Public chargers: free or taken">Chargers</button>
             <button type="button" class="tab" data-tab="stats" onclick="switchTab('stats')">Stats</button>
             <span class="tab-sep" aria-hidden="true"></span>
             <button type="button" class="tab" data-tab="settings" onclick="switchTab('settings')" title="Tesla account, data, info"><span class="tab-label">Settings</span><span class="tab-icon" aria-hidden="true">⚙</span></button>
@@ -106,6 +107,32 @@
                     <div id="slot-charging" class="map-slot"></div>
                     <div class="splitter row" data-size="--console-map" data-pane="slot-charging" data-dir="1" role="separator" aria-orientation="horizontal" aria-label="Resize map" title="Drag to resize, double-click to reset"></div>
                     <div id="charge-detail" class="detail-dock"><div class="empty-state">Select a charging session</div></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Public chargers: watched list | map + detail -->
+        <section id="tab-chargers" class="tab-content view" aria-label="Public chargers">
+            <div class="console pubchargers">
+                <div class="feed">
+                    <div class="feed-tools">
+                        <span class="feed-title">Watched chargers</span>
+                        <span id="pc-status" class="feed-status"></span>
+                    </div>
+                    <div id="pc-rows" class="feed-rows"><div class="empty-state">Loading…</div></div>
+                    <form class="pc-settings" id="pc-settings" onsubmit="savePcNotify(event)">
+                        <label for="pc-notify">Notify with</label>
+                        <input id="pc-notify" class="input" placeholder="notify.mobile_app_your_phone" spellcheck="false" autocomplete="off">
+                        <button type="submit" class="btn btn-small">Save</button>
+                        <button type="button" class="btn btn-small" onclick="testPcNotify()">Send a test</button>
+                        <div id="pc-notify-note" class="pc-note"></div>
+                    </form>
+                </div>
+                <div id="chargers-side" class="side">
+                    <div class="splitter col" data-size="--console-side" data-pane="chargers-side" data-dir="-1" role="separator" aria-orientation="vertical" aria-label="Resize charger list" title="Drag to resize, double-click to reset"></div>
+                    <div id="slot-chargers" class="map-slot"></div>
+                    <div class="splitter row" data-size="--console-map" data-pane="slot-chargers" data-dir="1" role="separator" aria-orientation="horizontal" aria-label="Resize map" title="Drag to resize, double-click to reset"></div>
+                    <div id="pc-detail" class="detail-dock"><div class="empty-state">Zoom in on the map and click a charger</div></div>
                 </div>
             </div>
         </section>
@@ -207,6 +234,7 @@
     <script src="__BASE__/web/dashboard.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/trips.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/charging.js?v=__ADDON_VERSION__"></script>
+    <script src="__BASE__/web/publicchargers.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/stats.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/settings.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/main.js?v=__ADDON_VERSION__"></script>

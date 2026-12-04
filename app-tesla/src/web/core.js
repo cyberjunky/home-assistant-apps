@@ -232,7 +232,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal
 // Map: one Leaflet map, moved into the active view's slot. Every view draws
 // into its own layer group; only the active view's group is on the map.
 // =====================================================================
-const MAP_VIEWS = ['dashboard', 'trips', 'charging'];
+const MAP_VIEWS = ['dashboard', 'trips', 'charging', 'chargers'];
 let savedView = null;
 try { savedView = JSON.parse(localStorage.getItem(LS + 'map_view')); } catch (e) { /* first visit */ }
 const map = L.map('map', {zoomControl: true}).setView(savedView ? [savedView.lat, savedView.lng] : [52.2, 5.3], savedView ? savedView.zoom : 8);
@@ -323,7 +323,7 @@ function showSpeedLegend(visible) {
 // =====================================================================
 // Views
 // =====================================================================
-const TABS = ['dashboard', 'trips', 'charging', 'stats', 'settings'];
+const TABS = ['dashboard', 'trips', 'charging', 'chargers', 'stats', 'settings'];
 const tabHooks = {};
 let activeTab = null;
 
