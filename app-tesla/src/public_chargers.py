@@ -145,6 +145,23 @@ def check_bbox(west: float, south: float, east: float, north: float, max_span: f
     return tuple(round(v, 6) for v in values)
 
 
+def suggest_service(chosen: str, services: list[str]) -> str | None:
+    """The existing notify action meant by a wrong one: notify.mobile_app_phone for notify.phone.
+
+    An action ending in the name wins over one only containing it; among equals the shortest, the
+    closest to the name. Names under 3 letters suggest nothing: they'd match about anything.
+    """
+    name = chosen.split(".", 1)[-1]
+    if len(name) < 3:
+        return None
+    names = [(service.split(".", 1)[-1], service) for service in services]
+    for fits in (str.endswith, str.__contains__):
+        matches = sorted((len(n), service) for n, service in names if fits(n, name))
+        if matches:
+            return matches[0][1]
+    return None
+
+
 class NdwClient:
     """NDW's live charge point data, by area."""
 
@@ -461,17 +478,43 @@ class PublicChargers:
         """A notification through the chosen notify service. Raises HAClientError for the test button."""
         if not self.notify_service:
             raise HAClientError("No notify service chosen")
-        service = self.notify_service.split(".", 1)[1]
+        chosen = self.notify_service
+        service = chosen.split(".", 1)[1]
         # The tag makes a newer notification of the same charger replace the older one on the phone
         try:
             await self.ha_client.call_service(
                 "notify", service, {"title": title, "message": message, "data": {"tag": tag}}
             )
         except HAClientError as e:
-            self.notify_error = str(e)
-            logger.warning(f"Public chargers: notification through {self.notify_service} failed: {e}")
-            raise
-        self.notify_error = ""
+            explained = await self._explain(chosen, e)
+            # Another action may have been chosen meanwhile: its note starts clean
+            if self.notify_service == chosen:
+                self.notify_error = explained
+            logger.warning(f"Public chargers: notification through {chosen} failed: {explained}")
+            raise HAClientError(explained) from e
+        if self.notify_service == chosen:
+            self.notify_error = ""
+
+    async def notify_services(self) -> list[str]:
+        """The notify actions Home Assistant has, for the page's list. Raises HAClientError."""
+        return await self.ha_client.get_notify_services()
+
+    async def _explain(self, chosen: str, error: HAClientError) -> str:
+        """Why a notification failed, in words: a bare "HTTP 400" usually means the action doesn't exist."""
+        # Only a 400 can be a missing action; anything else (HA down or slow) isn't worth a second request
+        if not str(error).startswith("HTTP 400"):
+            return str(error)
+        try:
+            services = await self.notify_services()
+        except HAClientError:
+            return str(error)
+        if chosen in services:
+            return str(error)
+        message = f"Home Assistant has no action {chosen}"
+        guess = suggest_service(chosen, services)
+        if guess:
+            return f"{message}. Did you mean {guess}?"
+        return f"{message}. Choose one from the list." if services else f"{message}, nor any other notify action."
 
     async def close(self) -> None:
         await self.ndw.close()

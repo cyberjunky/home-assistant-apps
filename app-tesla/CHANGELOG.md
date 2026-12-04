@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.6
+
+**After updating:** reload the Tesla page once.
+
+- **🅿️ Chargers:** "Notify with" is now a list of the notify actions your Home Assistant has, instead of a text field to type one in. An action that is chosen but no longer exists stays in the list, marked "not found".
+- **🅿️ Chargers:** a failed notification now says why. When the action doesn't exist it says so and suggests the one you probably meant, e.g. `notify.mobile_app_pixel_10_pro_xl` for `notify.pixel_10_pro_xl`, instead of a bare "HTTP 400: Bad Request".
+
 ## 0.8.5
 
 **After updating:** reload the Tesla page once.
