@@ -35,6 +35,11 @@ RECENT_SECONDS = 3600
 SAVE_SECONDS = 60
 # A poll later than this many poll intervals is a gap: no work or energy is counted over it
 GAP_POLLS = 3
+# AxeOS reports no pool connection, but counts the jobs the pool sends (workReceived): a pool sends
+# a new one at least every minute or so. None for this long while mining: the pool is gone.
+POOL_SILENT_SECONDS = 300
+# Right after a (re)start the first job takes a moment
+POOL_STARTUP_SECONDS = 90
 
 
 class MinerError(Exception):
@@ -233,6 +238,7 @@ def normalize(info: dict) -> dict:
         ("uptime", "uptimeSeconds"),
         ("free_heap", "freeHeap"),
         ("duplicate_nonces", "duplicateHWNonces"),
+        ("work_received", "workReceived"),
     ):
         put(key, _number(n(source)))
 
@@ -263,6 +269,14 @@ def normalize(info: dict) -> dict:
 
     fallback = using_fallback(info)
     put("using_fallback", fallback)
+    # The same pool as fallback: "on the fallback" then only means it is trying its pool again
+    same = (n("stratumURL"), n("stratumPort"), n("stratumUser")) == (
+        n("fallbackStratumURL"),
+        n("fallbackStratumPort"),
+        n("fallbackStratumUser"),
+    )
+    if same and n("stratumURL"):
+        v["fallback_same"] = True
     v.update(coinbase_values(info, fallback))
     url, port = (n("fallbackStratumURL"), n("fallbackStratumPort")) if fallback else (n("stratumURL"), n("stratumPort"))
     if url:
@@ -323,6 +337,12 @@ class Miner:
         self._last_sample = 0.0
         self.recent: deque[dict] = deque()
         self._last_save = 0.0
+        # AxeOS: the job counter and when it last went up (None: not seen going up yet), since
+        # when it is watched, and since when the pool is lost
+        self._work: float | None = None
+        self._work_at: float | None = None
+        self._work_watch_from: float | None = None
+        self._pool_lost_at: float | None = None
         self._load()
 
     # --- counters kept across restarts of the app ----------------------
@@ -464,6 +484,32 @@ class Miner:
         self._account(values, now)
         self.values = values
 
+    def _pool_state(self, v: dict, now: float, restarted: bool) -> None:
+        """Whether the miner has its pool: as the firmware says (NerdOS), or from the jobs coming in
+        (AxeOS). Adds pool_connected (when known) and pool_lost_at to the values."""
+        work = v.get("work_received")
+        if "pool_connected" not in v and work is not None:
+            paused = v.get("mining") is False
+            if restarted or paused or self._work is None or work < self._work:
+                # Start watching again: after a restart, while paused, and at the first answer
+                self._work, self._work_at, self._work_watch_from = work, None, now
+            elif work > self._work:
+                self._work, self._work_at = work, now
+            uptime = v.get("uptime")
+            if paused or (uptime is not None and uptime < POOL_STARTUP_SECONDS):
+                pass  # no judgement while paused or starting
+            elif self._work_at is not None and now - self._work_at < POOL_SILENT_SECONDS:
+                v["pool_connected"] = True
+            elif work == 0 or now - (self._work_at or self._work_watch_from) >= POOL_SILENT_SECONDS:
+                v["pool_connected"] = False
+        if v.get("pool_connected") is False:
+            if self._pool_lost_at is None:
+                # Lost since its last job, when that was seen; else since now
+                self._pool_lost_at = self._work_at if v.get("work_received") is not None and self._work_at else now
+            v["pool_lost_at"] = self._pool_lost_at
+        else:
+            self._pool_lost_at = None
+
     def _event(self, ts: float, kind: str, level: str, text: str) -> None:
         self.database.add_event(ts, self.slug, kind, level, text)
 
@@ -526,10 +572,16 @@ class Miner:
             self._event(now, "block", "ok", "BLOCK FOUND! Check your wallet.")
 
         mining = v.get("mining")
+        self._pool_state(v, now, restarted)
         if mining is not None and seen.get("mining") is not None and mining != seen["mining"]:
             self._event(now, "resumed" if mining else "paused", "info", "Mining again" if mining else "Paused")
         fallback = v.get("using_fallback")
-        if fallback is not None and seen.get("using_fallback") is not None and fallback != seen["using_fallback"]:
+        if (
+            fallback is not None
+            and seen.get("using_fallback") is not None
+            and fallback != seen["using_fallback"]
+            and not v.get("fallback_same")
+        ):
             self._event(
                 now,
                 "pool",
