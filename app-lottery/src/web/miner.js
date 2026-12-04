@@ -81,13 +81,15 @@ function renderMiner() {
     if (!m) return;
     const v = m.values, o = m.odds;
     const state = minerState(m);
-    const pool = v.pool ? `${escapeHtml(v.pool)}${v.using_fallback ? ' <span class="badge warn">FALLBACK</span>' : ''}` : '';
+    const poolLost = m.connected && v.pool_connected === false && v.mining !== false;
+    const pool = v.pool ? `${escapeHtml(v.pool)}${v.using_fallback && !v.fallback_same ? ' <span class="badge warn">FALLBACK</span>' : ''}` : '';
     const control = m.pause_mode
         ? `Pause and resume with <span class="mono">switch.${escapeHtml(entitySlug(m.name))}_mining</span> in Home Assistant${m.pause_mode === 'shutdown' ? '; this firmware resumes with a restart' : ''}.`
         : 'This firmware reports no way to pause; restart it with its Restart button in Home Assistant.';
     document.getElementById('m-head').innerHTML = `
         <div class="mh-title"><i style="background:${minerColor(m.slug)}"></i><h1>${escapeHtml(m.name)}</h1>${stateBadge(m)}</div>
         <div class="mh-sub">${[escapeHtml(modelText(m)), `<a href="http://${escapeHtml(m.host)}" target="_blank" rel="noopener">${escapeHtml(m.host)}</a>`, v.version ? 'firmware ' + escapeHtml(v.version) : '', pool].filter(Boolean).join(' · ')}</div>
+        ${poolLost ? `<div class="mh-pool-lost">Can't reach its pool${v.pool ? ` <span class="mono">${escapeHtml(v.pool)}</span>` : ''}${v.pool_lost_at ? ' since ' + escapeHtml(fmtAgo(v.pool_lost_at)) : ''}: it runs, but gets no work, so it sends no shares and can't find a block until the pool is back.</div>` : ''}
         <div class="mh-control">${m.connected ? control : `Not answering${m.last_seen ? ' since ' + escapeHtml(fmtAgo(m.last_seen)) : ''}: ${escapeHtml(m.error || '')}`}</div>`;
 
     const expected = v.expected_hashrate > 0 && v.hashrate ? v.hashrate / v.expected_hashrate * 100 : null;

@@ -79,6 +79,11 @@ function renderNotices(s) {
     if (silent.length) {
         notes.push(`<div class="note warn">Not answering: ${silent.map(m => `<b title="${escapeHtml(m.error || '')}">${escapeHtml(m.name)}</b> (${escapeHtml(m.host)})`).join(', ')}</div>`);
     }
+    const poolless = miners().filter(m => m.connected && m.values.pool_connected === false && m.values.mining !== false);
+    if (poolless.length) {
+        const pools = [...new Set(poolless.map(m => m.values.pool).filter(Boolean))];
+        notes.push(`<div class="note bad">No pool: ${poolless.map(m => `<b>${escapeHtml(m.name)}</b>`).join(', ')} ${poolless.length > 1 ? 'run' : 'runs'} but can't reach ${pools.length === 1 ? `<span class="mono">${escapeHtml(pools[0])}</span>` : 'the pool'}, so ${poolless.length > 1 ? 'they' : 'it'} can't find a block until it's back.</div>`);
+    }
     if (s.totals.blocks_found > 0) notes.push(`<div class="note jackpot">🎉 <b>A block was found!</b> ${num(s.totals.blocks_found)} so far. Check your wallet.</div>`);
     const el = document.getElementById('ov-notices');
     const html = notes.join('');

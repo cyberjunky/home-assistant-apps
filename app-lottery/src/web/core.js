@@ -141,11 +141,12 @@ function table(head, rows, opts) {
 }
 function td(html, cls) { return `<td class="${cls || ''}">${html}</td>`; }
 
-// What a miner is doing: mining, paused, or not answering
+// What a miner is doing: mining, paused, without its pool, or not answering
 function minerState(m) {
     if (!m.connected) return {kind: 'bad', text: m.last_seen ? 'OFFLINE' : 'NOT SEEN YET'};
     if (m.values.mining === false) return {kind: 'warn', text: 'PAUSED'};
     if (m.values.overheat) return {kind: 'bad', text: 'OVERHEATED'};
+    if (m.values.pool_connected === false) return {kind: 'bad', text: 'NO POOL'};
     if (!(m.values.hashrate > 0)) return {kind: 'warn', text: 'STARTING'};
     return {kind: 'ok', text: 'MINING'};
 }

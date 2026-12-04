@@ -38,6 +38,10 @@ class Fake:
         self.coinbase_mode = 1
         self.coinbase_fails = False
         self.coinbase_checks = 0
+        # The pool: down (POST /mock/pool {"down": true}), and the jobs it sent (AxeOS's workReceived)
+        self.pool_down = False
+        self.work = 0
+        self.work_at = time.time()
 
     @property
     def nerd(self) -> bool:
@@ -63,13 +67,20 @@ class Fake:
             self.best_session = max(self.best_session, share)
             self.best_ever = max(self.best_ever, share)
         self.last_tick = now
-        if not self.paused:
+        if not self.paused and not self.pool_down:
             self.accepted += random.randint(0, 3)
+            # A pool sends a new job about every 30 s
+            jobs = int((now - self.work_at) // 30)
+            if jobs:
+                self.work += jobs
+                self.work_at += jobs * 30
+        else:
+            self.work_at = now
 
     def info(self) -> dict:
         self.tick()
         t = time.time()
-        running = not self.paused and not self.shutdown
+        running = not self.paused and not self.shutdown and not self.pool_down
         rate = self.nominal * (0.97 + 0.04 * math.sin(t / 300)) * (1 if running else 0)
         power = (120.0 if self.kind == "lv08" else 72.0) * (1 if running else 0.06)
         base = {
@@ -119,7 +130,8 @@ class Fake:
                     "boardVersion": "LV08",
                     "version": "v2.4.2-lucky",
                     "miningPaused": self.paused,
-                    "isUsingFallbackStratum": 0,
+                    "isUsingFallbackStratum": int(self.pool_down),
+                    "workReceived": self.work,
                     "blockFound": 0,
                     "lastpingrtt": 21.4,
                     "recentpingloss": 0.0,
@@ -144,7 +156,7 @@ class Fake:
                     "totalFoundBlocks": 0,
                     "responseTime": 34.0,
                     "lastResetReason": "SYSTEM.RESET_POWERON",
-                    "stratum": {"usingFallback": False, "pools": [{"connected": running}]},
+                    "stratum": {"usingFallback": False, "pools": [{"connected": not self.pool_down}]},
                     "fanCount": 1,
                 }
             )
@@ -260,6 +272,18 @@ def make_app(fake: Fake) -> web.Application:
     app.router.add_get("/api/v2/dashboard", dashboard)
     app.router.add_post("/api/system/{action}", command)
     app.router.add_get("/api/ws", log)
+
+    async def pool(request):
+        """Development only: take the pool away ({"down": true}) or give it back. {"fresh": true}: as if
+        the miner started while the pool was down, so no job came in at all."""
+        body = await request.json()
+        fake.pool_down = bool(body.get("down"))
+        if body.get("fresh"):
+            fake.work = 0
+            fake.started = time.time() - 600
+        return web.json_response({"pool_down": fake.pool_down})
+
+    app.router.add_post("/mock/pool", pool)
     return app
 
 

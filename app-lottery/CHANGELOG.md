@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+**After updating:** reload the Lottery page once.
+
+- **NO POOL:** a miner that runs but can't reach its pool (your node or stratum server down) now says so: **NO POOL** instead of MINING, a notice on the Draw page, and on the miner's page which pool and since when. NerdQAxe and NerdOS report it themselves; for AxeOS miners like the Lucky Miner, which don't, the app watches the jobs coming from the pool: none since the start, or none for 5 minutes while mining, means the pool is lost. The **Pool connected** entity now works for AxeOS miners too.
+- **Same pool as fallback:** when the fallback pool is the primary pool again, the miner is no longer shown as on its fallback, and the "On the fallback pool" line is left out of what happened.
+
 ## 0.2.4
 
 **After updating:** nothing to do.

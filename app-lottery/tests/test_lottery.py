@@ -643,3 +643,72 @@ async def test_live_log_without_support(database):
             await page.close()
     finally:
         await server.close()
+
+
+# --- Pool connection ------------------------------------------------------------------
+
+
+def feed_info(miner, info, now):
+    values = normalize(info)
+    miner._account(values, now)
+    miner.values = values
+    return values
+
+
+def axeos_info(work, paused=False, uptime=3600, **extra):
+    info = Fake("lv08").info()
+    info.update({"workReceived": work, "miningPaused": paused, "uptimeSeconds": uptime, **extra})
+    return info
+
+
+def test_axeos_pool_is_judged_by_the_jobs_coming_in(database):
+    miner = Miner(MinerConfig("LV08", "lv08", "127.0.0.1:9"), 15, database)
+    t = 1_000_000.0
+    # Jobs coming in: connected
+    assert "pool_connected" not in feed_info(miner, axeos_info(10), t)  # not known yet at the first answer
+    assert feed_info(miner, axeos_info(12), t + 30)["pool_connected"] is True
+    # No new job for 5 minutes while mining: lost, since its last job
+    assert feed_info(miner, axeos_info(12), t + 200)["pool_connected"] is True
+    lost = feed_info(miner, axeos_info(12), t + 30 + 300)
+    assert lost["pool_connected"] is False and lost["pool_lost_at"] == t + 30
+    events = [e["text"] for e in database.events(miner="lv08")]
+    assert events[0] == "Pool lost"
+    # Back: a new job
+    back = feed_info(miner, axeos_info(13, uptime=3700), t + 400)
+    assert back["pool_connected"] is True and "pool_lost_at" not in back
+    assert database.events(miner="lv08")[0]["text"] == "Pool connected"
+
+
+def test_axeos_no_job_since_start_paused_and_starting(database):
+    miner = Miner(MinerConfig("LV08", "lv08", "127.0.0.1:9"), 15, database)
+    t = 2_000_000.0
+    # Started, and never a job from the pool: that's Ron's LV08 while the node was down
+    assert feed_info(miner, axeos_info(0, uptime=600), t)["pool_connected"] is False
+    # While paused or just started no judgement
+    assert "pool_connected" not in feed_info(miner, axeos_info(0, paused=True), t + 60)
+    assert "pool_connected" not in feed_info(miner, axeos_info(0, uptime=20), t + 120)
+
+
+def test_firmware_that_says_it_keeps_its_word(database):
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdqaxe", "127.0.0.1:9"), 15, database)
+    info = Fake("nerdqaxe").info()
+    info["stratum"] = {"usingFallback": False, "pools": [{"connected": False}]}
+    v = feed_info(miner, info, 3_000_000.0)
+    assert v["pool_connected"] is False and v["pool_lost_at"] == 3_000_000.0
+
+
+def test_the_same_pool_as_fallback_is_no_fallback(database):
+    miner = Miner(MinerConfig("LV08", "lv08", "127.0.0.1:9"), 15, database)
+    same = {
+        "fallbackStratumURL": "192.168.2.107",
+        "stratumURL": "192.168.2.107",
+        "fallbackStratumPort": 3333,
+        "stratumPort": 3333,
+        "fallbackStratumUser": "bc1q.lv08",
+        "stratumUser": "bc1q.lv08",
+    }
+    feed_info(miner, axeos_info(5, isUsingFallbackStratum=0, **same), 4_000_000.0)
+    v = feed_info(miner, axeos_info(6, isUsingFallbackStratum=1, **same), 4_000_030.0)
+    assert v["fallback_same"] and v["using_fallback"]
+    assert not any("fallback" in e["text"] for e in database.events(miner="lv08"))
+    assert "fallback_same" not in normalize(Fake("lv08").info())  # the mock has a different fallback
