@@ -44,9 +44,10 @@ On the page, **+ Add** (or the key `n`) takes a link, several links or a note ty
 
 ## Saving from your PC (Edge, Chrome)
 
-The browser extension in [`browser-extension`](https://github.com/cyberjunky/home-assistant-apps/tree/main/app-mybrain/browser-extension) does on a PC what the share sheet does on a phone. It sends the same `mobile_app.share` event to Home Assistant, so the item is read and sorted like any other share, and lands in the MyBrain of the person whose token it uses.
+The browser extension in [`browser-extension`](https://github.com/cyberjunky/home-assistant-apps/tree/main/app-mybrain/browser-extension) does on a PC what the share sheet does on a phone, and a bit more: it saves files too. Links and notes go as the same `mobile_app.share` event the phone sends; files go to MyBrain's page through Home Assistant, as **+ Add** sends them. Either way the item is read and sorted like any other, and lands in the MyBrain of the person whose token it uses.
 
-- **The MyBrain button** in the toolbar saves the page you are on, with a note if you like (`Alt+Shift+M` opens it, `Ctrl+Enter` saves).
+- **The MyBrain button** in the toolbar saves the page you are on, with a note if you like (`Alt+Shift+M` opens it, `Ctrl+Enter` saves). Untick the page to save only the note.
+- **📎 Files** in the same popup saves files, up to 100 MB each: pick them, drop them on the popup or paste a screenshot into the note. Each file is an item of its own, with the note. Keep the popup open until it says saved: clicking elsewhere closes it and stops the upload.
 - **Right-click** a page, a link, an image or selected text: *Save to MyBrain*. Selected text goes along as the note.
 - **`Alt+Shift+S`** saves the page straight away. A ✓ on the button says it worked, a ! says it didn't (hover it for why).
 
@@ -54,10 +55,10 @@ Installing it:
 
 1. **Download** [mybrain-browser-extension.zip](https://github.com/cyberjunky/home-assistant-apps/raw/main/app-mybrain/mybrain-browser-extension.zip) and unpack it somewhere it can stay: Edge loads the extension from that folder every time it starts.
 2. **Load it.** Open `edge://extensions` (Chrome: `chrome://extensions`), turn on **Developer mode**, press **Load unpacked** and pick the folder `mybrain-extension`. Edge may mention developer-mode extensions at start-up; that is expected for an extension that isn't in the store.
-3. **Get a token.** Home Assistant → your profile → **Security** → *Long-lived access tokens* → create one. It must be an administrator's: only they may send events. Name it after the PC, so you can revoke it there.
-4. **Connect.** The options open by themselves after installing: fill in the address you open Home Assistant with in that browser and the token, then **Save and test**. Edge asks to let the extension reach that address; allow it.
+3. **Get a token.** Home Assistant → your profile → **Security** → *Long-lived access tokens* → create one. It must be an administrator's: only they may send events and open MyBrain for an upload. Name it after the PC, so you can revoke it there.
+4. **Connect.** The options open by themselves after installing: fill in the address you open Home Assistant with in that browser and the token, then **Save and test**. Edge asks to let the extension reach that address; allow it. The test checks links and files separately, and says which one doesn't work and why.
 
-The token stays in that browser's extension storage and is only sent to your Home Assistant. To update the extension, unpack the new zip over the old folder and press the reload arrow on its card in `edge://extensions`.
+The token stays in that browser's extension storage and is only sent to your Home Assistant. To update the extension, unpack the new zip over the old folder and press the reload arrow on its card in `edge://extensions`. Files need MyBrain 0.1.10 or later. The phone can't do this through the share sheet (the Home Assistant app only passes on text); there, open MyBrain in the app and use **+ Add** → **📎 Files**.
 
 ## What happens to a link
 

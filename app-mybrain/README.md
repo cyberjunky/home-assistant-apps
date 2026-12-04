@@ -57,7 +57,7 @@ on date go into a calendar in Home Assistant, and a sensor tells what is next.
 - 📅 **Dates and a calendar** — A due date or an on date per item (the AI finds them in the content); every open item with a date in a Local Calendar in Home Assistant
 - 👪 **For the household** — Everyone has their own inbox, library and calendar; what you save is yours alone until you share it 👪, and what others share can be saved to your own with one tap
 - 📎 **Files too** — Photos, PDFs and code from **+ Add** (on the phone: from the Home Assistant app's MyBrain page); pictures get a thumbnail, code keeps its indentation and is searchable
-- 💻 **From your PC too** — A browser extension for Edge and Chrome: the toolbar button, right-click or a key saves the page, a link or a selection
+- 💻 **From your PC too** — A browser extension for Edge and Chrome: the toolbar button, right-click or a key saves the page, a link, a selection, a note or files
 - 📦 **Bring in your backlog** — A script puts Google Keep, Gmail, bookmarks or a text file of links in, once
 - 🔢 **Sensors** — per person `sensor.mybrain_next_<name>` with the next item that has a date, and `sensor.mybrain_inbox_<name>` with the size of the inbox
 

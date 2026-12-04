@@ -1,4 +1,4 @@
-import { check, originPattern, settings } from './share.js';
+import { check, checkFiles, originPattern, settings } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -35,9 +35,16 @@ $('form').addEventListener('submit', async (event) => {
     show('Testing…');
     try {
         await check();
-        show('Connected ✓', true);
     } catch (e) {
         show(e.message, false);
+        $('save').disabled = false;
+        return;
+    }
+    try {
+        await checkFiles();
+        show('Connected ✓ Links, notes and files', true);
+    } catch (e) {
+        show(`Links and notes ✓ Files: ${e.message}`, false);
     } finally {
         $('save').disabled = false;
     }
