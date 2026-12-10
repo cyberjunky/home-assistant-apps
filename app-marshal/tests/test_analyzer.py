@@ -200,6 +200,12 @@ def test_manifest_rules():
     assert "upkeep.no_manifest" in rules(missing)
 
 
+def test_issue_tracker_is_kept_for_the_report_link():
+    tracker = "https://github.com/someone/ha-thing/issues"
+    assert scan(manifest={"issue_tracker": tracker})["issue_tracker"] == tracker
+    assert scan(manifest={"issue_tracker": ""})["issue_tracker"] == ""
+
+
 def test_requirements():
     assert parse_requirement("aiohttp==3.9.1") == {
         "name": "aiohttp",

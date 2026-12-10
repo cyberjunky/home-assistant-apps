@@ -218,6 +218,8 @@ table.list .nm { font-weight: 500; }
 .finding:first-child { border-top: none; padding-top: 0; }
 .finding h3 { font-size: 13.5px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
 .finding p { color: var(--secondary-text-color); max-width: 68ch; }
+.report-link { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 500; color: var(--primary-color); text-decoration: none; }
+.report-link:hover { text-decoration: underline; }
 .where { margin-top: 8px; font-family: var(--mono); font-size: 11.5px; }
 .where div { padding: 3px 0; overflow-wrap: anywhere; }
 .where .loc { color: var(--primary-text-color); }

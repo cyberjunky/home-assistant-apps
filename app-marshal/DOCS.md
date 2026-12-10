@@ -138,6 +138,25 @@ does harm. Some examples of findings that are expected:
 
 Read the line the finding points at, and decide.
 
+## Tell the author
+
+Under a finding Marshal offers a link to report it, when it knows where the integration lives: the issue
+tracker in its manifest, or its repository in the Marketplace.
+
+- **Open an issue on GitHub** opens a new issue with the title and text filled in: the severity and
+  area, what the finding means, the files and lines with their code, the integration's version, and
+  that Marshal found it. You read it, change what you like, and submit it yourself; nothing is sent
+  before that.
+- **Report privately on GitHub** is offered instead for security findings (medium and worse in Data &
+  credentials, Code safety and Network). A public issue would tell everyone about a weakness before it
+  is fixed, so this opens GitHub's private form for security reports, and copies the same text to
+  paste in. Not every repository has private reporting turned on; GitHub then says so, and the
+  author's README or SECURITY file may say how to reach them.
+- **Report it on …** links to an issue tracker that is not on GitHub; there you write the report.
+
+Notes (info) get no link: they describe your installation, not a problem in the integration. Check
+first that a finding is not one of the expected ones above, so authors get reports worth reading.
+
 ## What Marshal cannot see
 
 - **The code of requirements of requirements.** Direct requirements are read; what they install in

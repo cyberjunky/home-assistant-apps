@@ -157,6 +157,7 @@ def analyze(files: Files, package: bool = False) -> dict:
         "config_flow": bool((manifest or {}).get("config_flow")),
         "codeowners": [str(o) for o in (manifest or {}).get("codeowners") or [] if isinstance(o, str)][:10],
         "documentation": str((manifest or {}).get("documentation") or "")[:300],
+        "issue_tracker": str((manifest or {}).get("issue_tracker") or "")[:300],
         "stats": stats,
         "requirements": [],
         "hosts": [],
