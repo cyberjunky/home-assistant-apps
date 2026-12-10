@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+**After updating:** nothing to do. Installed integrations are scanned again at start.
+
+- **Tell the author:** under a finding, a link to report it where the integration lives (the issue tracker in its manifest, or its repository in the Marketplace). **Open an issue on GitHub** opens a new issue with the title and text filled in: severity and area, what it means, the files and lines with their code, and the integration's version. You read it and submit it yourself.
+- **Security findings are reported privately:** for medium and worse in Data & credentials, Code safety and Network the link is **Report privately on GitHub**, GitHub's private form for security reports, so a weakness isn't told to everyone before it is fixed. That form can't be filled in from a link, so the text is copied for you to paste.
+- An issue tracker that is not on GitHub gets a plain link; notes (info) get none, as they describe your installation.
+
 ## 0.4.1
 
 **After updating:** nothing to do.

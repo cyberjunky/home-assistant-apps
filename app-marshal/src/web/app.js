@@ -257,19 +257,88 @@ $('check-form').addEventListener('submit', async e => {
   button.disabled = false; button.textContent = 'Check';
 });
 
+// ---- reporting a finding to the integration's author ----
+const GITHUB_REPO = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:\/issues)?\/?$/i;
+const MARSHAL_URL = 'https://github.com/cyberjunky/home-assistant-apps/tree/main/app-marshal';
+const ISSUE_BODY_MAX = 5500;  // GitHub refuses very long links; the body is cut to fit
+// A vulnerability in a public issue is told to everyone before it is fixed: those go to GitHub's private form
+const isPrivate = f => ['data', 'code', 'network'].includes(f.category) && ['critical', 'high', 'medium'].includes(f.severity);
+function reportTarget(i) {
+  const tracker = i.issue_tracker || '';
+  const fromTracker = tracker.match(GITHUB_REPO);
+  if (fromTracker) return {repo: fromTracker[1]};
+  // The author's own tracker comes first; only GitHub can be filled in from here
+  if (/^https?:\/\//i.test(tracker)) return {url: tracker};
+  if (/^[\w.-]+\/[\w.-]+$/.test(i.repository || '')) return {repo: i.repository};
+  return null;
+}
+function reportText(i, f) {
+  const version = i.group === 'checked' ? (i.ref === 'HEAD' ? 'default branch' : i.ref) : i.version;
+  const head = [
+    `**${f.severity}** · ${report.categories[f.category] || f.category}${version ? ` · ${i.name || i.domain} ${version}` : ''}`,
+    '',
+    f.why,
+    '',
+  ];
+  const tail = ['', `Found by [Marshal](${MARSHAL_URL}) ${report.version}, which reads an integration's files without running them.`];
+  const places = f.where.filter(w => w.file || w.note).map(w => {
+    const at = w.file ? `\`${w.file}${w.line && w.line < 1000 && w.file !== 'manifest.json' ? ':' + w.line : ''}\`` : '';
+    const line = `- ${at}${w.note ? (at ? ' ' : '') + w.note : ''}`;
+    return w.snippet ? `${line}\n  \`\`\`\n  ${String(w.snippet).slice(0, 300).replace(/\n/g, '\n  ')}\n  \`\`\`` : line;
+  });
+  const more = f.count - f.where.length;
+  // Drop places from the end until it fits, and say how many are not listed
+  for (let n = places.length; n >= 0; n--) {
+    const left = more + places.length - n;
+    const where = places.length ? ['Where:', ...places.slice(0, n), ...(left > 0 ? [`- and ${left} more`] : [])] : [];
+    const text = [...head, ...where, ...tail].join('\n');
+    if (encodeURIComponent(text).length <= ISSUE_BODY_MAX || n === 0) return text;
+  }
+}
+const reportTexts = [];
+function reportLink(i, f) {
+  // An info line describes this installation (installed by hand, say), not a problem to tell the author about
+  const target = f.severity === 'info' ? null : reportTarget(i);
+  if (!target) return '';
+  const attrs = 'class="report-link" target="_blank" rel="noopener noreferrer"';
+  if (target.url) {
+    let host = '';
+    try { host = new URL(target.url).host; } catch (err) { return ''; }
+    return `<a ${attrs} href="${esc(target.url)}">Report it on ${esc(host)}</a>`;
+  }
+  const base = `https://github.com/${target.repo}`;
+  if (isPrivate(f)) {
+    reportTexts.push(reportText(i, f));
+    return `<a ${attrs} href="${esc(base)}/security/advisories/new" data-copy="${reportTexts.length - 1}" title="A security problem is best not told in public: this opens GitHub's private form, and copies the report to paste in">Report privately on GitHub</a>`;
+  }
+  const url = `${base}/issues/new?title=${encodeURIComponent(f.title)}&body=${encodeURIComponent(reportText(i, f))}`;
+  return `<a ${attrs} href="${esc(url)}">Open an issue on GitHub</a>`;
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (err) { /* not allowed in this frame: the old way */ }
+  const area = document.createElement('textarea');
+  area.value = text; area.setAttribute('readonly', ''); area.style.position = 'fixed'; area.style.opacity = '0';
+  document.body.appendChild(area); area.select();
+  let done = false;
+  try { done = document.execCommand('copy'); } catch (err) { done = false; }
+  area.remove();
+  return done;
+}
+
 // ---- one integration ----
 function openDrawer(key) {
   const i = report.integrations.find(x => x.key === key) || Object.values(report.packages || {}).find(x => x.key === key);
   if (!i) return;
   const isPackage = i.group === 'package';
   openKey = key;
+  reportTexts.length = 0;
   const fact = (l, v) => v == null || v === '' ? '' : `<div class="fact"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   const rt = i.runtime || {};
   const places = f => f.where.filter(w => w.file || w.note).map(w => `<div><span class="loc">${esc(w.file)}${w.line && w.line < 1000 && w.file !== 'manifest.json' ? ':' + w.line : ''}</span>${w.note ? ` <span class="note">${esc(w.note)}</span>` : ''}${w.snippet ? `<code>${esc(w.snippet)}</code>` : ''}</div>`).join('');
   // A library has no manifest to judge, and whether its calls block is for the integration that makes them
   const areas = Object.entries(report.categories).filter(([id]) => !isPackage || !['performance', 'quality', 'upkeep'].includes(id)).map(([id, name]) => {
     const fs = i.findings.filter(f => f.category === id);
-    return `<div class="panel"><div class="panel-body"><div class="title"><span>${esc(name)}${id === 'quality' ? ` <span class="muted" style="font-weight:400">${esc(qualityLine(i))}</span>` : ''}</span><span class="hint"><span class="mini g-${gradeOf(i.scores[id])}"><i style="width:${i.scores[id]}%"></i></span><b class="mono">${i.scores[id]}</b></span></div>${fs.length ? fs.map(f => `<div class="finding"><h3>${sevBadge(f.severity)} ${esc(f.title)}${f.count > 1 ? ` <span class="pill">${f.count} places</span>` : ''}</h3><p>${esc(f.why)}</p><div class="where">${places(f)}${f.count > f.where.length ? `<div class="muted">and ${f.count - f.where.length} more</div>` : ''}</div></div>`).join('') : '<div class="muted">Nothing found</div>'}</div></div>`;
+    return `<div class="panel"><div class="panel-body"><div class="title"><span>${esc(name)}${id === 'quality' ? ` <span class="muted" style="font-weight:400">${esc(qualityLine(i))}</span>` : ''}</span><span class="hint"><span class="mini g-${gradeOf(i.scores[id])}"><i style="width:${i.scores[id]}%"></i></span><b class="mono">${i.scores[id]}</b></span></div>${fs.length ? fs.map(f => `<div class="finding"><h3>${sevBadge(f.severity)} ${esc(f.title)}${f.count > 1 ? ` <span class="pill">${f.count} places</span>` : ''}</h3><p>${esc(f.why)}</p><div class="where">${places(f)}${f.count > f.where.length ? `<div class="muted">and ${f.count - f.where.length} more</div>` : ''}</div>${isPackage ? '' : reportLink(i, f)}</div>`).join('') : '<div class="muted">Nothing found</div>'}</div></div>`;
   }).join('');
   const hosts = i.hosts.filter(h => !['reference', 'local'].includes(h.kind));
   const reqs = i.requirements || [];
@@ -321,6 +390,16 @@ function render() {
     : `<span>Marshal <b>${esc(report.version)}</b></span><span>${st.scanning ? '<b>scanning…</b>' : `last scan <b>${esc(fmtDay(st.last_scan))}</b>`}</span><span>catalog <b>${st.catalog_at ? esc(fmtDay(st.catalog_at)) : 'not fetched'}</b></span>`;
 }
 document.addEventListener('click', e => {
+  const copy = e.target.closest('a[data-copy]');
+  if (copy) {
+    // Copy first, then open GitHub's form: once the new tab has the focus, this page may no longer copy
+    e.preventDefault();
+    copyText(reportTexts[copy.dataset.copy] || '').then(ok => {
+      window.open(copy.href, '_blank', 'noopener,noreferrer');
+      toast(ok ? 'The report is copied: paste it in GitHub\'s form' : 'Could not copy the report', !ok);
+    });
+    return;
+  }
   const el = e.target.closest('[data-tab],[data-goto],[data-open],[data-rule],[data-group],[data-area],[data-sort],[data-forget]');
   if (e.target.id === 'modal-back' || e.target.id === 'drawer-close') return closeDrawer();
   if (!el) return;
