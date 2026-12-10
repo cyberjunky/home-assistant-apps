@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+
+**After updating:** nothing to do. Installed integrations are scanned again at start.
+
+- **Removed integrations leave the results:** removing an integration can leave its folder behind with only compiled files in it. Marshal counted that as still installed and kept showing it after every scan. A folder without a manifest is no longer counted, so the next scan drops it.
+
 ## 0.4.2
 
 **After updating:** nothing to do. Installed integrations are scanned again at start.
