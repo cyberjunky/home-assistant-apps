@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+**After updating:** nothing to do.
+
+- **Overview in the same cards as the rest:** the rows under "What needs attention" and the status box at the top are plain cards with the usual border, no longer tinted with a coloured left edge. How serious something is still shows in its label and the status icon.
+
 ## 0.1.3
 
 **After updating:** nothing to do.
