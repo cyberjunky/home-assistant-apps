@@ -138,12 +138,14 @@ async def fetch_repository(
 
 
 def installed(custom_components: Path) -> list[dict]:
-    """The integrations in Home Assistant's custom_components folder: {domain, path, version, name}."""
+    """The integrations in Home Assistant's custom_components folder: {domain, path, version, name}.
+    A folder without a manifest is not one: removing an integration can leave its folder behind with
+    only __pycache__ in it, and Home Assistant does not load that."""
     out = []
     if not custom_components.is_dir():
         return out
     for folder in sorted(custom_components.iterdir()):
-        if not folder.is_dir() or folder.name.startswith((".", "__")):
+        if not folder.is_dir() or folder.name.startswith((".", "__")) or not (folder / "manifest.json").is_file():
             continue
         manifest: dict = {}
         try:

@@ -140,6 +140,23 @@ async def test_scan_without_home_assistant_says_so(tmp_path):
     await engine.close()
 
 
+async def test_rescan_drops_a_removed_integration(tmp_path):
+    integration("kept", "x = 1\n")
+    integration("gone", "x = 1\n")
+    engine = Engine(offline(), FakeHomeAssistant(None), Catalog(tmp_path / "catalog"))
+    await engine.scan_installed()
+    assert {"kept", "gone"} <= set(engine.results["installed"])
+    # Removed, but its folder stays behind with only the compiled files in it
+    folder = HA_CONFIG / "custom_components" / "gone"
+    for name in ("manifest.json", "__init__.py"):
+        (folder / name).unlink()
+    assert engine._fingerprint() != engine.results["fingerprint"]
+    await engine.scan_installed()
+    assert "kept" in engine.results["installed"] and "gone" not in engine.results["installed"]
+    assert "gone" not in {i["domain"] for i in engine.payload()["integrations"]}
+    await engine.close()
+
+
 def test_static_page_cannot_be_broken_out_of():
     report = {"key": "k", "group": "g", "name": "</script><script>alert(1)</script>", "findings": []}
     page = payload.render_static(payload.build([report], [{"id": "g", "label": "G"}]))
