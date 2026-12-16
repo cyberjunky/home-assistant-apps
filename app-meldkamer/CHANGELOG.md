@@ -8,6 +8,8 @@
 - **Your data is converted once:** the capcode list, the ignored capcodes and the stored messages. A backup from an older version is converted when you restore it.
 - **Fixed: a capcode entered in 7 digits never matched.** On the *Ignore capcodes* list, or added to the capcodes by hand or from a CSV file, it was stored but never recognised in a message. You can now enter 7 or 9 digits. Check your *Ignore capcodes* list: an entry that did nothing until now starts to work.
 - Sensor filters accept both notations, as before.
+- **20 more abbreviations**, sent in by a user: AH, CVE, GW, HON, IBGS, LVO, MSA, NHT, OCB, OPCO, OvD-Bz, PBA, RTV, SBA, SLA, STH, TBO, TL, TST and VKE. They are added to your list at the first start; a code you already had keeps your text.
+- **Four abbreviations explained better:** GBO (also *Grootschalig Basis Optreden*), OC (also *Operationeel Centrum*), ROT (also *Regionaal Operationeel Team*) and BZB (Zeeland-Brabant MW). An existing installation keeps its current text; edit the row, or use *Import Texts* in the Data tab, which gives every built-in abbreviation its built-in text again.
 
 ## 1.4.19
 

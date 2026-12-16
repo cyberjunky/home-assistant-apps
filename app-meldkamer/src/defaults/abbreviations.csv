@@ -102,7 +102,7 @@ FIOD,Fiscale Inlichtingen- en Opsporingsdienst
 GAC,Gemeenschappelijk actiecentrum
 GAGS,Gezondheidskundig Adviseur Gevaarlijke Stoffen
 GB,Grote Brand
-GBO,Groep Bijzondere Opdrachten (politie)
+GBO,Grootschalig Basis Optreden / Groep Bijzondere Opdrachten (politie)
 GBT,Gemeentelijk beleidsteam
 GCC,Gemeentelijk Coördinatiecentrum
 GCS,Gemeentelijke crisisstaf
@@ -182,7 +182,7 @@ NRK,Nederlandse Rode Kruis
 NS,Nederlandse Spoorwegen
 NVBR,Nederlandse Vereniging voor Brandweerzorg en Rampenbestrijding
 OBP,Operationeel basisplan
-OC,Operationeel Coördinator
+OC,Operationeel Centrum / Operationeel Coördinator
 OD,Officier van Dienst
 OGS,Ongevalsbestrijding gevaarlijke stoffen
 OHD,Overheidshulpdiensten
@@ -244,7 +244,7 @@ RIT,Rampen identificatie team (politie)
 RN,Reddingsbrigades Nederland
 ROC,Regionaal Operationeel Centrum
 ROGS,Regionale deskundige Ongevalsbestrijding Gevaarlijke Stoffen
-ROT,Regionaal Ondersteuningsteam
+ROT,Regionaal Operationeel Team / Regionaal Ondersteuningsteam
 RT,Rampterrein
 RVD,Rijksvoorlichtingsdienst
 RVHT,Regionaal Verkeers-handhavingsteam (politie)
@@ -334,5 +334,25 @@ BOB,Brandweer Oost-Brabant (gespreksgroep)
 BAD,Brandweer Amsterdam-Amstelland (gespreksgroep)
 BMD,Brandweer Midden-Nederland (gespreksgroep)
 BRT,Brandweer Rotterdam (gespreksgroep)
-BZB,Brandweer Zeeland (gespreksgroep)
+BZB,Brandweer Zeeland-Brabant MW (gespreksgroep)
 DP,Dienstpost (ambulancepost)
+AH,Arbeidshygiëne
+CVE,Coördinator Verkenningseenheden
+GW,Grootschalige Watervoorziening
+HON,Hoofd Ondersteuning
+IBGS,Incidentbestrijding Gevaarlijke Stoffen
+LVO,Luchtvaartongeval
+MSA,Motorspuitaanhanger (BRW)
+NHT,Noodhulpteam (Rode Kruis)
+OCB,Operationeel Centrum Brandweer
+OPCO,Operationeel Commandant
+OVD-BZ,Officier van Dienst Bevolkingszorg
+PBA,Poederblusaanhanger
+RTV,Rampterreinverlichting
+SBA,Schuimblusaanhanger
+SLA,Slangenaanhanger
+STH,Specialistisch Team Hulpverlening
+TBO,Team Brandonderzoek
+TL,Teamleider
+TST,Tankautospuit Terreinvaardig
+VKE,Verkenningseenheid
