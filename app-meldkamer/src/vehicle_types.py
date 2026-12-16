@@ -14,8 +14,8 @@ import re
 from . import lookups
 
 # Which type codes ("TS", "AL-42", "AMBU") are which broad category is the vehicle_type_codes
-# table, read through lookups (defaults in lookups.py). The categories themselves are fixed:
-# they are the icons and stock photos below.
+# table; the categories with their icon and stock photo are the vehicle_categories table.
+# Both are read through lookups.
 
 
 def vehicle_categories() -> dict[str, str]:
@@ -23,30 +23,12 @@ def vehicle_categories() -> dict[str, str]:
     return lookups.get("vehicle_type_codes")
 
 
-# Category -> fallback emoji shown when no user-uploaded photo exists for
-# either the exact vehicle number or the category itself.
-CATEGORY_ICONS: dict[str, str] = {
-    "ambulance": "🚑",
-    "helikopter": "🚁",
-    "brandweer_tankautospuit": "🚒",
-    "brandweer_ladder": "🚒",
-    "brandweer_hoogwerker": "🚒",
-    "brandweer_slangenwagen": "🚒",
-    "brandweer_waterongevallen": "🚤",
-    "brandweer_poederblus": "🚒",
-    "brandweer_schuimblus": "🚒",
-    "brandweer_motorspuit": "🚒",
-    "brandweer_dompelpomp": "🚒",
-    "brandweer_riv": "🚒",
-    "brandweer_haakarmbak": "🚛",
-    "brandweer_hulpverlening": "🚒",
-    "brandweer_officier": "🚒",
-    "brandweer_dienstbus": "🚐",
-    "brandweer_ogs": "🚐",
-    "politie": "🚓",
-    "reddingboot": "🛟",
-}
+def category_table() -> dict[str, tuple[str, str]]:
+    """{category: (icon, stock photo)} from the vehicle_categories table."""
+    return lookups.get("vehicle_categories")
 
+
+# Shown for an unknown vehicle, and for a category without an icon of its own
 DEFAULT_ICON = "📻"
 
 # Matches a known vehicle-type token directly followed by a vehicle number,
@@ -196,7 +178,8 @@ def resolve_vehicle(
 ) -> dict:
     """The message's vehicle fields, from the vehicles table (`known`) and the text.
 
-    The shown vehicle is the first unit found in the vehicles table, else the
+    The shown vehicle is the first unit found in the vehicles table (its type from
+    the message when the table has none), else the
     first unit the message names with its type, else the first unit (no type).
     A message without any unit number keeps the type code it names, if any.
     """
@@ -206,7 +189,7 @@ def resolve_vehicle(
     number = next((u for u in units if u in known), "")
     category = description = ""
     if number:
-        category = known[number].get("category", "")
+        category = known[number].get("category", "") or named.get(number, "")
         description = known[number].get("description", "")
     elif named:
         number = next(iter(named))
@@ -226,7 +209,7 @@ def resolve_vehicle(
 
 def icon_for(category: str) -> str:
     """Fallback emoji for a vehicle category ("" gives a generic radio icon)."""
-    return CATEGORY_ICONS.get(category, DEFAULT_ICON)
+    return category_table().get(category, (DEFAULT_ICON, ""))[0]
 
 
 # Bundled stock photos (vehicle_images/<name>.webp): freely licensed photos
@@ -296,30 +279,7 @@ STOCK_IMAGES: dict[str, dict[str, str]] = {
     },
 }
 
-# Vehicle category -> stock photo
-CATEGORY_STOCK_IMAGES: dict[str, str] = {
-    "ambulance": "ambulance",
-    "helikopter": "helikopter",
-    "brandweer_tankautospuit": "tankautospuit",
-    "brandweer_ladder": "ladder",
-    "brandweer_hoogwerker": "ladder",
-    "brandweer_slangenwagen": "hulpverlening",
-    "brandweer_waterongevallen": "waterongevallen",
-    "brandweer_poederblus": "schuimblus",
-    "brandweer_schuimblus": "schuimblus",
-    "brandweer_motorspuit": "tankautospuit",
-    "brandweer_dompelpomp": "haakarm",
-    "brandweer_riv": "officier",
-    "brandweer_haakarmbak": "haakarm",
-    "brandweer_hulpverlening": "hulpverlening",
-    "brandweer_officier": "officier",
-    "brandweer_dienstbus": "dienstbus",
-    "brandweer_ogs": "dienstbus",
-    "politie": "politie",
-    "reddingboot": "reddingboot",
-}
-
 
 def stock_image_for(category: str) -> str:
     """Name of the bundled photo for a vehicle category ("" if none fits)."""
-    return CATEGORY_STOCK_IMAGES.get(category, "")
+    return category_table().get(category, ("", ""))[1]

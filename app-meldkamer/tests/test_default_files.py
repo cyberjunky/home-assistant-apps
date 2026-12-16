@@ -108,6 +108,22 @@ def test_a_new_default_row_in_a_new_version_is_added(tmp_path, monkeypatch):
     db.close()
 
 
+def test_built_in_vehicles_replace_learned_ones_not_yours(db):
+    db.cursor.execute("DELETE FROM speech_seeded WHERE kind IN ('defaults', 'vehicles')")
+    db.cursor.execute(
+        "UPDATE vehicles SET category = '', description = 'seen', source = 'message' WHERE number = '16-4152'"
+    )
+    db.set_vehicle("16-4252", "brandweer_ladder", "my own")
+    db.seed_all_defaults()
+    rows = {v["number"]: v for v in db.list_vehicles(per_page=1000)["items"]}
+    assert rows["16-4152"]["category"] == "brandweer_redvoertuig" and rows["16-4152"]["source"] == "list"
+    assert rows["16-4252"]["description"] == "my own" and rows["16-4252"]["source"] == "user"
+    db.delete_vehicle("16-4152")
+    _forget_defaults_marker(db)
+    db.seed_all_defaults()
+    assert not db.list_vehicles(search="16-4152")["items"]
+
+
 def test_import_list_uses_the_shipped_file(db):
     from src import abbreviation_import
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.20
+
+**After updating:** nothing to do for the app itself; your database is converted at the first start. **Do you have an automation or template that compares a capcode** from MQTT or the `meldkamer_message` event? Then write it there in 7 digits: `0100001` instead of `000100001`.
+
+- **Capcodes in their usual 7 digits:** the app showed capcodes the way the decoder prints them, in 9 digits with two extra zeros in front. They are now 7 digits everywhere: dashboard, database, MQTT, events and CSV exports. Only the raw message keeps the line as it was received.
+- **Your data is converted once:** the capcode list, the ignored capcodes and the stored messages. A backup from an older version is converted when you restore it.
+- **Fixed: a capcode entered in 7 digits never matched.** On the *Ignore capcodes* list, or added to the capcodes by hand or from a CSV file, it was stored but never recognised in a message. You can now enter 7 or 9 digits. Check your *Ignore capcodes* list: an entry that did nothing until now starts to work.
+- Sensor filters accept both notations, as before.
+- **20 more abbreviations**, sent in by a user: AH, CVE, GW, HON, IBGS, LVO, MSA, NHT, OCB, OPCO, OvD-Bz, PBA, RTV, SBA, SLA, STH, TBO, TL, TST and VKE. They are added to your list at the first start; a code you already had keeps your text.
+- **Four abbreviations explained better:** GBO (also *Grootschalig Basis Optreden*), OC (also *Operationeel Centrum*), ROT (also *Regionaal Operationeel Team*) and BZB (Zeeland-Brabant MW). An existing installation keeps its current text; edit the row, or use *Import Texts* in the Data tab, which gives every built-in abbreviation its built-in text again.
+- **Better capcodes for Haaglanden and Hollands Midden:** *Import Bommel* now adds about 160 capcodes the Bommel list lacks and gives about 340 a better name, from the list a user sent in. **Run *Import Bommel* once more to get them** (Data → Capcodes). Capcodes you added or changed yourself are kept.
+- **530 vehicles built in**, mostly of Haaglanden and Hollands Midden, sent in by the same user. They are added at the first start and replace what the app had learned about those numbers itself; a vehicle you entered is kept.
+- **Your own vehicle categories:** the new *Vehicle categories* table on the Data tab holds each category's icon and stock photo. Add one and choose it under Vehicles or Vehicle type codes. New is *brandweer_redvoertuig*.
+- **See where the discipline comes from:** a message's detail lists each capcode it was sent to with its discipline and name. Click a capcode to open it in the Capcodes table and correct it.
+- **Where to add sensors:** the Info tab and the documentation now explain it step by step.
+- A vehicle that is listed without a category now shows the type the message names.
+- A long discipline in the message list ends in "…" and shows in full when you point at it.
+
 ## 1.4.19
 
 **After updating:** nothing to do.

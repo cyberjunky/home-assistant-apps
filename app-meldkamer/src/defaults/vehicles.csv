@@ -1,0 +1,531 @@
+number,category,description,source
+09-1311,brandweer_waterongevallen,WO,list
+09-1351,brandweer_redvoertuig,RV,list
+09-2431,brandweer_tankautospuit,TS Lopik,list
+09-2432,brandweer_tankautospuit,TS Lopik,list
+09-2531,brandweer_tankautospuit,TS Linschoten,list
+09-2571,brandweer_hulpverlening,HV Linschoten,list
+09-2931,brandweer_tankautospuit,TS Oudewater,list
+09-2932,brandweer_tankautospuit,TS Oudewater,list
+09-3731,brandweer_tankautospuit,TS Kockengen,list
+09-3767,,RIA Kockengen,list
+09-6131,brandweer_tankautospuit,TS Kamerik,list
+09-6167,,RIA Kamerik,list
+09-6211,brandweer_waterongevallen,WO Woerden,list
+09-6231,brandweer_tankautospuit,TS Woerden,list
+09-6232,brandweer_tankautospuit,TS Woerden,list
+09-6252,brandweer_redvoertuig,AL Woerden,list
+09-6331,brandweer_tankautospuit,TS Zegveld,list
+09-8030,brandweer_tankautospuit,TS,list
+09-8031,brandweer_tankautospuit,TS,list
+09-8032,brandweer_tankautospuit,TS,list
+09-8033,brandweer_tankautospuit,TS,list
+09-8035,brandweer_tankautospuit,TS,list
+09-8036,brandweer_tankautospuit,TS,list
+09-8131,brandweer_tankautospuit,TS,list
+09-8132,brandweer_tankautospuit,TS,list
+09-8231,brandweer_tankautospuit,TS,list
+09-8233,brandweer_tankautospuit,TS,list
+09-8234,brandweer_tankautospuit,TS,list
+09-8432,brandweer_tankautospuit,TS,list
+09-8433,brandweer_tankautospuit,TS,list
+09-8530,brandweer_tankautospuit,TS,list
+09-8531,brandweer_tankautospuit,TS,list
+09-8532,brandweer_tankautospuit,TS,list
+09-8533,brandweer_tankautospuit,TS,list
+09-8631,brandweer_tankautospuit,TS,list
+09-8632,brandweer_tankautospuit,TS,list
+09-8731,brandweer_tankautospuit,TS,list
+09-8832,brandweer_tankautospuit,TS,list
+09-8931,brandweer_tankautospuit,TS,list
+09-9731,brandweer_tankautospuit,TS,list
+09-9732,brandweer_tankautospuit,TS,list
+09-9733,brandweer_tankautospuit,TS,list
+12-1530,brandweer_tankautospuit,TS Kennemerland,list
+12-1531,brandweer_tankautospuit,TS Kennemerland,list
+12-1532,brandweer_tankautospuit,TS Kennemerland,list
+12-1534,brandweer_tankautospuit,TS Kennemerland,list
+12-1535,brandweer_tankautospuit,TS Kennemerland,list
+12-1536,brandweer_tankautospuit,TS Kennemerland,list
+12-1537,brandweer_tankautospuit,TS Kennemerland,list
+12-1538,brandweer_tankautospuit,TS Kennemerland,list
+12-3010,brandweer_waterongevallen,WO Haarlem west,list
+12-3011,brandweer_waterongevallen,BRV Haarlem west,list
+12-3030,brandweer_tankautospuit,TS Haarlem west,list
+12-3150,brandweer_redvoertuig,AL Haarlem west,list
+12-3530,brandweer_tankautospuit,TS Heemstede,list
+12-3630,brandweer_tankautospuit,TS Bennebroek,list
+12-4230,brandweer_tankautospuit,TS Hoofddorp,list
+12-4250,brandweer_redvoertuig,HW Hoofddorp,list
+12-4270,brandweer_hulpverlening,HV Hoofddorp,list
+12-4310,brandweer_waterongevallen,WO Nieuw Vennep,list
+12-4311,brandweer_waterongevallen,BRV Nieuw Vennep,list
+12-4330,brandweer_tankautospuit,TS Nieuw Vennep,list
+12-4530,brandweer_tankautospuit,TS Rijsenhout,list
+12-4630,brandweer_tankautospuit,TS Lisserbroek,list
+13-3531,brandweer_tankautospuit,TS,list
+13-3535,brandweer_tankautospuit,TS,list
+13-3561,brandweer_waterongevallen,BRV,list
+13-5231,brandweer_tankautospuit,TS,list
+13-5331,brandweer_tankautospuit,TS Uithoorn,list
+15-5009,,DVT Wassenaar,list
+15-5026,brandweer_dienstbus,DB Wassenaar,list
+15-5030,brandweer_tankautospuit,TS Wassenaar,list
+15-5040,brandweer_tankautospuit,TST Wassenaar,list
+15-5060,brandweer_dompelpomp,DPH-WS Wassenaar,list
+15-5068,brandweer_haakarmbak,WTH Wassenaar,list
+15-5080,brandweer_haakarmbak,HA Wassenaar,list
+15-5112,brandweer_waterongevallen,WOV,list
+15-5130,brandweer_tankautospuit,TS Leidschendam-Voorburg,list
+15-5150,brandweer_redvoertuig,HW Leidschendam-Voorburg,list
+15-5170,brandweer_hulpverlening,HV-KR Leidschendam-Voorburg,list
+15-5189,,SO,list
+15-5230,brandweer_tankautospuit,TS Zoetermeer-Stadshart,list
+15-5250,brandweer_redvoertuig,HW Zoetermeer-Stadshart,list
+15-5260,brandweer_dompelpomp,DPH-WS Zoetermeer-Stadshart,list
+15-5267,brandweer_slangenwagen,SLH Zoetermeer-Stadshart,list
+15-5330,brandweer_tankautospuit,TS Zoetermeer-Oosterheem,list
+15-5370,brandweer_hulpverlening,HV Zoetermeer-Oosterheem,list
+15-5400,brandweer_dienstbus,DB Pijnacker-Nootdorp,list
+15-5430,brandweer_tankautospuit,TS Pijnacker-Nootdorp,list
+15-5481,,BO-DC Pijnacker-Nootdorp,list
+15-5510,brandweer_waterongevallen,WO Delft,list
+15-5512,brandweer_waterongevallen,WOV Delft,list
+15-5530,brandweer_tankautospuit,TS Delft,list
+15-5550,brandweer_redvoertuig,HW Delft,list
+15-5630,brandweer_tankautospuit,TS Rijswijk,list
+15-5666,brandweer_haakarmbak,BMH-BBM Rijswijk,list
+15-5680,brandweer_haakarmbak,HA Rijswijk,list
+15-5684,,DV-DR Rijswijk,list
+15-5688,brandweer_haakarmbak,BMH-GGB Rijswijk,list
+15-6030,brandweer_tankautospuit,TS Den Hoorn,list
+15-6130,brandweer_tankautospuit,TS Schipluiden,list
+15-6230,brandweer_tankautospuit,TS Maasland,list
+15-6231,brandweer_tankautospuit,TS Maasland,list
+15-6326,brandweer_dienstbus,DB Maasdijk,list
+15-6330,brandweer_tankautospuit,TS Maasdijk,list
+15-6430,brandweer_tankautospuit,TS Naaldwijk,list
+15-6450,brandweer_redvoertuig,HW Naaldwijk,list
+15-6526,brandweer_dienstbus,DB 's-Gravenzande,list
+15-6527,,GOH-LO1 's-Gravenzande,list
+15-6530,brandweer_tankautospuit,TS 's-Gravenzande,list
+15-6531,brandweer_tankautospuit,TS 's-Gravenzande,list
+15-6564,brandweer_poederblus,PBA 's-Gravenzande,list
+15-6580,brandweer_haakarmbak,HA 's-Gravenzande,list
+15-6599,brandweer_haakarmbak,COH-BR 's-Gravenzande,list
+15-6630,brandweer_tankautospuit,TS Honselersdijk,list
+15-6680,brandweer_haakarmbak,HA Honselersdijk,list
+15-6684,brandweer_haakarmbak,VZH Honselersdijk,list
+15-6699,brandweer_haakarmbak,COH-MU Honselersdijk,list
+15-6725,brandweer_dienstbus,DB-CBR Monster,list
+15-6727,,GOH-DC Monster,list
+15-6730,brandweer_tankautospuit,TS Monster,list
+15-6740,brandweer_tankautospuit,TST Monster,list
+15-6760,brandweer_dompelpomp,DPH-WS Monster,list
+15-6780,brandweer_haakarmbak,HA Monster,list
+15-6826,brandweer_dienstbus,DB Wateringen,list
+15-6830,brandweer_tankautospuit,TS Wateringen,list
+15-6831,brandweer_tankautospuit,TS Wateringen,list
+15-6882,,GM Wateringen,list
+15-6912,brandweer_waterongevallen,WOV De Lier,list
+15-6930,brandweer_tankautospuit,TS De Lier,list
+15-6960,brandweer_dompelpomp,DPH-WS De Lier,list
+15-6961,brandweer_dompelpomp,DPH De Lier,list
+15-6967,brandweer_slangenwagen,SLH De Lier,list
+15-6970,brandweer_hulpverlening,HV-KR De Lier,list
+15-6971,brandweer_hulpverlening,HVH-RTV De Lier,list
+15-6980,brandweer_haakarmbak,HA De Lier,list
+15-6984,brandweer_haakarmbak,BMH-O De Lier,list
+15-6989,,SO De Lier,list
+15-7109,,RB-SRT,list
+15-7130,brandweer_tankautospuit,TS Scheveningen,list
+15-7140,brandweer_tankautospuit,TST Scheveningen,list
+15-7150,brandweer_redvoertuig,HW Scheveningen,list
+15-7230,brandweer_tankautospuit,TS Archipel,list
+15-7430,brandweer_tankautospuit,TS Leidschenveen,list
+15-7468,brandweer_haakarmbak,WTH Leidschenveen,list
+15-7480,brandweer_haakarmbak,HAT-KR Leidschenveen,list
+15-7487,,GMH-LOG Leidschenveen,list
+15-7620,,GS-S Laak,list
+15-7621,,GS Laak,list
+15-7630,brandweer_tankautospuit,TS Laak,list
+15-7650,brandweer_redvoertuig,HW Laak,list
+15-7700,brandweer_dienstbus,DB Loosduinen,list
+15-7730,brandweer_tankautospuit,TS Loosduinen,list
+15-7750,brandweer_redvoertuig,HW Loosduinen,list
+15-7770,brandweer_hulpverlening,HV Loosduinen,list
+15-7782,,GM Loosduinen,list
+15-7784,,VW Loosduinen,list
+15-7810,brandweer_waterongevallen,WO Centrum,list
+15-7830,brandweer_tankautospuit,TS Centrum,list
+15-7850,brandweer_redvoertuig,HW Centrum,list
+15-8035,brandweer_tankautospuit,TS Flora Holland,list
+15-8065,,SI-4 Flora Holland,list
+15-8095,,DV Flora Holland,list
+15-9020,,DV-AGS,list
+15-9021,,DV,list
+15-9500,,DV-TBO,list
+15-9583,,DV-TD,list
+15-9586,,BSA,list
+15-9590,brandweer_officier,DV-CVD,list
+15-9591,brandweer_officier,DV-OVD,list
+15-9592,brandweer_officier,DV-OVD,list
+15-9593,brandweer_officier,DV-OVD,list
+15-9594,brandweer_officier,DV-HOD,list
+15-9595,brandweer_officier,DV-ACB,list
+15-9596,brandweer_officier,DV-HON,list
+15-9599,brandweer_officier,DV-VL,list
+15-9600,brandweer_officier,DV,list
+15-9601,brandweer_officier,DV,list
+15-9610,brandweer_waterongevallen,WO Reserve,list
+15-9630,brandweer_tankautospuit,TS Reserve,list
+15-9631,brandweer_tankautospuit,TS Reserve,list
+15-9632,brandweer_tankautospuit,TS Reserve,list
+15-9633,brandweer_tankautospuit,TS Reserve,list
+15-9634,brandweer_tankautospuit,TS Reserve,list
+15-9635,brandweer_tankautospuit,TS Reserve,list
+15-9636,brandweer_tankautospuit,TS Reserve,list
+15-9637,brandweer_tankautospuit,TS Reserve,list
+15-9638,brandweer_tankautospuit,TS Reserve,list
+15-9639,brandweer_tankautospuit,TS Reserve,list
+15-9650,brandweer_redvoertuig,HW Reserve,list
+15-9660,,BMM,list
+15-9661,,BMM,list
+15-9662,,BMM,list
+15-9670,brandweer_hulpverlening,HV Reserve,list
+15-9680,brandweer_haakarmbak,HA Reserve,list
+15-9682,,GM Reserve,list
+15-9683,,DV-TD Reserve,list
+15-9691,brandweer_officier,DV-OVD Reserve,list
+15-9692,brandweer_officier,DV-OVD Reserve,list
+15-9890,,DV-IMC,list
+15-9891,,DV-GIM,list
+16-1000,brandweer_dienstbus,DB Hillegom,list
+16-1031,brandweer_tankautospuit,TS Hillegom,list
+16-1101,brandweer_dienstbus,DB Lisse,list
+16-1130,brandweer_tankautospuit,TS Lisse,list
+16-1152,brandweer_redvoertuig,AL Lisse,list
+16-1200,brandweer_dienstbus,DB Sassenheim,list
+16-1230,brandweer_tankautospuit,TS Sassenheim,list
+16-1260,,KW Sassenheim,list
+16-1300,brandweer_dienstbus,DB Warmond,list
+16-1312,brandweer_waterongevallen,BRV Warmond,list
+16-1330,brandweer_tankautospuit,TS Warmond,list
+16-1400,brandweer_dienstbus,DB Voorhout,list
+16-1430,brandweer_tankautospuit,TS Voorhout,list
+16-150,ambulance,Gouda ambu 16-150,list
+16-1500,brandweer_dienstbus,DB Rijnsburg,list
+16-151,ambulance,Gouda ambu 16-151,list
+16-152,ambulance,Gouda ambu 16-152,list
+16-153,ambulance,Gouda ambu 16-153,list
+16-1530,brandweer_tankautospuit,TS Rijnsburg,list
+16-154,ambulance,Gouda ambu 16-154,list
+16-155,ambulance,Gouda ambu 16-155,list
+16-156,ambulance,Gouda ambu 16-156,list
+16-1560,,KW Rijnsburg,list
+16-157,ambulance,Gouda ambu 16-157,list
+16-160,ambulance,Alphen ad Rijn ambu 16-160,list
+16-1600,brandweer_dienstbus,DB Valkenburg,list
+16-161,ambulance,Alphen ad Rijn ambu 16-161,list
+16-162,ambulance,Alphen ad Rijn ambu 16-162,list
+16-1626,,VKE Valkenburg,list
+16-163,ambulance,Alphen ad Rijn ambu 16-163,list
+16-1630,brandweer_tankautospuit,TS Valkenburg,list
+16-164,ambulance,Alphen ad Rijn ambu 16-164,list
+16-165,ambulance,Alphen ad Rijn ambu 16-165,list
+16-170,ambulance,Leiderdorp ambu 16-170,list
+16-1700,brandweer_dienstbus,DB Katwijk,list
+16-1709,,DVT Katwijk,list
+16-171,ambulance,Leiderdorp ambu 16-171,list
+16-172,ambulance,Leiderdorp ambu 16-172,list
+16-173,ambulance,Leiderdorp ambu 16-173,list
+16-1730,brandweer_tankautospuit,TS Katwijk,list
+16-1731,brandweer_tankautospuit,TS Katwijk,list
+16-174,ambulance,Leiderdorp ambu 16-174,list
+16-175,ambulance,Leiderdorp ambu 16-175,list
+16-1752,brandweer_redvoertuig,AL Katwijk,list
+16-176,ambulance,Leiderdorp ambu 16-176,list
+16-177,ambulance,Leiderdorp ambu 16-177,list
+16-178,ambulance,Leiderdorp ambu 16-178,list
+16-179,ambulance,Leiderdorp ambu 16-179,list
+16-180,ambulance,Leiden ambu 16-180,list
+16-1800,brandweer_dienstbus,DB Noordwijk,list
+16-1809,,DVT Noordwijk,list
+16-181,ambulance,Leiden ambu 16-181,list
+16-182,ambulance,Leiden ambu 16-182,list
+16-183,ambulance,Leiden ambu 16-183,list
+16-1830,brandweer_tankautospuit,TS Noordwijk,list
+16-1831,brandweer_tankautospuit,TS Noordwijk,list
+16-184,ambulance,Leiden ambu 16-184,list
+16-185,ambulance,Leiden ambu 16-185,list
+16-1852,brandweer_redvoertuig,AL Noordwijk,list
+16-186,ambulance,Leiden ambu 16-186,list
+16-1863,brandweer_motorspuit,MSA Noordwijk,list
+16-187,ambulance,Leiden ambu 16-187,list
+16-188,ambulance,Leiden ambu 16-188,list
+16-189,ambulance,Leiden ambu 16-189,list
+16-190,ambulance,Leiden ambu 16-190,list
+16-1900,brandweer_dienstbus,DB Noordwijkerhout,list
+16-191,ambulance,Leiden ambu 16-191,list
+16-1930,brandweer_tankautospuit,TS Noordwijkerhout,list
+16-2000,brandweer_dienstbus,DB,list
+16-2001,brandweer_dienstbus,DB,list
+16-2002,brandweer_dienstbus,DB,list
+16-2004,brandweer_dienstbus,DB,list
+16-2005,brandweer_dienstbus,DB,list
+16-2012,brandweer_waterongevallen,BRV,list
+16-2013,brandweer_waterongevallen,BRV,list
+16-2014,brandweer_waterongevallen,BRV,list
+16-2015,brandweer_waterongevallen,BRV,list
+16-2016,brandweer_waterongevallen,BRV,list
+16-2026,,VKE Leimuiden,list
+16-2030,brandweer_tankautospuit,TS de Kaag,list
+16-2031,brandweer_tankautospuit,TS Roelofarendsveen,list
+16-2032,brandweer_tankautospuit,TS Leimuiden,list
+16-2033,brandweer_tankautospuit,TS Woubrugge,list
+16-2034,brandweer_tankautospuit,TS Rijpwetering,list
+16-2060,,KW Roelofarendsveen,list
+16-2063,brandweer_motorspuit,MSA,list
+16-2064,brandweer_motorspuit,MSA,list
+16-2100,brandweer_dienstbus,DB,list
+16-2101,brandweer_dienstbus,DB,list
+16-2102,brandweer_dienstbus,DB,list
+16-2110,brandweer_waterongevallen,WO Ter Aar,list
+16-2112,brandweer_waterongevallen,BRV,list
+16-2113,brandweer_waterongevallen,BRV,list
+16-2126,,VKE Nieuwkoop,list
+16-2130,brandweer_tankautospuit,TS Nieuwveen,list
+16-2131,brandweer_tankautospuit,TS Nieuwkoop,list
+16-2132,brandweer_tankautospuit,TS Ter Aar,list
+16-2160,,KW Nieuwveen,list
+16-2165,brandweer_motorspuit,MSA,list
+16-2200,brandweer_dienstbus,DB,list
+16-2201,brandweer_dienstbus,DB,list
+16-2203,brandweer_dienstbus,DB,list
+16-2204,brandweer_dienstbus,DB,list
+16-2206,brandweer_dienstbus,DB,list
+16-2207,brandweer_dienstbus,DB,list
+16-2208,brandweer_dienstbus,DB,list
+16-2210,brandweer_waterongevallen,WO Alphen ad Rijn,list
+16-2212,brandweer_waterongevallen,BRV,list
+16-2226,,VKE Benthuizen,list
+16-2230,brandweer_tankautospuit,TS Aarlanderveen,list
+16-2231,brandweer_tankautospuit,TS Zwammerdam,list
+16-2232,brandweer_tankautospuit,TS Alphen ad Rijn,list
+16-2233,brandweer_tankautospuit,TS Alphen ad Rijn,list
+16-2234,brandweer_tankautospuit,TS Boskoop,list
+16-2236,brandweer_tankautospuit,TS Benthuizen,list
+16-2237,brandweer_tankautospuit,TS Hazerswoude,list
+16-2238,brandweer_tankautospuit,TS Koudekerk ad Rijn,list
+16-2252,brandweer_redvoertuig,AL Alphen ad Rijn,list
+16-2260,,KW Boskoop,list
+16-2263,brandweer_poederblus,PBA Alphen ad Rijn,list
+16-2264,brandweer_schuimblus,SBA Alphen ad Rijn,list
+16-2265,brandweer_motorspuit,MSA Alphen ad Rijn,list
+16-2270,brandweer_hulpverlening,HV Alphen ad Rijn,list
+16-2280,brandweer_haakarmbak,HA-KR Alphen ad Rijn,list
+16-2282,,AB Alphen ad Rijn,list
+16-2283,,PM Alphen ad Rijn,list
+16-3000,brandweer_dienstbus,DB,list
+16-3002,brandweer_dienstbus,DB,list
+16-3003,brandweer_dienstbus,DB,list
+16-3012,brandweer_waterongevallen,BRV,list
+16-3030,brandweer_tankautospuit,TS Bodegraven,list
+16-3031,brandweer_tankautospuit,TS Nieuwerbrug,list
+16-3032,brandweer_tankautospuit,TS Driebruggen,list
+16-3033,brandweer_tankautospuit,TS Reeuwijk,list
+16-3060,,KW Bodegraven,list
+16-3085,,PM,list
+16-3086,,PM,list
+16-3100,brandweer_dienstbus,DB Gouda,list
+16-3101,brandweer_dienstbus,DB Gouda,list
+16-3102,brandweer_dienstbus,DB Gouda,list
+16-3110,brandweer_waterongevallen,WO Gouda,list
+16-3112,brandweer_waterongevallen,BRV Gouda,list
+16-3121,brandweer_haakarmbak,GSH Gouda,list
+16-3130,brandweer_tankautospuit,TS Gouda,list
+16-3131,brandweer_tankautospuit,TS Gouda,list
+16-3152,brandweer_redvoertuig,AL Gouda,list
+16-3163,brandweer_motorspuit,MSA Gouda,list
+16-3170,brandweer_hulpverlening,HV Gouda,list
+16-3180,brandweer_haakarmbak,HA Gouda,list
+16-3181,brandweer_haakarmbak,HA Gouda,list
+16-3182,brandweer_haakarmbak,HA-KR Gouda,list
+16-3200,brandweer_dienstbus,DB Haastrecht,list
+16-3201,brandweer_dienstbus,DB Stolwijk,list
+16-3230,brandweer_tankautospuit,TS Haastrecht,list
+16-3231,brandweer_tankautospuit,TS Stolwijk,list
+16-3261,,KW Stolwijk,list
+16-3300,brandweer_dienstbus,DB Schoonhoven,list
+16-3310,brandweer_waterongevallen,WO Schoonhoven,list
+16-3312,brandweer_waterongevallen,BRV Schoonhoven,list
+16-3330,brandweer_tankautospuit,TS Schoonhoven,list
+16-3363,brandweer_motorspuit,MSA Schoonhoven,list
+16-3400,brandweer_dienstbus,DB Bergambacht,list
+16-3430,brandweer_tankautospuit,TS Bergambacht,list
+16-3452,brandweer_redvoertuig,AL Bergambacht,list
+16-3500,brandweer_dienstbus,DB Lekkerkerk,list
+16-3501,brandweer_dienstbus,DB Krimpen ad Lek,list
+16-3526,,VKE Lekkerkerk,list
+16-3530,brandweer_tankautospuit,TS Lekkerkerk,list
+16-3531,brandweer_tankautospuit,TS Krimpen ad Lek,list
+16-3560,,KW Lekkerkerk,list
+16-3563,brandweer_motorspuit,MSA,list
+16-3564,brandweer_motorspuit,MSA,list
+16-3600,brandweer_dienstbus,DB Ouderkerk ad IJssel,list
+16-3601,brandweer_dienstbus,DB Gouderak,list
+16-3602,brandweer_dienstbus,DB,list
+16-3630,brandweer_tankautospuit,TS Ouderkerk ad IJssel,list
+16-3631,brandweer_tankautospuit,TS Gouderak,list
+16-3700,brandweer_dienstbus,DB Moordrecht,list
+16-3701,brandweer_dienstbus,DB Nieuwerkerk ad IJssel,list
+16-3702,brandweer_dienstbus,DB Zevenhuizen,list
+16-3712,brandweer_waterongevallen,BRV Nieuwerkerk ad IJssel,list
+16-3726,,VKE Moordrecht,list
+16-3730,brandweer_tankautospuit,TS Moordrecht,list
+16-3731,brandweer_tankautospuit,TS Nieuwerkerk ad IJssel,list
+16-3732,brandweer_tankautospuit,TS Zevenhuizen,list
+16-3760,,KW Zevenhuizen,list
+16-3763,brandweer_motorspuit,MSA,list
+16-3764,brandweer_poederblus,PBA,list
+16-3765,brandweer_schuimblus,SBA,list
+16-3800,brandweer_dienstbus,DB Waddinxveen,list
+16-3830,brandweer_tankautospuit,TS Waddinxveen,list
+16-3863,brandweer_motorspuit,MSA Waddinxveen,list
+16-3880,brandweer_haakarmbak,HA Waddinxveen,list
+16-4100,brandweer_dienstbus,DB Leiden Noord,list
+16-4101,brandweer_dienstbus,DB Leiden Noord,list
+16-4110,brandweer_waterongevallen,WO Leiden Noord,list
+16-4130,brandweer_tankautospuit,TS 16-4130 Leiden beroeps,list
+16-4131,brandweer_tankautospuit,TS Leiden Noord,list
+16-4152,brandweer_redvoertuig,AL Leiden Noord,list
+16-4163,brandweer_motorspuit,MSA Leiden Noord,list
+16-4164,brandweer_poederblus,PBA Leiden Noord,list
+16-4165,brandweer_schuimblus,SBA Leiden Noord,list
+16-4182,,AB Leiden Noord,list
+16-4200,brandweer_dienstbus,DB Leiden Zuid,list
+16-4209,,DVT Leiden Zuid,list
+16-4221,brandweer_haakarmbak,GSH Leiden Zuid,list
+16-4230,brandweer_tankautospuit,TS Leiden Zuid,list
+16-4252,brandweer_redvoertuig,AL Leiden Zuid,list
+16-4263,brandweer_motorspuit,MSA Leiden Zuid,list
+16-4264,brandweer_poederblus,PBA Leiden Zuid,list
+16-4270,brandweer_hulpverlening,HV Leiden Zuid,list
+16-4280,brandweer_haakarmbak,HA-KR Leiden Zuid,list
+16-4400,brandweer_dienstbus,DB,list
+16-4430,brandweer_tankautospuit,TS Voorschoten,list
+16-4460,,KW Voorschoten,list
+16-9090,brandweer_officier,C-VE,list
+16-9100,brandweer_officier,DV-TBO,list
+16-9191,brandweer_officier,DV-OVD,list
+16-9192,brandweer_officier,DV-OVD,list
+16-9193,brandweer_officier,DV-OVD,list
+16-9194,brandweer_officier,DV-OVD,list
+16-9195,brandweer_officier,DV-OVD,list
+16-9197,brandweer_officier,DV-HOD,list
+16-9198,brandweer_officier,DV-HOD,list
+16-9199,,DV-VL,list
+16-9200,brandweer_dienstbus,DB,list
+16-9210,brandweer_waterongevallen,WO,list
+16-9230,brandweer_tankautospuit,TS,list
+16-9231,brandweer_tankautospuit,TS,list
+16-9232,brandweer_tankautospuit,TS,list
+16-9233,brandweer_tankautospuit,TS,list
+16-9235,brandweer_tankautospuit,TS,list
+16-9237,brandweer_tankautospuit,TS,list
+16-9239,brandweer_tankautospuit,TS,list
+16-9260,brandweer_dompelpomp,DPH,list
+16-9261,brandweer_dompelpomp,DPH,list
+16-9262,brandweer_dompelpomp,DPH,list
+16-9264,,CB,list
+16-9267,brandweer_slangenwagen,SLH,list
+16-9268,brandweer_slangenwagen,SLH,list
+16-9280,brandweer_haakarmbak,HA,list
+16-9281,brandweer_haakarmbak,HA,list
+16-9282,,VZ-AH,list
+16-9284,brandweer_haakarmbak,VZH-KA,list
+16-9286,,BSA,list
+16-9288,,SO,list
+16-9289,,SO,list
+16-9290,,DV,list
+16-9291,brandweer_officier,DV-OVD,list
+16-9292,brandweer_officier,OVD-OTO,list
+16-9293,brandweer_officier,OVD-OTO,list
+16-9294,,DV,list
+16-9490,,DV-IMC,list
+16-9491,,DV-IMC,list
+16-9492,,DV-LC,list
+16-9499,brandweer_haakarmbak,COH-MU,list
+17-0131,brandweer_tankautospuit,TS,list
+17-0141,brandweer_tankautospuit,TS,list
+17-0231,brandweer_tankautospuit,TS,list
+17-0232,brandweer_tankautospuit,TS,list
+17-0251,brandweer_redvoertuig,HW,list
+17-0331,brandweer_tankautospuit,TS,list
+17-0332,brandweer_tankautospuit,TS,list
+17-0371,,GM,list
+17-0411,brandweer_waterongevallen,WO,list
+17-0412,brandweer_waterongevallen,BRV,list
+17-0431,brandweer_tankautospuit,TS,list
+17-0432,brandweer_tankautospuit,TS,list
+17-0451,brandweer_redvoertuig,HW,list
+17-0531,brandweer_tankautospuit,TS,list
+17-0532,brandweer_tankautospuit,TS,list
+17-0551,brandweer_redvoertuig,AL,list
+17-0731,brandweer_tankautospuit,TS,list
+17-0732,brandweer_tankautospuit,TS,list
+17-0831,brandweer_tankautospuit,TS,list
+17-0951,brandweer_redvoertuig,AL,list
+17-1031,brandweer_tankautospuit,TS,list
+17-1111,brandweer_waterongevallen,WO,list
+17-1112,brandweer_waterongevallen,WOV,list
+17-1131,brandweer_tankautospuit,TS,list
+17-1132,brandweer_tankautospuit,TS,list
+17-1151,brandweer_redvoertuig,HW,list
+17-1231,brandweer_tankautospuit,TS,list
+17-2551,brandweer_redvoertuig,HW,list
+17-9211,brandweer_waterongevallen,WO,list
+17-9231,brandweer_tankautospuit,TS,list
+17-9232,brandweer_tankautospuit,TS,list
+17-9233,brandweer_tankautospuit,TS,list
+17-9234,brandweer_tankautospuit,TS,list
+17-9235,brandweer_tankautospuit,TS,list
+17-9236,brandweer_tankautospuit,TS,list
+17-9237,brandweer_tankautospuit,TS,list
+26-7171,brandweer_haakarmbak,SHH-RD,list
+26-7172,brandweer_haakarmbak,SHH-RD,list
+26-7173,brandweer_haakarmbak,SHH-RD,list
+26-7174,brandweer_haakarmbak,SHH-RD,list
+26-7175,brandweer_haakarmbak,SHH-RD,list
+26-8171,brandweer_haakarmbak,SHH-LO,list
+26-8172,brandweer_haakarmbak,SHH-LO,list
+26-8173,brandweer_haakarmbak,SHH-LO,list
+26-8174,brandweer_haakarmbak,SHH-LO,list
+26-8175,brandweer_haakarmbak,SHH-LO,list
+26-8176,brandweer_haakarmbak,SHH-LO,list
+26-8177,brandweer_haakarmbak,SHH-LO,list
+26-8185,,GOH-PBM,list
+26-8201,,PM,list
+26-8202,brandweer_dienstbus,DB,list
+26-8271,brandweer_haakarmbak,HA-KR,list
+26-8272,brandweer_haakarmbak,HA-KR,list
+26-8273,brandweer_haakarmbak,HA-KR,list
+26-8274,,DVT,list
+26-8280,brandweer_haakarmbak,HA,list
+26-8375,,DVT,list
+26-8376,,DVT,list
+26-8382,,TK,list
+26-8383,,TK,list
+26-8384,,TK,list
+26-9102,,DV,list
+35-7141,reddingboot,KNRM-RB,list
+35-7201,reddingboot,KNRM-RB,list
+35-7205,,KNRM-HV,list
+35-7212,reddingboot,KNRM-RB,list
+35-7215,,KNRM-HV,list
+35-7231,reddingboot,KNRM-RB,list
+35-8802,,KNRM-HV,list
+35-8810,reddingboot,KNRM-RB,list
+35-8811,reddingboot,KNRM-RB,list
+35-8903,,KNRM-HV,list
+35-8911,reddingboot,KNRM-RB,list

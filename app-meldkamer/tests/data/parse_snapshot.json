@@ -24,7 +24,7 @@
    "body": "P 1 BRT-01 Brand woning Coolsingel Rotterdam 123456",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Rotterdam",
    "classify_text": "",
@@ -109,7 +109,7 @@
    "body": "P 2 BRT-02 OMS brandmelding Coolsingel Rotterdam (Directe inzet: ja) bon 170616",
    "bon_number": "170616",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Rotterdam",
    "classify_text": "",
@@ -206,7 +206,7 @@
    "body": "P 1 BRT-03 VKO letsel Burgemeester van Walsumweg Rotterdam TS 17-1731 HV 17-1761",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Rotterdam",
    "classify_text": "brandweer_tankautospuit",
@@ -311,7 +311,7 @@
    "body": "P 2 BRT-01 Stank/hind. lucht Coolsingel ROTTDM 172131",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Rotterdam",
    "classify_text": "",
@@ -396,7 +396,7 @@
    "body": "A1 Steenvoordelaan RIJSZH : 15115",
    "bon_number": "",
    "capcodes": [
-    "000100001"
+    "0100001"
    ],
    "city": "Rijswijk",
    "classify_text": "",
@@ -475,7 +475,7 @@
    "body": "A2 Asterstraat KATWZH Directe inzet 16180",
    "bon_number": "",
    "capcodes": [
-    "000100001"
+    "0100001"
    ],
    "city": "Katwijk",
    "classify_text": "",
@@ -562,7 +562,7 @@
    "body": "A1 (DIA: ja) AMBU 17106 Frankenslag 2582 SGRAVH bon 12345 Rit 54321",
    "bon_number": "12345",
    "capcodes": [
-    "000100001"
+    "0100001"
    ],
    "city": "'s-Gravenhage",
    "classify_text": "ambulance",
@@ -660,7 +660,7 @@
    "body": "A2 Laan van Meerdervoort SGRAVH 15124 rit: 112233",
    "bon_number": "",
    "capcodes": [
-    "000100001"
+    "0100001"
    ],
    "city": "'s-Gravenhage",
    "classify_text": "",
@@ -739,7 +739,7 @@
    "body": "B1 17123 Rit 98765 ziekenhuis Haaglanden",
    "bon_number": "",
    "capcodes": [
-    "000100001"
+    "0100001"
    ],
    "city": "",
    "classify_text": "",
@@ -814,7 +814,7 @@
    "body": "B2 Rit 12345 Frankenslag 's-Gravenhage",
    "bon_number": "",
    "capcodes": [
-    "000100001"
+    "0100001"
    ],
    "city": "'s-Gravenhage",
    "classify_text": "",
@@ -884,7 +884,7 @@
    "body": "P 2 Assistentie ambulance Jansbinnensingel Arnhem 073211",
    "bon_number": "",
    "capcodes": [
-    "000300001"
+    "0300001"
    ],
    "city": "Arnhem",
    "classify_text": "",
@@ -960,7 +960,7 @@
    "body": "P 1 BON-01 Woningbrand Hoofdstraat Velp 073131",
    "bon_number": "",
    "capcodes": [
-    "000300001"
+    "0300001"
    ],
    "city": "Velp",
    "classify_text": "",
@@ -1045,7 +1045,7 @@
    "body": "A2 Velp NB 184820",
    "bon_number": "",
    "capcodes": [
-    "000300001"
+    "0300001"
    ],
    "city": "Velp",
    "classify_text": "",
@@ -1130,7 +1130,7 @@
    "body": "A2 Velp GE 184821",
    "bon_number": "",
    "capcodes": [
-    "000300001"
+    "0300001"
    ],
    "city": "Velp",
    "classify_text": "",
@@ -1211,7 +1211,7 @@
    "body": "P 2 BR container VELPNB 12345",
    "bon_number": "",
    "capcodes": [
-    "000300001"
+    "0300001"
    ],
    "city": "Velp",
    "classify_text": "",
@@ -1290,7 +1290,7 @@
    "body": "A2 Velp 184820",
    "bon_number": "",
    "capcodes": [
-    "000999999"
+    "0999999"
    ],
    "city": "Velp",
    "classify_text": "",
@@ -1369,7 +1369,7 @@
    "body": "A1 Reanimatie AED Stratumseind Eindhoven 22111",
    "bon_number": "",
    "capcodes": [
-    "000400001"
+    "0400001"
    ],
    "city": "Eindhoven",
    "classify_text": "",
@@ -1448,7 +1448,7 @@
    "body": "P 1 BOB-02 Liftopsluiting Stratumseind EINDHV 201234",
    "bon_number": "",
    "capcodes": [
-    "000400001"
+    "0400001"
    ],
    "city": "Eindhoven",
    "classify_text": "",
@@ -1528,7 +1528,7 @@
    "body": "Pol: aanrijding letsel Damrak Amsterdam",
    "bon_number": "",
    "capcodes": [
-    "000500001"
+    "0500001"
    ],
    "city": "Amsterdam",
    "classify_text": "",
@@ -1598,7 +1598,7 @@
    "body": "P 1 BNN-01 Ongeval wegvervoer Stationsstraat Scheemda 013693 012933",
    "bon_number": "",
    "capcodes": [
-    "000600001"
+    "0600001"
    ],
    "city": "",
    "classify_text": "",
@@ -1686,7 +1686,7 @@
    "body": "P 1 BRT-01 (GRIP 1) Brand bedrijfspand Coolsingel Rotterdam",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Rotterdam",
    "classify_text": "",
@@ -1760,7 +1760,7 @@
    "body": "P 2 Dier in problemen kat in boom Biltstraat Utrecht",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Utrecht",
    "classify_text": "",
@@ -1825,7 +1825,7 @@
    "body": "P 2 Stormschade boom op weg Oudegracht UTRECH",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Utrecht",
    "classify_text": "",
@@ -1895,7 +1895,7 @@
    "body": "P 1 Waterongeval drenkeling Kerkbuurt Sliedrecht SLIEDR",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Sliedrecht",
    "classify_text": "",
@@ -1970,7 +1970,7 @@
    "body": "P 2 Gaslucht Oudegracht Utrecht OVD-B 09-1191",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Utrecht",
    "classify_text": "",
@@ -2057,7 +2057,7 @@
    "body": "P 1 BMD-01 BR woning Biltstraat Utrecht AL 09-1351 TS 09-1131",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Utrecht",
    "classify_text": "brandweer_ladder",
@@ -2133,8 +2133,8 @@
     "09-1131"
    ],
    "vehicle": {
-    "vehicle_category": "brandweer_ladder",
-    "vehicle_description": "",
+    "vehicle_category": "brandweer_redvoertuig",
+    "vehicle_description": "RV",
     "vehicle_icon": "🚒",
     "vehicle_number": "09-1351",
     "vehicle_units": [
@@ -2142,8 +2142,8 @@
      "09-1131"
     ]
    },
-   "vehicle_category": "brandweer_ladder",
-   "vehicle_description": "",
+   "vehicle_category": "brandweer_redvoertuig",
+   "vehicle_description": "RV",
    "vehicle_icon": "🚒",
    "vehicle_number": "09-1351",
    "vehicle_units": [
@@ -2162,7 +2162,7 @@
    "body": "P 1 BAD-04 Brand Damrak Amsterdam 131234",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Amsterdam",
    "classify_text": "",
@@ -2243,7 +2243,7 @@
    "body": "P 2 BNH-914 Nacontrole Kerkstraat Hoorn",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Hoorn",
    "classify_text": "",
@@ -2318,7 +2318,7 @@
    "body": "TESTOPROEP MOB",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "",
    "classify_text": "",
@@ -2388,7 +2388,7 @@
    "body": "P 3 Dienstverlening wateroverlast Kerkstraat Hoorn NH",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Hoorn",
    "classify_text": "",
@@ -2458,7 +2458,7 @@
    "body": "A2 Rit 4433 ambu 16-107 Frankenslag 's-Gravenhage",
    "bon_number": "",
    "capcodes": [
-    "000100001"
+    "0100001"
    ],
    "city": "'s-Gravenhage",
    "classify_text": "",
@@ -2548,7 +2548,7 @@
    "body": "PRIO 1 Binnenbrand Coolsingel Rotterdam OvD 17-1891",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Rotterdam",
    "classify_text": "brandweer_officier",
@@ -2638,7 +2638,7 @@
    "body": "P 1 Hulpverlening Rijksweg A2 hmp 67.4 Utrecht",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Utrecht",
    "classify_text": "",
@@ -2708,7 +2708,7 @@
    "body": "P 1 Brand t.h.v. Kerkstraat Velp i.v.m. rook",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Velp",
    "classify_text": "",
@@ -2773,7 +2773,7 @@
    "body": "P 2 Melding ambulance post Coolsingel Rotterdam",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Rotterdam",
    "classify_text": "",
@@ -2843,7 +2843,7 @@
    "body": "P 1 BR woning Dorpsstraat Hoorn",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Hoorn",
    "classify_text": "",
@@ -2918,7 +2918,7 @@
    "body": "P 1 BR woning Kerkstraat Velp",
    "bon_number": "",
    "capcodes": [
-    "000200001"
+    "0200001"
    ],
    "city": "Velp",
    "classify_text": "",
