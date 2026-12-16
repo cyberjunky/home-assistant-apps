@@ -472,12 +472,15 @@ class WebUI:
         Texts glossary, so editing a meaning (e.g. "A2" from "geen spoed" to
         "zonder spoed") shows on already-received messages too. "sensors"
         lists the configured sensors the message matches (only present when
-        sensors are configured).
+        sensors are configured). "capcode_details" is what the Capcodes table
+        says now of each capcode, which shows where the discipline came from.
         """
         manager = self.sensor_manager
+        known = self.database.capcode_details({c for m in messages for c in m.get("capcodes") or []})
         result = []
         for m in messages:
             m = {**m}
+            m["capcode_details"] = {c: known[c] for c in m.get("capcodes") or [] if c in known}
             if m.get("body"):
                 m["abbreviations"] = self.database.find_abbreviations_in_text(
                     m["body"], m.get("discipline", "")
@@ -828,6 +831,7 @@ class WebUI:
             "parser_words": lambda: self.database.export_lookup_csv("parser_words"),
             "discipline_abbreviations": lambda: self.database.export_lookup_csv("discipline_abbreviations"),
             "vehicle_type_codes": lambda: self.database.export_lookup_csv("vehicle_type_codes"),
+            "vehicle_categories": lambda: self.database.export_lookup_csv("vehicle_categories"),
             "vehicle_regions": lambda: self.database.export_lookup_csv("vehicle_regions"),
             "region_provinces": lambda: self.database.export_lookup_csv("region_provinces"),
         }
@@ -872,6 +876,9 @@ class WebUI:
                 self.database.import_lookup_csv(table, csv_content, replace)
             ),
             "vehicle_type_codes": lambda csv_content, replace, table="vehicle_type_codes": (
+                self.database.import_lookup_csv(table, csv_content, replace)
+            ),
+            "vehicle_categories": lambda csv_content, replace, table="vehicle_categories": (
                 self.database.import_lookup_csv(table, csv_content, replace)
             ),
             "vehicle_regions": lambda csv_content, replace, table="vehicle_regions": self.database.import_lookup_csv(
@@ -1163,6 +1170,7 @@ class WebUI:
                 "parser_words",
                 "discipline_abbreviations",
                 "vehicle_type_codes",
+                "vehicle_categories",
                 "vehicle_regions",
                 "region_provinces",
                 "speech_seeded",
@@ -1554,7 +1562,7 @@ class WebUI:
 
     async def _save_vehicle(self, number: str, data: dict) -> web.Response:
         category = str(data.get("category", "")).strip()
-        if category and category not in vehicle_types.CATEGORY_ICONS:
+        if category and category not in vehicle_types.category_table():
             return web.json_response({"error": f"Unknown category '{category}'"}, status=400)
         success = self.database.set_vehicle(number, category, str(data.get("description", "")).strip())
         if success:
@@ -1582,8 +1590,8 @@ class WebUI:
 
     async def _handle_list_vehicle_categories(self, request: web.Request) -> web.Response:
         """List known vehicle categories (for the standalone photo-upload dropdown)."""
-        categories = [{"category": k, "icon": v} for k, v in vehicle_types.CATEGORY_ICONS.items()]
-        return web.json_response({"categories": categories})
+        categories = [{"category": k, "icon": icon} for k, (icon, _) in vehicle_types.category_table().items()]
+        return web.json_response({"categories": categories, "photos": list(vehicle_types.STOCK_IMAGES)})
 
     async def _handle_list_vehicle_photos(self, request: web.Request) -> web.Response:
         """List vehicle photos with pagination and search, for the Settings tab."""
@@ -1954,6 +1962,13 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         .detail-fields { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 10px; font-size: 12.5px; }
         .detail-fields dt { color: var(--secondary-text-color); }
         .detail-fields dd { word-break: break-word; }
+        .disc-cell { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .disc-cell::before { display: inline-block; margin-right: 6px; }
+        #sensors-table a { color: var(--primary-color); }
+        .receiver { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 1px 0; }
+        .capcode-link { border: 0; background: none; padding: 0; font: inherit; font-family: var(--mono); color: var(--primary-color); cursor: pointer; }
+        .capcode-link:hover { text-decoration: underline; }
+        .sensor-example { margin: 10px 0; padding: 10px 12px; border-radius: 4px; background: var(--ha-background); border: var(--card-border); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
         .raw-label { color: var(--secondary-text-color); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
         .raw-block pre {
             margin-top: 6px; padding: 8px 10px; background: var(--ha-background); border-radius: 4px;
@@ -2701,6 +2716,18 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
                             <div class="db-card">
                                 <div class="db-card-head">
+                                    <span class="db-card-title">Vehicle categories</span>
+                                    <span class="db-card-status ready" id="db-status-vehicle_categories">-</span>
+                                </div>
+                                <div class="db-card-desc">The kinds of vehicle, each with an icon and a stock photo. Add your own, then pick it under Vehicles or Vehicle type codes. Built in once; your edits are kept.</div>
+                                <div class="db-card-count"><span id="db-count-vehicle_categories">0</span> rows</div>
+                                <div class="db-card-actions">
+                                    <button class="btn" onclick="dbOpenTable('vehicle_categories')">Manage</button>
+                                </div>
+                            </div>
+
+                            <div class="db-card">
+                                <div class="db-card-head">
                                     <span class="db-card-title">Vehicle regions</span>
                                     <span class="db-card-status ready" id="db-status-vehicle_regions">-</span>
                                 </div>
@@ -2764,7 +2791,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                                     <span class="db-card-title">Vehicles</span>
                                     <span class="db-card-status empty" id="db-status-vehicles">-</span>
                                 </div>
-                                <div class="db-card-desc">What each vehicle number is (e.g. "11-0293" → brandweer_officier). Filled from the capcode list and from messages that name a vehicle with its type ("TS 07-1782"); add, edit or import your own. Only vehicles listed here get a type and photo.</div>
+                                <div class="db-card-desc">What each vehicle number is (e.g. "11-0293" → brandweer_officier). Comes with vehicles of a few regions, and is filled from the capcode list and from messages that name a vehicle with its type ("TS 07-1782"); add, edit or import your own. Only vehicles listed here get a type and photo.</div>
                                 <div class="db-card-count"><span id="db-count-vehicles">0</span> rows</div>
                                 <div class="db-card-actions">
                                     <button class="btn" onclick="dbOpenTable('vehicles')">Manage</button>
@@ -3640,15 +3667,24 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             return parts.length ? parts.join(' · ') : 'every message';
         }
 
+        const SENSOR_DOCS = 'https://github.com/cyberjunky/home-assistant-apps/blob/main/app-meldkamer/DOCS.md#sensor-integration';
         function renderSensorsTable(sensors) {
             const el = document.getElementById('sensors-table');
             if (!sensors.length) {
-                el.innerHTML = '<div class="panel-sub">No sensors configured. Define them under <code>sensors</code> in the app configuration (see the README).</div>';
+                el.innerHTML = `<div class="panel-sub">No sensors yet. You add them in Home Assistant, not here:
+                    <b>Settings → Apps → Meldkamer → Configuration</b>. Switch on <b>Sensors Enabled</b>, then choose <b>⋮ → Edit in YAML</b>,
+                    add your sensors as below, save, and restart the app.</div>
+<pre class="sensor-example">sensors_enabled: true
+sensors:
+  - name: Brandweer Leiden
+    disciplines: Brandweer
+    cities: Leiden, Leiderdorp</pre>
+                    <div class="panel-sub"><a href="${SENSOR_DOCS}" target="_blank" rel="noopener">All filters, with examples</a></div>`;
                 return;
             }
             el.innerHTML = '<table class="sensors-table"><thead><tr><th>Sensor</th><th>Entity</th><th>Filters</th><th>Announce</th><th class="num">Matches</th><th class="num">Last match</th></tr></thead><tbody>' +
                 sensors.map(s => `<tr><td>${escapeHtml(s.name)}</td><td class="mono">sensor.${escapeHtml(s.entity_id || '')}</td><td>${escapeHtml(sensorFilterSummary(s))}</td><td>${s.announce ? 'yes' : '—'}</td><td class="num">${s.matches || 0}</td><td class="num">${formatAgo(s.last_match)}</td></tr>`).join('') +
-                '</tbody></table><div class="panel-sub" style="margin-top: 8px;">Matches are counted since the app started. Sensors are set up under <code>sensors</code> in the app configuration; a change needs a restart.</div>';
+                '</tbody></table><div class="panel-sub" style="margin-top: 8px;">Matches are counted since the app started. Add or change sensors in Home Assistant: <b>Settings → Apps → Meldkamer → Configuration</b>, under <code>sensors</code>; then restart the app. <a href="' + SENSOR_DOCS + '" target="_blank" rel="noopener">All filters, with examples</a></div>';
         }
 
         let receiverTimer = null;
@@ -3705,15 +3741,15 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             selectedMsgKey = (typeof idx === 'number') ? msgKey(msg) : null;
             highlightSelectedMessage();
 
-            // Filter capcodes to only show unmatched ones
-            const matchedCapcodes = new Set();
-            if (msg.receivers) {
-                const matches = msg.receivers.match(/\\((\\d+)\\)/g);
-                if (matches) {
-                    matches.forEach(m => matchedCapcodes.add(m.replace(/[()]/g, '')));
-                }
-            }
-            const unmatchedCapcodes = (msg.capcodes || []).filter(c => !matchedCapcodes.has(c));
+            // Who the message was sent to: each capcode with what the Capcodes table says of it
+            const details = msg.capcode_details || {};
+            const receiversHTML = (msg.capcodes || []).map(code => {
+                const c = details[code];
+                const what = c ? [c.description, c.location].filter(Boolean).join(', ') || c.region : 'not in the Capcodes table';
+                return `<div class="receiver"><button type="button" class="capcode-link" title="Open this capcode in the Capcodes table" onclick="openCapcode('${escapeHtml(code)}')">${escapeHtml(code)}</button>` +
+                    (c && c.discipline ? ` <span class="disc ${discKind(c)}">${escapeHtml(c.discipline)}</span>` : '') +
+                    ` <span>${escapeHtml(what)}</span></div>`;
+            }).join('') || '—';
 
             const geocodeLevel = (msg.latitude && msg.longitude)
                 ? ({postcode: 'Postcode', street: 'Street', city: 'City'}[msg.location_accuracy] || 'Unknown')
@@ -3731,8 +3767,6 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                 msg.talk_group ? ['Talk group', msg.talk_group + (msg.talk_group_name ? ' · Gespreksgroep ' + msg.talk_group_name : '')] : null,
                 (msg.ride_number || msg.bon_number || msg.incident_number) ? ['Reference', [msg.ride_number && 'rit ' + msg.ride_number, msg.bon_number && 'bon ' + msg.bon_number, msg.incident_number && 'icnum ' + msg.incident_number].filter(Boolean).join(' · ')] : null,
                 ['Address', msg.address || msg.city || '—', true],
-                unmatchedCapcodes.length > 0 ? ['Capcodes', unmatchedCapcodes.join(' '), true] : null,
-                ['Receivers', msg.receivers || '—', true],
             ].filter(Boolean);
 
             const abbrevTags = (msg.abbreviations || []).map(a =>
@@ -3777,7 +3811,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                         <div class="detail-body">${escapeHtml(msg.body || 'No message')}</div>
                         ${abbrevTags ? `<div class="abbrev-tags">${abbrevTags}</div>` : ''}
                         <dl class="detail-fields">${fields.map(([label, value, wide]) =>
-                            `<dt${wide ? ' class="wide"' : ''}>${label}</dt><dd${wide ? ' class="wide"' : ''}>${escapeHtml(value)}</dd>`).join('')}</dl>
+                            `<dt${wide ? ' class="wide"' : ''}>${label}</dt><dd${wide ? ' class="wide"' : ''}>${escapeHtml(value)}</dd>`).join('')}
+                            <dt class="wide" title="The message's discipline is that of these capcodes together">Receivers</dt><dd class="wide">${receiversHTML}</dd></dl>
                         ${rawBlock}
                     </div>
                     ${vehicleBlock}
@@ -3895,6 +3930,14 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         }
 
         // ----- Vehicle photos (user-uploaded, keyed by vehicle number or category) -----
+        // From a message's receivers to that row of the Capcodes table, to correct it
+        function openCapcode(code) {
+            switchTab('settings');
+            dbOpenTable('capcodes');
+            document.getElementById('db-search').value = code;
+            dbLoadData();
+        }
+
         function prettyVehicleCategory(category) {
             return (category || '').split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
         }
@@ -4019,11 +4062,17 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         }
 
         // Vehicle categories for the Vehicles table's category field
-        let vehicleCategories = [];
-        fetch(`${basePath}api/vehicle-categories`)
-            .then(r => r.json())
-            .then(data => { vehicleCategories = (data.categories || []).map(c => c.category); })
-            .catch(() => {});
+        let vehicleCategories = [], stockPhotos = [];
+        function loadVehicleCategories() {
+            fetch(`${basePath}api/vehicle-categories`)
+                .then(r => r.json())
+                .then(data => {
+                    vehicleCategories = (data.categories || []).map(c => c.category);
+                    stockPhotos = data.photos || [];
+                })
+                .catch(() => {});
+        }
+        loadVehicleCategories();
 
         // Standalone upload from the Settings tab's Vehicle photos table (no selected message).
         function dbOpenVehiclePhotoUpload() {
@@ -4255,7 +4304,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                 <button type="button" class="feed-row" data-msg-key="${escapeHtml(msgKey(msg))}" onclick="openConsoleMessage(${idx})">
                     <span class="time">${formatTime(msg.timestamp)}</span>
                     <span>${prioChip(msg)}</span>
-                    <span class="disc ${discKind(msg)}">${escapeHtml(msg.discipline || '—')}</span>
+                    <span class="disc disc-cell ${discKind(msg)}" title="${escapeHtml(msg.discipline || '')}">${escapeHtml(msg.discipline || '—')}</span>
                     <span class="text">${escapeHtml(msg.body || '')}${incidentSize > 1 ? `<span class="badge incident" title="${incidentSize} messages for this incident">🚨 ${incidentSize}</span>` : ''}${msg.repeats ? `<span class="badge" title="Resent ${msg.repeats} times by the pager network">🔁 ${msg.repeats}</span>` : ''}</span>
                     <span class="place">${escapeHtml(placeOf(msg))}</span>
                     <span class="unit">${escapeHtml(msg.vehicle_number || '')}</span>
@@ -4692,6 +4741,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             parser_words: ['kind', 'word'],
             discipline_abbreviations: ['code', 'discipline', 'full_text'],
             vehicle_type_codes: ['code', 'category'],
+            vehicle_categories: ['category', 'icon', 'photo'],
             vehicle_regions: ['prefix', 'region'],
             region_provinces: ['region', 'province']
         };
@@ -4716,6 +4766,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             parser_words: 'Address words',
             discipline_abbreviations: 'Discipline meanings',
             vehicle_type_codes: 'Vehicle type codes',
+            vehicle_categories: 'Vehicle categories',
             vehicle_regions: 'Vehicle regions',
             region_provinces: 'Region provinces'
         };
@@ -4805,6 +4856,12 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                 {label: 'Import CSV', cls: '', fn: 'dbImportDialog'},
                 {label: 'Clear table', cls: 'btn-danger', fn: 'dbClearTable'}
             ],
+            vehicle_categories: [
+                {label: '+ Add', cls: 'btn-primary', fn: 'dbAdd'},
+                {label: 'Export', cls: 'btn-primary', fn: 'dbExport'},
+                {label: 'Import CSV', cls: '', fn: 'dbImportDialog'},
+                {label: 'Clear table', cls: 'btn-danger', fn: 'dbClearTable'}
+            ],
             vehicle_type_codes: [
                 {label: '+ Add', cls: 'btn-primary', fn: 'dbAdd'},
                 {label: 'Export', cls: 'btn-primary', fn: 'dbExport'},
@@ -4861,6 +4918,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             parser_words: ['kind', 'word'],
             discipline_abbreviations: ['code', 'discipline', 'full_text'],
             vehicle_type_codes: ['code', 'category'],
+            vehicle_categories: ['category', 'icon', 'photo'],
             vehicle_regions: ['prefix', 'region'],
             region_provinces: ['region', 'province']
         };
@@ -4891,6 +4949,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                 ['parser_words', 'parser_words'],
                 ['discipline_abbreviations', 'discipline_abbreviations'],
                 ['vehicle_type_codes', 'vehicle_type_codes'],
+                ['vehicle_categories', 'vehicle_categories'],
                 ['vehicle_regions', 'vehicle_regions'],
                 ['region_provinces', 'region_provinces'],
                 ['city_abbreviations', 'city_abbreviations']
@@ -4960,6 +5019,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         }
 
         function dbLoadData() {
+            if (['vehicles', 'vehicle_type_codes', 'vehicle_categories'].includes(dbCurrentTable)) loadVehicleCategories();
             const apiTable = getApiTable(dbCurrentTable);
             const search = document.getElementById('db-search').value;
             fetch(`${basePath}api/db/${apiTable}?page=${dbCurrentPage}&per_page=50&search=${encodeURIComponent(search)}`)
@@ -4973,7 +5033,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             const thead = document.getElementById('db-thead');
             const tbody = document.getElementById('db-tbody');
             dbCurrentItems = data.items || [];
-            const editable = ['capcodes', 'places', 'streets', 'tts', 'ignore_text', 'ignore_capcodes', 'vehicles', 'talkgroup_codes', 'city_abbreviations', 'province_codes', 'incident_rules', 'priority_rules', 'parser_words', 'discipline_abbreviations', 'vehicle_type_codes', 'vehicle_regions', 'region_provinces'].includes(dbCurrentTable);
+            const editable = ['capcodes', 'places', 'streets', 'tts', 'ignore_text', 'ignore_capcodes', 'vehicles', 'talkgroup_codes', 'city_abbreviations', 'province_codes', 'incident_rules', 'priority_rules', 'parser_words', 'discipline_abbreviations', 'vehicle_categories', 'vehicle_type_codes', 'vehicle_regions', 'region_provinces'].includes(dbCurrentTable);
 
             thead.innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + `<th style="width: ${editable ? 76 : 40}px;"></th></tr>`;
 
@@ -5065,9 +5125,14 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             if (dbCurrentTable === 'ignore_capcodes' && f === 'capcode') {
                 return `<input type="text" class="input" data-field="${f}" list="capcode-suggestions" oninput="updateCapcodeSuggestions(this.value)"${valueAttr}>`;
             }
-            if (dbCurrentTable === 'vehicles' && f === 'category') {
+            if (['vehicles', 'vehicle_type_codes'].includes(dbCurrentTable) && f === 'category') {
                 const options = ['', ...vehicleCategories].map(c =>
                     `<option value="${escapeHtml(c)}"${c === (value || '') ? ' selected' : ''}>${c ? escapeHtml(prettyVehicleCategory(c)) : '(unknown)'}</option>`).join('');
+                return `<select class="input" data-field="${f}">${options}</select>`;
+            }
+            if (dbCurrentTable === 'vehicle_categories' && f === 'photo') {
+                const options = ['', ...stockPhotos].map(p =>
+                    `<option value="${escapeHtml(p)}"${p === (value || '') ? ' selected' : ''}>${escapeHtml(p || '(none, or upload your own under Vehicle photos)')}</option>`).join('');
                 return `<select class="input" data-field="${f}">${options}</select>`;
             }
             // Editing a capcode or vehicle row: the key is in the URL and can't change
@@ -5374,7 +5439,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         function dbImportBommel(btn) {
             confirmDialog({
                 title: 'Import capcodes',
-                message: 'Import all capcodes from p2000.bommel.net?<br><br>This fetches ~10,000 capcodes from all 25 regions and takes about 1-2 minutes.',
+                message: 'Import all capcodes from p2000.bommel.net?<br><br>This fetches ~10,000 capcodes from all 25 regions, with extra and better named ones for Haaglanden and Hollands Midden. Capcodes you added or changed yourself are kept.',
                 confirmLabel: 'Import'
             }).then(ok => {
                 if (!ok) return;

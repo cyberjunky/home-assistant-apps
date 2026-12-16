@@ -2133,8 +2133,8 @@
     "09-1131"
    ],
    "vehicle": {
-    "vehicle_category": "brandweer_ladder",
-    "vehicle_description": "",
+    "vehicle_category": "brandweer_redvoertuig",
+    "vehicle_description": "RV",
     "vehicle_icon": "🚒",
     "vehicle_number": "09-1351",
     "vehicle_units": [
@@ -2142,8 +2142,8 @@
      "09-1131"
     ]
    },
-   "vehicle_category": "brandweer_ladder",
-   "vehicle_description": "",
+   "vehicle_category": "brandweer_redvoertuig",
+   "vehicle_description": "RV",
    "vehicle_icon": "🚒",
    "vehicle_number": "09-1351",
    "vehicle_units": [

@@ -10,6 +10,13 @@
 - Sensor filters accept both notations, as before.
 - **20 more abbreviations**, sent in by a user: AH, CVE, GW, HON, IBGS, LVO, MSA, NHT, OCB, OPCO, OvD-Bz, PBA, RTV, SBA, SLA, STH, TBO, TL, TST and VKE. They are added to your list at the first start; a code you already had keeps your text.
 - **Four abbreviations explained better:** GBO (also *Grootschalig Basis Optreden*), OC (also *Operationeel Centrum*), ROT (also *Regionaal Operationeel Team*) and BZB (Zeeland-Brabant MW). An existing installation keeps its current text; edit the row, or use *Import Texts* in the Data tab, which gives every built-in abbreviation its built-in text again.
+- **Better capcodes for Haaglanden and Hollands Midden:** *Import Bommel* now adds about 160 capcodes the Bommel list lacks and gives about 340 a better name, from the list a user sent in. **Run *Import Bommel* once more to get them** (Data → Capcodes). Capcodes you added or changed yourself are kept.
+- **530 vehicles built in**, mostly of Haaglanden and Hollands Midden, sent in by the same user. They are added at the first start and replace what the app had learned about those numbers itself; a vehicle you entered is kept.
+- **Your own vehicle categories:** the new *Vehicle categories* table on the Data tab holds each category's icon and stock photo. Add one and choose it under Vehicles or Vehicle type codes. New is *brandweer_redvoertuig*.
+- **See where the discipline comes from:** a message's detail lists each capcode it was sent to with its discipline and name. Click a capcode to open it in the Capcodes table and correct it.
+- **Where to add sensors:** the Info tab and the documentation now explain it step by step.
+- A vehicle that is listed without a category now shows the type the message names.
+- A long discipline in the message list ends in "…" and shows in full when you point at it.
 
 ## 1.4.19
 

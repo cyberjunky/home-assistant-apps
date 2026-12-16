@@ -70,7 +70,9 @@ Access via Home Assistant sidebar → Meldkamer:
 
 A fresh install starts with an **empty** database (aside from the built-in P2000 abbreviation dictionary and TTS/ignore-text defaults) — message parsing, badges, geocoding, and map pins all improve as you populate it. Capcodes, Places, and Streets are one-click imports that fetch live, free, public Dutch data over the internet, no API key needed:
 
-- **Capcodes** — "Import Bommel" pulls ~10,000 capcodes from all 25 regions directly from [p2000.bommel.net](https://p2000.bommel.net/)
+- **Capcodes** — "Import Bommel" pulls ~10,000 capcodes from all 25 regions directly from [p2000.bommel.net](https://p2000.bommel.net/), with about 160 extra capcodes and about 340 better names for Haaglanden and Hollands Midden that come with the app. Run it again at any time: it adds what is missing and leaves the capcodes you added or changed alone
+
+  **Where a message's discipline comes from:** from the capcodes it was sent to. A message sent to an ambulance and to a fire brigade capcode is "Ambulance, Brandweer". The *Receivers* in a message's detail show each capcode with its discipline; click one to open it in the Capcodes table and change it. A change counts for new messages; stored ones keep the discipline they got
 - **Places** — "Import All Places" / "Import BAG" pull towns and their centre positions from the [PDOK Locatieserver](https://www.pdok.nl/) (Dutch government address/place registry)
 - **Streets** — "Import BAG" pulls official street names and their positions per province, also from PDOK. A message with a known street is placed on that street without an OpenCage request; OpenCage (when enabled) is only used for streets that aren't in the table. Add or edit a street's `latitude`/`longitude` yourself, or import them with the optional `latitude`,`longitude` CSV columns
 
@@ -93,14 +95,17 @@ Each table gets its own card with row counts and Manage/Import actions:
 | 🔤 Address words | Street endings and words that are no street or town, for the address search | Built-in, CSV |
 | 🚑 Discipline meanings | Codes that mean something else per discipline (B1 for the ambulance) | Built-in, CSV |
 | 🚒 Vehicle type codes | Type codes in messages (TS, AL-42, AMBU) and their vehicle category | Built-in, CSV |
+| 🚙 Vehicle categories | The kinds of vehicle, each with an icon and an optional stock photo | Built-in, CSV |
 | 🔢 Vehicle regions | Safety region of a vehicle number's prefix (17 → Rotterdam-Rijnmond) | Built-in, CSV |
 | 🗾 Region provinces | Province of each safety region | Built-in, CSV |
 | 🙈 Ignore text | Wildcard patterns to drop matching messages | CSV |
 | 🚫 Ignore capcodes | Capcodes to drop | CSV |
 | 📷 Vehicle photos | Photos you've uploaded per vehicle number or category | — (upload via message detail or +Add) |
-| 🚒 Vehicles | What each vehicle number is (type, description) | Capcode list, messages naming a vehicle ("TS 07-1782"), +Add, CSV import |
+| 🚒 Vehicles | What each vehicle number is (type, description) | Built-in (mostly Haaglanden and Hollands Midden), capcode list, messages naming a vehicle ("TS 07-1782"), +Add, CSV import |
 
 Click "Manage" on any card to view/edit/delete that table's rows.
+
+**A vehicle category of your own** — Data → Vehicle categories → *+ Add*: a name (`brandweer_drone`), an icon (an emoji) and, if one fits, a stock photo. Then choose it for a vehicle under Vehicles, or for a type code under Vehicle type codes. Your own photo for a whole category goes under Vehicle photos.
 
 **Backup and restore** — "Download backup" saves the whole database (messages, imports, your edits, filters and photos) as one `.sqlite3` file, taken as a consistent snapshot while the app keeps running. "Restore from backup" replaces the database with such a file, for example when moving to new hardware; the file is checked before anything is replaced. Home Assistant's own backups include the database as well. The **Danger zone** at the bottom holds "Reset database".
 
@@ -217,9 +222,11 @@ Meldkamer can create Home Assistant sensors that automatically update when P2000
 
 An optional MQTT publishing path (see [MQTT](#mqtt) below) can run alongside the REST API sensors.
 
-1. Enable `Sensors Enabled` in the app configuration
-2. Define sensors in the `Sensors` section
-3. Sensors appear automatically in Home Assistant on startup
+You add sensors in Home Assistant, not on the dashboard:
+
+1. Go to **Settings → Apps → Meldkamer → Configuration** and switch on **Sensors Enabled**
+2. Choose **⋮ → Edit in YAML** and add your sensors under `sensors:`, as in the example below. Each one starts with `- name:`, followed by the filters you want
+3. Save and restart the app. The sensors appear in Home Assistant, and on the dashboard's Info tab with their number of matches
 
 ```yaml
 sensors_enabled: true
@@ -483,7 +490,7 @@ automation:
 
 ### Lists in the database
 
-Everything the app looks up while reading a message is a table on the Data tab, not a list in the program: abbreviations, TTS rules, ignore texts, talk groups, place codes, province codes, incident types, priority rules, address words, discipline meanings, vehicle type codes, vehicle regions and region provinces. Each one can be searched, added to, edited, deleted, exported and imported as CSV, and is in backups. The built-in rows are added once, at the first start of the version that brings them: a row you change keeps your text and a row you delete stays deleted, also after updates. A change is used right away, without a restart.
+Everything the app looks up while reading a message is a table on the Data tab, not a list in the program: abbreviations, TTS rules, ignore texts, talk groups, place codes, province codes, incident types, priority rules, address words, discipline meanings, vehicles, vehicle categories, vehicle type codes, vehicle regions and region provinces. Each one can be searched, added to, edited, deleted, exported and imported as CSV, and is in backups. The built-in rows are added once, at the first start of the version that brings them: a row you change keeps your text and a row you delete stays deleted, also after updates. A change is used right away, without a restart.
 
 The built-in rows ship with the app as CSV files, one per table, in the same format as the Data tab's export: `src/defaults/<table>.csv` ([on GitHub](https://github.com/cyberjunky/home-assistant-apps/tree/main/app-meldkamer/src/defaults)). They are only read to fill the tables at the first start of a version; after that the database is the only source. *Import Texts* on the Abbreviations page reads `abbreviations.csv` again.
 
@@ -493,7 +500,7 @@ Spoken text defaults added in 1.4.16 (TTS rules and abbreviations, with their so
 - `OM` is spelled out ("O M"): it can be Openbaar Ministerie or the word "om".
 - `PM` means "Personeel- en materieelvoertuig" (the number after it is the number of seats; PM-VEB and the like are specialisations), from [112meldingen.nl](https://112meldingen.nl/afkortingen), [112hub.nl](https://112hub.nl/informatie/afkortingen-en-termen) and [tss2000.nl](https://tss2000.nl/afkorting-termen-p2000-112-meldingen).
 
-Some things stay in the program because they are rules of the format or of the app rather than lists: the shapes of codes and numbers (talk group `XYY-NNNN`, vehicle numbers, postal codes, times), the letters Dutch postal codes never use (SA, SD, SS), the 12 provinces of the BAG import (PDOK's names), the icons and stock photos of the vehicle categories (with the two description patterns that pick a category from a capcode description), and B1/B2 on an ambulance message being spoken as "Ambulance besteld vervoer".
+Some things stay in the program because they are rules of the format or of the app rather than lists: the shapes of codes and numbers (talk group `XYY-NNNN`, vehicle numbers, postal codes, times), the letters Dutch postal codes never use (SA, SD, SS), the 12 provinces of the BAG import (PDOK's names), the stock photos, the two description patterns that pick a vehicle category from a capcode description, and B1/B2 on an ambulance message being spoken as "Ambulance besteld vervoer".
 
 ## Ports
 

@@ -29,6 +29,7 @@ _data: dict[str, Any] = {
     "vehicle_regions": {},
     "region_provinces": {},
     "vehicle_type_codes": {},
+    "vehicle_categories": {},
 }
 # Bumped on every load, so derived data (vehicle_types' patterns) knows to rebuild
 version = 0

@@ -4,16 +4,20 @@ Fetches P2000 capcode data from the bommel.net CSV export.
 """
 
 import csv
-import io
 import logging
 import threading
 import urllib.request
 from typing import Any
 
+from . import default_data
+from .message_fields import normalize_capcode
+
 logger = logging.getLogger(__name__)
 
 # URL for full capcode CSV export
 BOMMEL_CSV_URL = "https://p2000.bommel.net/cap2csv.php"
+
+COLUMNS = ("capcode", "discipline", "region", "location", "description", "remark")
 
 # Global progress tracking
 _import_progress: dict[str, Any] = {
@@ -59,7 +63,8 @@ def try_start_import() -> bool:
 def import_all_capcodes(database) -> dict[str, Any]:
     """
     Import all capcodes from bommel.net CSV export.
-    This downloads a single CSV file with all ~9600 capcodes.
+    This downloads a single CSV file with all ~9600 capcodes. src/defaults/capcode_names.csv
+    adds capcodes the list lacks and better names for some it has.
     """
     global _import_progress
 
@@ -89,54 +94,19 @@ def import_all_capcodes(database) -> dict[str, Any]:
 
         _import_progress.update({"total_estimated": total_lines, "status": f"Processing {total_lines} capcodes..."})
 
-        for i, line in enumerate(lines):
+        rows = []
+        for line in lines:
             if not line.strip():
                 continue
-
-            try:
-                # Parse semicolon-separated quoted values
-                reader = csv.reader(io.StringIO(line), delimiter=";", quotechar='"')
-                row = next(reader)
-
-                if len(row) >= 5:
-                    capcode = row[0].strip()
-                    discipline = row[1].strip()
-                    region = row[2].strip()
-                    location = row[3].strip()
-                    description = row[4].strip()
-                    remark = row[5].strip() if len(row) > 5 else ""
-
-                    # Skip invalid capcodes
-                    if not capcode or not capcode[0].isdigit():
-                        continue
-
-                    try:
-                        database.add_capcode(
-                            capcode=capcode,
-                            discipline=discipline,
-                            region=region,
-                            location=location,
-                            description=description,
-                            remark=remark,
-                        )
-                        total_imported += 1
-                    except Exception:
-                        total_skipped += 1  # Duplicate or error
-
-            except Exception as e:
-                logger.debug(f"Failed to parse line: {e}")
+            row = next(csv.reader([line], delimiter=";", quotechar='"'), [])
+            values = [value.strip() for value in row[:6]]
+            if len(values) < 5 or not values[0][:1].isdigit():
                 total_skipped += 1
+                continue
+            values += [""] * (6 - len(values))
+            rows.append(dict(zip(COLUMNS, [normalize_capcode(values[0]), *values[1:]], strict=True)))
 
-            # Update progress every 100 records
-            if i % 100 == 0:
-                percent = min(99, int((i / total_lines) * 100))
-                _import_progress.update(
-                    {
-                        "imported": total_imported,
-                        "percent": percent,
-                        "status": f"Importing... {total_imported} capcodes",
-                    }
-                )
+        total_imported = database.import_capcode_list(rows, default_data.read("capcode_names"))
 
         _import_progress.update(
             {
@@ -147,7 +117,7 @@ def import_all_capcodes(database) -> dict[str, Any]:
             }
         )
 
-        logger.info(f"Capcode import complete: {total_imported} imported, {total_skipped} skipped")
+        logger.info(f"Capcode import complete: {total_imported} added or updated, {total_skipped} skipped")
         vehicles = database.learn_vehicles_from_capcodes()
         if vehicles:
             logger.info(f"Vehicles named in the capcode list: {vehicles} added")

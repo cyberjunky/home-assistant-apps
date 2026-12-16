@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import capcode_import
+from src import capcode_import, default_data
 from src.database import Database
 from src.message_fields import normalize_capcode
 from src.parser import Parser
@@ -70,8 +70,36 @@ def test_bommel_import(db, monkeypatch):
             return b'"0100001";"Brandweer";"Amsterdam-Amstelland";"Aalsmeer";"Bevelvoerders";""\n'
 
     monkeypatch.setattr(capcode_import.urllib.request, "urlopen", lambda *a, **k: Response())
-    assert capcode_import.import_all_capcodes(db)["imported"] == 1
+    extra = len(default_data.read("capcode_names"))
+    assert capcode_import.import_all_capcodes(db)["imported"] == 1 + extra
     assert Parser(db).parse(LINE).receivers == "Bevelvoerders (0100001)"
+
+
+def row(capcode, description, discipline="Brandweer"):
+    return {
+        "capcode": capcode,
+        "discipline": discipline,
+        "region": "Haaglanden",
+        "location": "",
+        "description": description,
+        "remark": "",
+    }
+
+
+def test_corrections_keep_your_own_rows(db):
+    listed = [row("1500001", "old name"), row("1500002", "old name"), row("1500003", "same")]
+    assert db.import_capcode_list(listed, []) == 3
+    db.update_capcode("1500002", "Politie", "Haaglanden", "", "my name", "")
+    assert db.import_capcode_list(listed, [row("1500001", "new"), row("1500002", "new"), row("1500009", "extra")]) == 2
+    names = {c["capcode"]: c["description"] for c in db.list_capcodes()["items"]}
+    assert names == {"1500001": "new", "1500002": "my name", "1500003": "same", "1500009": "extra"}
+    assert db.import_capcode_list(listed, [row("1500001", "new"), row("1500009", "extra")]) == 0
+
+
+def test_capcode_details(db):
+    db.add_capcode("0100001", "Brandweer", description="Korpsalarm")
+    details = db.capcode_details({"0100001", "0999999"})
+    assert list(details) == ["0100001"] and details["0100001"]["discipline"] == "Brandweer"
 
 
 @pytest.mark.parametrize("written", ["0100001", "000100001", "100001"])

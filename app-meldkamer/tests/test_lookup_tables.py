@@ -19,6 +19,7 @@ NEW_TABLES = [
     "vehicle_regions",
     "region_provinces",
     "vehicle_type_codes",
+    "vehicle_categories",
 ]
 
 
@@ -121,6 +122,26 @@ def test_invalid_rows_are_refused(db):
         db.save_lookup("vehicle_type_codes", {"code": "XX", "category": "raket"})
     with pytest.raises(ValueError):
         db.save_lookup("vehicle_regions", {"prefix": "A1", "region": "x"})
+
+
+def test_a_category_of_your_own(db):
+    db.save_lookup("vehicle_categories", {"category": "Brandweer drone", "icon": "🛸", "photo": ""})
+    db.save_lookup("vehicle_type_codes", {"code": "DR", "category": "brandweer_drone"})
+    vehicle = db.resolve_vehicle("P 1 DR 15-5684 Brand woning")
+    assert vehicle["vehicle_category"] == "brandweer_drone" and vehicle["vehicle_icon"] == "🛸"
+    assert vehicle_types.stock_image_for("brandweer_drone") == ""
+    assert vehicle_types.stock_image_for("brandweer_redvoertuig") == "ladder"
+    with pytest.raises(ValueError):
+        db.save_lookup("vehicle_categories", {"category": "x", "photo": "nothing"})
+    with pytest.raises(ValueError):
+        db.save_lookup("vehicle_categories", {"category": "a/b"})
+
+
+def test_every_category_in_the_built_in_lists_exists(db):
+    known = vehicle_types.category_table()
+    assert all(photo in ("", *vehicle_types.STOCK_IMAGES) for _, photo in known.values())
+    for name in ("vehicles", "vehicle_type_codes"):
+        assert {r["category"] for r in default_data.read(name)} - {""} <= set(known), name
 
 
 @pytest.mark.parametrize("table", NEW_TABLES)

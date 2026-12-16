@@ -213,9 +213,9 @@ class Database:
     );
 
     -- Known vehicles: what a vehicle number is. source = 'user' (added or
-    -- edited by hand or CSV import), 'capcode' (named in the capcode list)
+    -- edited by hand or CSV import), 'list' (built in), 'capcode' (named in the capcode list)
     -- or 'message' (named with its type in a message, e.g. "TS 07-1782").
-    -- Only 'user' rows are kept when the others are refreshed.
+    -- A built-in row replaces a learned one, never a 'user' row.
     CREATE TABLE IF NOT EXISTS vehicles (
         number TEXT PRIMARY KEY,
         category TEXT NOT NULL DEFAULT '',
@@ -315,6 +315,14 @@ class Database:
         category TEXT NOT NULL
     );
 
+    -- Vehicle categories: the icon and the bundled stock photo ('' for none)
+    CREATE TABLE IF NOT EXISTS vehicle_categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT UNIQUE NOT NULL,
+        icon TEXT NOT NULL,
+        photo TEXT NOT NULL DEFAULT ''
+    );
+
     -- Which built-in rows were added once: a default you changed or deleted is not added
     -- again at the next start or update
     CREATE TABLE IF NOT EXISTS speech_seeded (
@@ -361,6 +369,12 @@ class Database:
         "vehicle_regions": {"cols": ("prefix", "region"), "key": ("prefix",), "upper": ()},
         "region_provinces": {"cols": ("region", "province"), "key": ("region",), "upper": ()},
         "vehicle_type_codes": {"cols": ("code", "category"), "key": ("code",), "upper": ()},
+        "vehicle_categories": {
+            "cols": ("category", "icon", "photo"),
+            "key": ("category",),
+            "upper": (),
+            "optional": ("icon", "photo"),
+        },
     }
 
     def __init__(self, db_path: str = "/data/meldkamer.sqlite3"):
@@ -652,7 +666,9 @@ class Database:
         "parser_words",
         "vehicle_regions",
         "region_provinces",
+        "vehicle_categories",
         "vehicle_type_codes",
+        "vehicles",
     )
 
     def seed_all_defaults(self) -> int:
@@ -709,6 +725,12 @@ class Database:
                 "vehicle_type_codes": dict(
                     self.cursor.execute("SELECT code, category FROM vehicle_type_codes ORDER BY id").fetchall()
                 ),
+                "vehicle_categories": {
+                    row[0]: (row[1], row[2])
+                    for row in self.cursor.execute(
+                        "SELECT category, icon, photo FROM vehicle_categories ORDER BY id"
+                    ).fetchall()
+                },
             }
         )
 
@@ -773,6 +795,37 @@ class Database:
         )
         row = self.cursor.fetchone()
         return dict(row) if row else None
+
+    def capcode_details(self, capcodes: set[str]) -> dict[str, dict]:
+        """{capcode: its row} for the capcodes that are in the list."""
+        found, codes = {}, sorted(capcodes)
+        for i in range(0, len(codes), 500):
+            chunk = codes[i : i + 500]
+            for row in self.cursor.execute(
+                "SELECT capcode, discipline, region, location, description FROM capcodes "
+                f"WHERE capcode IN ({', '.join('?' for _ in chunk)})",
+                chunk,
+            ).fetchall():
+                found[row["capcode"]] = dict(row)
+        return found
+
+    def import_capcode_list(self, rows: list[dict[str, str]], corrections: list[dict[str, str]]) -> int:
+        """Add the capcodes of a downloaded list that aren't in the table yet, with the built-in
+        corrections over it. A row that still is exactly as the list has it gets its correction;
+        a row you changed or added yourself is left alone. Returns the number added or corrected."""
+        cols = ("capcode", "discipline", "region", "location", "description", "remark")
+        listed = {r["capcode"]: tuple(r[c] for c in cols) for r in reversed(rows)}
+        corrected = {r["capcode"]: tuple(r[c] for c in cols) for r in corrections}
+        count = 0
+        with self._transaction() as conn:
+            have = {r[0]: tuple(v or "" for v in r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM capcodes")}
+            for capcode, values in {**listed, **corrected}.items():
+                if capcode not in have or (have[capcode] == listed.get(capcode) and have[capcode] != values):
+                    conn.execute(
+                        f"INSERT OR REPLACE INTO capcodes ({', '.join(cols)}) VALUES (?, ?, ?, ?, ?, ?)", values
+                    )
+                    count += 1
+        return count
 
     @staticmethod
     def _capcode_search(search: str) -> str:
@@ -2307,6 +2360,7 @@ class Database:
         },
         "abbreviations": {"cols": ("abbreviation", "full_text"), "key": ("abbreviation",), "upper": ("abbreviation",)},
         "ignore_text": {"cols": ("pattern", "enabled"), "key": ("pattern",), "upper": ()},
+        "vehicles": {"cols": ("number", "category", "description", "source"), "key": ("number",), "upper": ()},
     }
 
     @staticmethod
@@ -2334,6 +2388,9 @@ class Database:
                 if key in seeded:
                     continue
                 cols = list(spec["cols"])
+                if table == "vehicles":
+                    # The list says more than what was learned from messages and capcodes
+                    conn.execute("DELETE FROM vehicles WHERE number = ? AND source != 'user'", (values["number"],))
                 added += conn.execute(
                     f"INSERT OR IGNORE INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
                     [values[c] for c in cols],
@@ -2342,6 +2399,7 @@ class Database:
                 seeded.add(key)
         if added:
             self.invalidate_text_caches()
+            self._vehicle_cache = None
         return added
 
     def _build_city_abbreviation_cache(self) -> dict[str, dict[str, str]]:
@@ -2398,7 +2456,7 @@ class Database:
             value = str(row.get(c) or "").strip()
             if c in spec["upper"]:
                 value = value.upper()
-            if not value:
+            if not value and c not in spec.get("optional", ()):
                 raise ValueError(f"{c} is required")
             values[c] = value
         if table == "talkgroup_codes":
@@ -2429,8 +2487,15 @@ class Database:
                 values["word"] = values["word"].lower()
         if table == "vehicle_regions" and not values["prefix"].isdigit():
             raise ValueError("A prefix is the digits before the dash of a vehicle number")
-        if table == "vehicle_type_codes" and values["category"] not in vehicle_types.CATEGORY_ICONS:
-            raise ValueError("category must be one of " + ", ".join(vehicle_types.CATEGORY_ICONS))
+        if table == "vehicle_type_codes" and values["category"] not in vehicle_types.category_table():
+            raise ValueError("category must be one of " + ", ".join(vehicle_types.category_table()))
+        if table == "vehicle_categories":
+            values["category"] = re.sub(r"[\s-]+", "_", values["category"].lower())
+            if not re.fullmatch(r"[a-z0-9_]+", values["category"]):
+                raise ValueError("A category is letters, digits and underscores, such as brandweer_drone")
+            values["icon"] = values["icon"] or vehicle_types.DEFAULT_ICON
+            if values["photo"] and values["photo"] not in vehicle_types.STOCK_IMAGES:
+                raise ValueError("photo must be empty or one of " + ", ".join(vehicle_types.STOCK_IMAGES))
         return values
 
     def _lookups_changed(self) -> None:
