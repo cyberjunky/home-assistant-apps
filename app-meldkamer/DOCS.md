@@ -25,7 +25,7 @@ Re-run *Import All Places* and *Import BAG* after updates that add data to them 
 
 ## How it works
 
-1. **Decoding** — `rtl_fm` (RTL-SDR) or `rx_fm` (HackRF, SoapySDR, `rtl_tcp`) tunes to 169.65 MHz and pipes the audio into `multimon-ng`, which decodes the FLEX pager protocol into one line per message: time, capcodes and text.
+1. **Decoding** — `rtl_fm` (RTL-SDR) or `rx_fm` (HackRF, SoapySDR, `rtl_tcp`) tunes to 169.65 MHz and pipes the audio into `multimon-ng`, which decodes the FLEX pager protocol into one line per message: time, capcodes and text. It prints capcodes in 9 digits; the app uses the usual 7 everywhere (`000100001` becomes `0100001`), and only the raw message keeps the line as received.
 2. **Filtering** — Messages matching an *Ignore text* pattern, or whose capcodes are all on the *Ignore capcodes* list, are dropped. An identical text received again within `repeat_window_seconds` counts as a repeat of the first message instead of a new one.
 3. **Parsing** — From the text:
    - **Priority** from codes such as `A1`, `A2`, `B1`, `P 1`, `PRIO 2`.
@@ -242,7 +242,7 @@ sensors:
 
   # Specific station capcodes
   - name: "My Fire Station"
-    capcodes: "002029583, 001520021"
+    capcodes: "2029583, 1520021"
 
   # Urgent incidents inside a zone you created in Home Assistant
   - name: "Schiphol Airport"
@@ -269,7 +269,7 @@ All filters within a sensor use **AND** logic — message must match ALL filters
 |--------|------|-------------|---------|
 | `disciplines` | string | Comma-separated disciplines | `"Ambulance, Brandweer"` |
 | `cities` | string | Comma-separated cities (case-insensitive) | `"Oegstgeest, Leiden"` |
-| `capcodes` | string | Comma-separated capcodes (leading zeros optional) | `"002029583, 001520021"` |
+| `capcodes` | string | Comma-separated capcodes (leading zeros optional) | `"2029583, 1520021"` |
 | `priorities` | string | Comma-separated priorities: `P1`/`A1` = 1, `P2`/`A2` = 2, `P3`/`B1`–`B3` = 3, `P4` = 4 (a plain number works too). For GRIP use `text_contains: "GRIP"` | `"P1, A1"` |
 | `zone` | string | Only messages inside this Home Assistant zone (its location and radius). Create zones under Settings → Areas, labels & zones → Zones | `zone.home` |
 | `text_contains` | string | Keyword search in message body | `"woningbrand"` |
@@ -292,7 +292,7 @@ timestamp: "2026-02-06T14:16:57"
 priority: "A2"
 discipline: "Ambulance"
 region: "Haaglanden"
-capcodes: ["002029583", "001520021"]
+capcodes: ["2029583", "1520021"]
 address: "Frankenslag, 2582 's-Gravenhage, Netherlands"
 street: "Frankenslag"
 city: "'s-Gravenhage"

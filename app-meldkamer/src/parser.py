@@ -100,7 +100,7 @@ class Parser:
             logger.debug(f"Skipping empty FLEX message: {line[:50]}")
             return None
 
-        capcodes = [c.strip() for c in capcodes_str.split() if c.strip()]
+        capcodes = [message_fields.normalize_capcode(c) for c in capcodes_str.split()]
 
         logger.debug(f"FLEX: capcodes={capcodes}, body={body[:50]}...")
 

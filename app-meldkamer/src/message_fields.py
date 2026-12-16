@@ -11,6 +11,15 @@ from . import lookups
 # vehicle_regions, region_provinces), read through lookups; the defaults are in lookups.py
 
 
+def normalize_capcode(capcode: str) -> str:
+    """A capcode in its usual 7 digits ("000100001" and "100001" -> "0100001"); other text only trimmed.
+
+    multimon-ng prints FLEX capcodes in 9 digits; P2000 writes them, and Bommel lists them, in 7.
+    """
+    capcode = str(capcode).strip()
+    return capcode.lstrip("0").zfill(7) if capcode.isascii() and capcode.isdigit() else capcode
+
+
 def incident_types() -> dict[str, str]:
     """{type: label} of the incident types, in the order they are tried."""
     return {kind: label for kind, label, _ in lookups.get("incident_rules")}

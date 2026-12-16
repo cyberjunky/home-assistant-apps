@@ -585,10 +585,58 @@ class Database:
         try:
             self.conn.executescript(self.SCHEMA)
             self._commit()
+            self._convert_capcodes()
             self.seed_all_defaults()
             self.load_lookups()
         except sqlite3.Error as e:
             logger.error(f"Schema migration failed: {e}")
+
+    def _convert_capcodes(self) -> None:
+        """Rewrite the capcodes of a database from before 1.4.20, stored in 9 digits, to 7 (once per database).
+
+        A capcode stored both ways keeps the row written in 7 digits; an ignored one stays ignored when
+        either row was on. The raw messages stay as received.
+        """
+        if self._conn.execute("PRAGMA user_version").fetchone()[0] >= 1:
+            return
+        normalize = message_fields.normalize_capcode
+        changed = {"capcodes": 0, "ignore_capcodes": 0, "messages": 0}
+        with self._transaction() as conn:
+            for (old,) in conn.execute("SELECT capcode FROM capcodes").fetchall():
+                new = normalize(old)
+                if new != old:
+                    conn.execute("UPDATE OR IGNORE capcodes SET capcode = ? WHERE capcode = ?", (new, old))
+                    conn.execute("DELETE FROM capcodes WHERE capcode = ?", (old,))
+                    changed["capcodes"] += 1
+            for row_id, old, enabled in conn.execute("SELECT id, capcode, enabled FROM ignore_capcodes").fetchall():
+                new = normalize(old)
+                if new != old:
+                    if enabled:
+                        conn.execute("UPDATE ignore_capcodes SET enabled = 1 WHERE capcode = ?", (new,))
+                    conn.execute("UPDATE OR IGNORE ignore_capcodes SET capcode = ? WHERE id = ?", (new, row_id))
+                    conn.execute("DELETE FROM ignore_capcodes WHERE id = ? AND capcode = ?", (row_id, old))
+                    changed["ignore_capcodes"] += 1
+            updates = []
+            for row_id, capcodes, receivers in conn.execute("SELECT id, capcodes, receivers FROM messages"):
+                codes = set(re.findall(r"\d+", capcodes or ""))
+                new_capcodes = re.sub(r"\d+", lambda m: normalize(m.group()), capcodes or "")
+                if new_capcodes == (capcodes or ""):
+                    continue
+                # Receivers name their capcode: "Korpsalarm (000100001)"
+                new_receivers = re.sub(
+                    r"\((\d+)\)",
+                    lambda m, codes=codes: f"({normalize(m[1])})" if m[1] in codes else m[0],
+                    receivers or "",
+                )
+                updates.append((new_capcodes, new_receivers, row_id))
+            conn.executemany("UPDATE messages SET capcodes = ?, receivers = ? WHERE id = ?", updates)
+            changed["messages"] = len(updates)
+            conn.execute("PRAGMA user_version = 1")
+        if any(changed.values()):
+            logger.info(
+                f"Capcodes rewritten to 7 digits: {changed['capcodes']} in the list, "
+                f"{changed['ignore_capcodes']} ignored, {changed['messages']} message(s)"
+            )
 
     # Tables filled from src/defaults/<table>.csv, in this order
     DEFAULT_TABLES = (
@@ -721,17 +769,22 @@ class Database:
         """Find capcode information. Returns dict or None."""
         self.cursor.execute(
             "SELECT capcode, discipline, region, location, description, remark FROM capcodes WHERE capcode = ?",
-            (capcode,),
+            (message_fields.normalize_capcode(capcode),),
         )
         row = self.cursor.fetchone()
         return dict(row) if row else None
+
+    @staticmethod
+    def _capcode_search(search: str) -> str:
+        """Search text as typed, except a capcode in the decoder's 9 digits: that is looked up in 7."""
+        return message_fields.normalize_capcode(search) if len(search.strip()) > 7 else search
 
     def list_capcodes(self, page: int = 1, per_page: int = 50, search: str = "") -> dict[str, Any]:
         """List capcodes with pagination and search."""
         offset = (page - 1) * per_page
 
         if search:
-            search_term = f"%{search}%"
+            search_term = f"%{self._capcode_search(search)}%"
             self.cursor.execute(
                 "SELECT COUNT(*) FROM capcodes WHERE capcode LIKE ? OR discipline LIKE ? OR region LIKE ? OR description LIKE ?",
                 (search_term, search_term, search_term, search_term),
@@ -771,7 +824,7 @@ class Database:
             self.cursor.execute(
                 "INSERT INTO capcodes (capcode, discipline, region, location, description, remark) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
-                (capcode, discipline, region, location, description, remark),
+                (message_fields.normalize_capcode(capcode), discipline, region, location, description, remark),
             )
             self._commit()
             return True
@@ -1716,7 +1769,7 @@ class Database:
                         "INSERT OR REPLACE INTO capcodes (capcode, discipline, region, location, description, remark) "
                         "VALUES (?, ?, ?, ?, ?, ?)",
                         (
-                            row["capcode"],
+                            message_fields.normalize_capcode(row["capcode"]),
                             row.get("discipline", ""),
                             row.get("region", ""),
                             row.get("location", ""),
@@ -2599,7 +2652,7 @@ class Database:
             params = []
             if search:
                 where = "WHERE capcode LIKE ?"
-                params = [f"%{search}%"]
+                params = [f"%{self._capcode_search(search)}%"]
 
             self.cursor.execute(f"SELECT COUNT(*) FROM ignore_capcodes {where}", params)
             total = self.cursor.fetchone()[0]
@@ -2619,7 +2672,7 @@ class Database:
         try:
             self.cursor.execute(
                 "INSERT OR REPLACE INTO ignore_capcodes (capcode, enabled) VALUES (?, ?)",
-                (capcode, 1 if enabled else 0),
+                (message_fields.normalize_capcode(capcode), 1 if enabled else 0),
             )
             self._commit()
             return True
@@ -2631,11 +2684,14 @@ class Database:
         """Update an ignored capcode by id. enabled=None keeps the current value."""
         try:
             if enabled is None:
-                self.cursor.execute("UPDATE ignore_capcodes SET capcode=? WHERE id=?", (capcode, rule_id))
+                self.cursor.execute(
+                    "UPDATE ignore_capcodes SET capcode=? WHERE id=?",
+                    (message_fields.normalize_capcode(capcode), rule_id),
+                )
             else:
                 self.cursor.execute(
                     "UPDATE ignore_capcodes SET capcode=?, enabled=? WHERE id=?",
-                    (capcode, 1 if enabled else 0, rule_id),
+                    (message_fields.normalize_capcode(capcode), 1 if enabled else 0, rule_id),
                 )
             self._commit()
             return self.cursor.rowcount > 0

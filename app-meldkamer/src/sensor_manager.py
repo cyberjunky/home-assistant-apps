@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .message import P2000Message
+from .message_fields import normalize_capcode
 from .zones import Zone, distance_km
 
 logger = logging.getLogger(__name__)
@@ -143,10 +144,10 @@ class SensorManager:
         ):
             return False
 
-        # Capcode filter (match if ANY capcode in message matches; compared as 9-digit zero-padded)
+        # Capcode filter (match if ANY capcode in message matches; leading zeros are optional)
         if filters.capcodes:
-            filter_capcodes = {c.strip().zfill(9) for c in filters.capcodes}
-            if not msg.capcodes or not any(str(code).strip().zfill(9) in filter_capcodes for code in msg.capcodes):
+            filter_capcodes = {normalize_capcode(c) for c in filters.capcodes}
+            if not msg.capcodes or not any(normalize_capcode(code) in filter_capcodes for code in msg.capcodes):
                 return False
 
         # Priority filter (filter entries are strings like "P1"/"A1"/"1", msg.priority is an int)

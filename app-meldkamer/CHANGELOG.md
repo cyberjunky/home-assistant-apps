@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.20
+
+**After updating:** nothing to do for the app itself; your database is converted at the first start. **Do you have an automation or template that compares a capcode** from MQTT or the `meldkamer_message` event? Then write it there in 7 digits: `0100001` instead of `000100001`.
+
+- **Capcodes in their usual 7 digits:** the app showed capcodes the way the decoder prints them, in 9 digits with two extra zeros in front. They are now 7 digits everywhere: dashboard, database, MQTT, events and CSV exports. Only the raw message keeps the line as it was received.
+- **Your data is converted once:** the capcode list, the ignored capcodes and the stored messages. A backup from an older version is converted when you restore it.
+- **Fixed: a capcode entered in 7 digits never matched.** On the *Ignore capcodes* list, or added to the capcodes by hand or from a CSV file, it was stored but never recognised in a message. You can now enter 7 or 9 digits. Check your *Ignore capcodes* list: an entry that did nothing until now starts to work.
+- Sensor filters accept both notations, as before.
+
 ## 1.4.19
 
 **After updating:** nothing to do.

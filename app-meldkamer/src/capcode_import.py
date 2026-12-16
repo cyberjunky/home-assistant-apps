@@ -112,7 +112,7 @@ def import_all_capcodes(database) -> dict[str, Any]:
 
                     try:
                         database.add_capcode(
-                            capcode=capcode.zfill(9),
+                            capcode=capcode,
                             discipline=discipline,
                             region=region,
                             location=location,
