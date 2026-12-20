@@ -10,7 +10,7 @@ import logging
 import os
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
@@ -26,6 +26,7 @@ from .donate import DonatePrompt
 from .ha_client import HAClient, HAClientError
 from .monitor import Garage
 from .mqtt import MqttPublisher
+from .prices import EnergyPrices, PriceSensorError
 from .public_chargers import NdwError, PublicChargers
 from .tesla_api import TeslaApiError
 from .tesla_auth import AuthError, SignOnUnavailable, TeslaAuth
@@ -123,6 +124,7 @@ class WebUI:
         ha_client: HAClient,
         costs: ChargingCosts,
         chargers: PublicChargers,
+        prices: EnergyPrices | None = None,
     ):
         self.port = port
         self.config = config
@@ -133,6 +135,7 @@ class WebUI:
         self.ha_client = ha_client
         self.costs = costs
         self.chargers = chargers
+        self.prices = prices or EnergyPrices(config, database, ha_client)
         self.app = web.Application(middlewares=[self._ingress_only])
         self._runner: web.AppRunner | None = None
         self._stopping = False
@@ -183,6 +186,8 @@ class WebUI:
         get("/api/stats/tires", self._handle_tires)
         get("/api/stats/report", self._handle_report)
         get("/report", self._handle_report_page)
+        get("/api/stats/month", self._handle_month)
+        get("/month", self._handle_month_page)
 
         get("/api/export/{table:drives|charges}.csv", self._handle_export)
         get("/api/backup", self._handle_backup)
@@ -205,6 +210,7 @@ class WebUI:
 
         get("/api/tags", self._handle_tags)
         post("/api/tags", self._handle_tag_save)
+        get("/api/tags/price-sensors", self._handle_price_sensors)
         post("/api/tags/delete", self._handle_tag_delete)
         post("/api/charges/{id:[0-9]+}/tag", self._handle_charge_tag)
 
@@ -734,10 +740,21 @@ class WebUI:
         # The location's price tag (so the detail view can show and change it)
         key = place_key(charge.get("place"), charge.get("lat"), charge.get("lon"))
         charge["location_key"] = key
-        charge["tag"] = self.database.location_tag(key) if key else None
+        tag = self.database.price_tag(charge.get("place"), charge.get("lat"), charge.get("lon"))
+        charge["tag"] = tag["name"] if tag else None
         charge["billed"] = charge.get("billed_amount") is not None
+        # Priced by a sensor: what a kWh cost at each moment of the session
+        charge["price_entity"] = tag["price_entity"] if tag and not charge["billed"] else None
+        prices: list[float | None] = []
+        if charge["price_entity"]:
+            prices = self.database.prices_at(charge["price_entity"], [s["ts"] for s in samples])
         return web.json_response(
-            {"charge": charge, "columns": columns, "points": [[s[column] for column in columns] for s in samples]}
+            {
+                "charge": charge,
+                "columns": columns,
+                "points": [[s[column] for column in columns] for s in samples],
+                "prices": prices,
+            }
         )
 
     async def _handle_update_charge(self, request: web.Request) -> web.Response:
@@ -745,20 +762,19 @@ class WebUI:
         charge_id = int(request.match_info["id"])
         body = await _json_body(request)
         charge = self.database.query_one(
-            "SELECT place, lat, lon, energy_used_kwh, billed_amount, billed_currency FROM charges WHERE id = ?",
+            "SELECT id, start_ts, end_ts, place, lat, lon, energy_used_kwh, billed_amount, billed_currency"
+            " FROM charges WHERE id = ? AND end_ts IS NOT NULL",
             (charge_id,),
         )
         if not charge:
             return _error("Charge not found", 404)
         cost = body.get("cost")
         if cost in (None, ""):
-            price = self.config.cost_per_kwh
             if charge["billed_amount"] is not None and charge["billed_currency"] == self.config.currency.upper():
                 # What Tesla billed beats the estimate
                 restored = charge["billed_amount"]
             else:
-                rate, have = self.database.effective_rate(charge["place"], charge["lat"], charge["lon"], price)
-                restored = round((charge["energy_used_kwh"] or 0) * rate, 2) if have else None
+                restored = self.database.session_cost(charge, self.config.cost_per_kwh)
             self.database.execute("UPDATE charges SET cost = ?, cost_manual = 0 WHERE id = ?", (restored, charge_id))
         else:
             try:
@@ -881,10 +897,36 @@ class WebUI:
             return _error(f"The notification failed: {e}", 502)
         return web.json_response({"ok": True})
 
+    def _tags(self) -> list[dict]:
+        """The price tags, with how the sensor of each is doing."""
+        tags = self.database.list_tags()
+        now = int(time.time())
+        for tag in tags:
+            entity = tag["price_entity"]
+            if entity:
+                span = self.database.price_span(entity) or {}
+                tag["price_now"] = self.database.prices_at(entity, [now])[0]
+                tag["prices_since"] = span.get("synced_from")
+                tag["price_error"] = self.prices.errors.get(entity, "")
+        return tags
+
+    async def _recompute_costs(self) -> None:
+        # In a worker thread: sessions priced by a sensor are worked out from their power curve
+        await asyncio.to_thread(self.database.recompute_charge_costs, self.config.cost_per_kwh)
+
+    async def _handle_price_sensors(self, request: web.Request) -> web.Response:
+        """Home Assistant's sensors with a price per kWh, to choose from when a tag gets one."""
+        if not self.ha_client.available:
+            return web.json_response({"sensors": [], "error": "Only when the app runs in Home Assistant"})
+        try:
+            return web.json_response({"sensors": await self.ha_client.get_price_sensors(), "error": ""})
+        except HAClientError as e:
+            return web.json_response({"sensors": [], "error": f"Home Assistant's sensors could not be read: {e}"})
+
     async def _handle_tags(self, request: web.Request) -> web.Response:
         return web.json_response(
             {
-                "tags": self.database.list_tags(),
+                "tags": self._tags(),
                 "default_price": self.config.cost_per_kwh,
                 "currency": self.config.currency,
             }
@@ -908,16 +950,25 @@ class WebUI:
                 return _error("Price must be a number")
             if not 0 <= price < 100:
                 return _error("Price is out of range")
+        entity = str(body.get("entity") or "").strip().lower()
+        if entity:
+            try:
+                # Before anything is saved: a sensor that can't be read is not accepted
+                await self.prices.sync(entity)
+            except PriceSensorError as e:
+                return _error(f"{entity}: {e}")
         self.database.upsert_tag(name, price)
-        self.database.recompute_charge_costs(self.config.cost_per_kwh)
-        return web.json_response({"tags": self.database.list_tags()})
+        if "entity" in body:
+            self.database.set_tag_entity(name, entity or None)
+        await self._recompute_costs()
+        return web.json_response({"tags": self._tags()})
 
     async def _handle_tag_delete(self, request: web.Request) -> web.Response:
         body = await _json_body(request)
         name = str(body.get("name") or "").strip()
         self.database.delete_tag(name)
-        self.database.recompute_charge_costs(self.config.cost_per_kwh)
-        return web.json_response({"tags": self.database.list_tags()})
+        await self._recompute_costs()
+        return web.json_response({"tags": self._tags()})
 
     async def _handle_charge_tag(self, request: web.Request) -> web.Response:
         """Assign (or clear) the price tag of a charging session's location, then recalculate."""
@@ -934,7 +985,7 @@ class WebUI:
         if tag and not self.database.query_one("SELECT 1 FROM charge_tags WHERE name = ?", (tag,)):
             return _error("Unknown tag")
         self.database.set_location_tag(key, tag)
-        self.database.recompute_charge_costs(self.config.cost_per_kwh)
+        await self._recompute_costs()
         return web.json_response(
             self.database.query_one(f"SELECT {CHARGE_COLUMNS} FROM charges WHERE id = ?", (charge_id,))
         )
@@ -977,9 +1028,31 @@ class WebUI:
         )
         return web.json_response({**result, "units": self.config.units})
 
+    async def _handle_month(self, request: web.Request) -> web.Response:
+        """One calendar month (?month=2026-11, else the current one) for the monthly report."""
+        now = int(time.time())
+        month = request.query.get("month") or time.strftime("%Y-%m", time.localtime(now))
+        try:
+            first_day = date.fromisoformat(f"{month}-01")
+        except ValueError:
+            return _error("month must look like 2026-11")
+        car_id = self._car_id(request)
+        result = await asyncio.to_thread(
+            stats.month_report, self.database, car_id, first_day, now, self._efficiency(car_id)
+        )
+        return web.json_response({**result, "units": self.config.units, "currency": self.config.currency})
+
+    async def _handle_month_page(self, request: web.Request) -> web.Response:
+        return self._sheet(request, "month.html")
+
     async def _handle_report_page(self, request: web.Request) -> web.Response:
+        return self._sheet(request, "report.html")
+
+    @staticmethod
+    def _sheet(request: web.Request, name: str) -> web.Response:
+        """A page of its own, made to print."""
         base = request.headers.get("X-Ingress-Path", "").rstrip("/")
-        html = (WEB_DIR / "report.html").read_text()
+        html = (WEB_DIR / name).read_text()
         html = html.replace("__ADDON_VERSION__", ADDON_VERSION).replace("__BASE__", base)
         return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache, must-revalidate"})
 
@@ -1021,12 +1094,21 @@ class WebUI:
     # Export
     # ------------------------------------------------------------------
     async def _handle_export(self, request: web.Request) -> web.Response:
-        """All drives or charges of a car as CSV (metric units, local times)."""
+        """The drives or charges of a car as CSV (metric units, local times): all, or those that started
+        between ?from= and ?to=."""
         table = request.match_info["table"]
+        start, end = self._range(request)
+        # A chosen period shows in the file's name, by its first and last day
+        period = ""
+        if start:
+            period = "-" + "-".join(
+                time.strftime("%Y%m%d", time.localtime(ts)) for ts in (start, min(end - 1, int(time.time())))
+            )
         columns = (DRIVE_COLUMNS if table == "drives" else CHARGE_COLUMNS).replace(" ", "").split(",")
         rows = self.database.query(
-            f"SELECT {', '.join(columns)} FROM {table} WHERE car_id = ? AND end_ts IS NOT NULL ORDER BY start_ts",
-            (self._car_id(request),),
+            f"SELECT {', '.join(columns)} FROM {table} WHERE car_id = ? AND end_ts IS NOT NULL"
+            " AND start_ts >= ? AND start_ts < ? ORDER BY start_ts",
+            (self._car_id(request), start, end),
         )
         buffer = io.StringIO()
         writer = csv.writer(buffer)
@@ -1038,7 +1120,7 @@ class WebUI:
         return web.Response(
             text=buffer.getvalue(),
             content_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="tesla-{table}.csv"'},
+            headers={"Content-Disposition": f'attachment; filename="tesla-{table}{period}.csv"'},
         )
 
     async def _handle_delete_data(self, request: web.Request) -> web.Response:

@@ -76,7 +76,7 @@
             <div class="console trips">
                 <div class="feed">
                     <div class="feed-tools">
-                        <div class="tabs" role="group" aria-label="Period" id="trips-range"></div><select class="car-select" id="trips-year" aria-label="Year"></select><button type="button" class="car-select date-btn" id="trips-dates" aria-label="Pick a day or a span of days">Dates…</button>
+                        <div class="tabs" role="group" aria-label="Period" id="trips-range"></div><select class="car-select" id="trips-year" aria-label="Year"></select><button type="button" class="car-select date-btn" id="trips-dates" aria-label="Pick a day or a span of days">Dates…</button><a class="car-select date-btn csv-btn" id="trips-csv" download title="Download the trips of this period as CSV">CSV</a>
                         <span id="trips-status" class="feed-status"></span>
                     </div>
                     <div class="feed-head"><span>When</span><span>From → to</span><span class="num">Distance</span><span class="num col-dur">Time</span><span class="num col-kwh">kWh</span><span class="num col-cons" id="trips-cons-head">Wh/km</span></div>
@@ -96,7 +96,7 @@
             <div class="console charges">
                 <div class="feed">
                     <div class="feed-tools">
-                        <div class="tabs" role="group" aria-label="Period" id="charges-range"></div><select class="car-select" id="charges-year" aria-label="Year"></select><button type="button" class="car-select date-btn" id="charges-dates" aria-label="Pick a day or a span of days">Dates…</button>
+                        <div class="tabs" role="group" aria-label="Period" id="charges-range"></div><select class="car-select" id="charges-year" aria-label="Year"></select><button type="button" class="car-select date-btn" id="charges-dates" aria-label="Pick a day or a span of days">Dates…</button><a class="car-select date-btn csv-btn" id="charges-csv" download title="Download the sessions of this period as CSV">CSV</a>
                         <span id="charges-status" class="feed-status"></span>
                     </div>
                     <div class="feed-head"><span>When</span><span>Where</span><span class="col-kind">Type</span><span class="num">Added</span><span class="num col-dur">Time</span><span class="num col-soc">Battery</span><span class="num col-cost">Cost</span></div>
@@ -145,6 +145,7 @@
                         <div class="tabs" role="group" aria-label="Period" id="stats-range"></div><select class="car-select" id="stats-year" aria-label="Year"></select>
                         <span class="filter-label">Per</span>
                         <div class="tabs" role="group" aria-label="Group by" id="stats-bucket"></div>
+                        <button type="button" class="btn btn-small" onclick="openMonthReport()" title="One month on a page, to print or save as PDF">Monthly report</button>
                         <span id="stats-range-text" class="range-text"></span>
                     </div>
                     <div id="stats-tiles" class="tiles"></div>
@@ -191,8 +192,8 @@
                         <div class="panel"><div class="panel-body"><div class="section-title">Vehicles</div><div id="vehicles"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="section-title">Data</div><div id="data-info"></div>
                             <div class="detail-actions" style="margin-top:12px">
-                                <a class="btn" id="export-drives" download>Trips (CSV)</a>
-                                <a class="btn" id="export-charges" download>Charges (CSV)</a>
+                                <a class="btn" id="export-drives" download title="Every trip; the Trips page has a CSV of the period shown">Trips (CSV)</a>
+                                <a class="btn" id="export-charges" download title="Every session; the Charging page has a CSV of the period shown">Charges (CSV)</a>
                                 <a class="btn" id="export-db" download>Database backup</a>
                                 <button type="button" class="btn" id="import-charges" onclick="importCharges(this)">Fetch charging history</button>
                                 <button type="button" class="btn" onclick="openHistoryImport()">Import from TeslaMate</button>
@@ -207,7 +208,7 @@
                             </div>
                         </div></div>
                         <div class="panel"><div class="panel-body"><div class="section-title">Charging prices</div><div id="charge-tags"></div>
-                            <p class="panel-sub" style="margin-top:10px">Tag where you charge and give each tag a price per kWh. A charging session is priced by its location's tag; untagged locations use the default price from the app configuration, and Superchargers keep the amount Tesla billed. Assign a location's tag on any session in the Charging view.</p>
+                            <p class="panel-sub" style="margin-top:10px">Tag where you charge and give each tag a price per kWh. A charging session is priced by its location's tag; untagged locations use the default price from the app configuration, and Superchargers keep the amount Tesla billed. Assign a location's tag on any session in the Charging view. With a dynamic contract, <strong>Sensor</strong> lets a Home Assistant price sensor set a tag's price: every part of a session then costs what a kWh cost at that moment.</p>
                         </div></div>
                         <div class="panel"><div class="panel-body"><div class="section-title">Support</div><div id="support"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="section-title">About</div><div id="about"></div></div></div>

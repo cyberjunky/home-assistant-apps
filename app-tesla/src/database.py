@@ -110,6 +110,24 @@ def _new_columns(table: str) -> str:
 # Cars removed by hand: an import must not bring them back
 REMOVED_CARS_SQL = "CREATE TABLE removed_cars (vin TEXT PRIMARY KEY, removed_at INTEGER NOT NULL)"
 
+# Added in layout 8: electricity prices copied from Home Assistant sensors. A price holds from its ts until
+# the next row; NULL = the sensor had none. price_sensors says which stretch of time has been copied.
+PRICES_SQL = """
+CREATE TABLE energy_prices (
+    entity TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    price REAL,
+    PRIMARY KEY (entity, ts)
+) WITHOUT ROWID;
+CREATE TABLE price_sensors (
+    entity TEXT PRIMARY KEY,
+    synced_from INTEGER NOT NULL,
+    synced_until INTEGER NOT NULL
+);
+"""
+# After the last time prices were copied, the latest one is taken to hold for this long
+PRICE_HOLDS = 3600
+
 VISITED_CELLS_SQL = """
 -- Where the car has driven, as cells of about 100 m (coordinates rounded to 3 decimals), one row
 -- per drive and cell. Filled when a drive ends (drives.cell_count says how many; NULL = not yet),
@@ -252,25 +270,28 @@ CREATE TABLE addresses (
     fetched_at INTEGER NOT NULL
 );
 
--- Charging price tags: a named rate per kWh (NULL = use the default price, 0 = free).
+-- Charging price tags: a named rate per kWh (NULL = use the default price, 0 = free). With a price_entity
+-- the Home Assistant sensor of that name gives the price, and the rate is for when it has none.
 -- A location is mapped to a tag so its estimated sessions use that rate instead of the default.
 CREATE TABLE charge_tags (
     name TEXT PRIMARY KEY,
     price_per_kwh REAL,
-    pos INTEGER NOT NULL DEFAULT 0
+    pos INTEGER NOT NULL DEFAULT 0,
+    price_entity TEXT
 );
 CREATE TABLE location_tags (
     place_key TEXT PRIMARY KEY,
     tag TEXT NOT NULL REFERENCES charge_tags(name) ON DELETE CASCADE ON UPDATE CASCADE
 );
 {REMOVED_CARS_SQL};
+{PRICES_SQL}
 INSERT INTO charge_tags (name, price_per_kwh, pos) VALUES ('Home', NULL, 0), ('Free', 0, 1), ('Public', NULL, 2);
 INSERT INTO location_tags (place_key, tag) VALUES ('home', 'Home');
 """
 
 # Stored in the database file. A database of another layout is refused at start with a
 # message instead of failing on a missing column later.
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 POSITION_COLUMNS = (
     "ts",
@@ -434,6 +455,13 @@ class Database:
             with self._lock:
                 self._conn.executescript(f"BEGIN;{SCHEMA}PRAGMA user_version={SCHEMA_VERSION};COMMIT;")
             logger.info(f"Created database {self.path}")
+        elif version == 7:
+            with self._lock:
+                self._conn.executescript(
+                    f"BEGIN;ALTER TABLE charge_tags ADD COLUMN price_entity TEXT;{PRICES_SQL}"
+                    f"PRAGMA user_version={SCHEMA_VERSION};COMMIT;"
+                )
+            logger.info(f"Updated database {self.path} for prices from a sensor (layout {SCHEMA_VERSION})")
         elif version < SCHEMA_VERSION:
             self._conn.close()
             raise DatabaseLayoutError(
@@ -1001,8 +1029,7 @@ class Database:
             temps = [s["outside_temp"] for s in samples if s["outside_temp"] is not None]
             cost = charge["cost"]
             if not charge["cost_manual"]:
-                rate, have_rate = self.effective_rate(charge["place"], charge["lat"], charge["lon"], cost_per_kwh)
-                cost = round(used * rate, 2) if have_rate else None
+                cost = self.session_cost({**charge, "end_ts": last["ts"], "energy_used_kwh": used}, cost_per_kwh)
             self.execute(
                 "UPDATE charges SET end_ts = ?, end_soc = ?, start_range_km = COALESCE(start_range_km, ?),"
                 " end_range_km = ?, energy_added_kwh = ?, energy_used_kwh = ?, power_max_kw = ?, duration_s = ?,"
@@ -1154,7 +1181,7 @@ class Database:
     # Charging price tags (a named rate per kWh, mapped to locations)
     # ------------------------------------------------------------------
     def list_tags(self) -> list[dict]:
-        return self.query("SELECT name, price_per_kwh, pos FROM charge_tags ORDER BY pos, name")
+        return self.query("SELECT name, price_per_kwh, pos, price_entity FROM charge_tags ORDER BY pos, name")
 
     def upsert_tag(self, name: str, price_per_kwh: float | None) -> None:
         name = name.strip()
@@ -1167,6 +1194,10 @@ class Database:
                     "INSERT INTO charge_tags (name, price_per_kwh, pos) VALUES (?, ?, ?)",
                     (name, price_per_kwh, row["p"] if row else 0),
                 )
+
+    def set_tag_entity(self, name: str, entity: str | None) -> None:
+        """Let a Home Assistant sensor give this tag's price (None: back to the fixed price)."""
+        self.execute("UPDATE charge_tags SET price_entity = ? WHERE name = ?", (entity, name))
 
     def delete_tag(self, name: str) -> None:
         # The location mappings for this tag are removed too (ON DELETE CASCADE).
@@ -1187,41 +1218,161 @@ class Database:
             else:
                 self.execute("DELETE FROM location_tags WHERE place_key = ?", (key,))
 
-    def effective_rate(
-        self, place: str | None, lat: float | None, lon: float | None, default_rate: float
-    ) -> tuple[float, bool]:
-        """The price per kWh for a location: its tag's rate if set, else the default. Second value is whether a rate applies at all (False means leave the cost unknown)."""
-        rate, have = default_rate, default_rate > 0
+    def price_tag(self, place: str | None, lat: float | None, lon: float | None) -> dict | None:
+        """The price tag of a location, None when it has none."""
         key = place_key(place, lat, lon)
-        if key:
-            tag = self.location_tag(key)
-            if tag:
-                row = self.query_one("SELECT price_per_kwh FROM charge_tags WHERE name = ?", (tag,))
-                if row and row["price_per_kwh"] is not None:
-                    rate, have = row["price_per_kwh"], True
-        return rate, have
+        return key and self.query_one(
+            "SELECT charge_tags.* FROM location_tags JOIN charge_tags ON charge_tags.name = location_tags.tag"
+            " WHERE place_key = ?",
+            (key,),
+        )
 
-    def recompute_charge_costs(self, default_rate: float) -> int:
-        """Recalculate the cost of every estimated session from its location's tag. Returns the number changed."""
-        with self._lock:
-            tags = {t["name"]: t["price_per_kwh"] for t in self.list_tags()}
-            locs = {r["place_key"]: r["tag"] for r in self.query("SELECT place_key, tag FROM location_tags")}
-            charges = self.query(
-                "SELECT id, place, lat, lon, energy_used_kwh, cost FROM charges"
-                " WHERE end_ts IS NOT NULL AND cost_manual = 0 AND billed_amount IS NULL"
+    def session_cost(self, charge: dict, default_rate: float) -> float | None:
+        """What a session cost by the price tag of its location (or else the default price), None when unknown.
+        A tag with a price sensor prices every part of the session with what a kWh cost at that moment."""
+        tag = self.price_tag(charge["place"], charge["lat"], charge["lon"]) or {}
+        rate = tag.get("price_per_kwh")
+        if rate is None and default_rate > 0:
+            rate = default_rate
+        used = charge["energy_used_kwh"]
+        if used is None:
+            # Estimated afterwards: what it drew from the charger isn't known
+            return 0.0 if rate == 0 and not tag.get("price_entity") else None
+        if tag.get("price_entity"):
+            cost, unpriced = self._sensor_cost(charge, tag["price_entity"])
+            if unpriced > 0.001:
+                if rate is None:
+                    return None
+                cost += unpriced * rate
+            return round(cost, 2)
+        return None if rate is None else round(used * rate, 2)
+
+    def _energy_over_time(self, charge: dict) -> list[tuple[int, int, float]]:
+        """The kWh a session drew from the charger as (from, to, kWh) parts, together energy_used_kwh."""
+        used = charge["energy_used_kwh"] or 0.0
+        parts = []
+        samples = self.query(
+            "SELECT ts, power_kw FROM charge_samples WHERE charge_id = ? ORDER BY ts, id", (charge["id"],)
+        )
+        for previous, current in itertools.pairwise(samples):
+            gap = current["ts"] - previous["ts"]
+            if 0 < gap <= MAX_SAMPLE_GAP and previous["power_kw"]:
+                parts.append((previous["ts"], current["ts"], previous["power_kw"] * gap / 3600.0))
+        drawn = sum(kwh for _, _, kwh in parts)
+        if drawn <= 0:
+            # No power curve: spread evenly over the session
+            return [(charge["start_ts"], max(charge["end_ts"], charge["start_ts"] + 1), used)]
+        return [(start, end, kwh * used / drawn) for start, end, kwh in parts]
+
+    def _sensor_cost(self, charge: dict, entity: str) -> tuple[float, float]:
+        """(cost, kWh without a price) of a session at the prices of a sensor."""
+        parts = self._energy_over_time(charge)
+        curve = self.price_curve(entity, parts[0][0], parts[-1][1])
+        times = [ts for ts, _ in curve]
+        cost = unpriced = 0.0
+        for start, end, kwh in parts:
+            at = start
+            index = bisect.bisect_right(times, start) - 1
+            while at < end:
+                # Up to the end of this part or the next price, whichever comes first
+                until = min(end, times[index + 1]) if index + 1 < len(times) else end
+                price = curve[index][1] if index >= 0 else None
+                share = kwh * (until - at) / (end - start)
+                if price is None:
+                    unpriced += share
+                else:
+                    cost += share * price
+                at, index = until, index + 1
+        return cost, unpriced
+
+    def recompute_charge_costs(self, default_rate: float, sensor_since: int | None = None) -> int:
+        """Recalculate the cost of every estimated session from its location's tag. Returns the number changed.
+
+        `sensor_since`: only the sessions priced by a sensor that ended after this moment. The lock is taken
+        per statement, not for the whole run, so logging goes on meanwhile."""
+        changed = 0
+        for charge in self.query(
+            "SELECT id, start_ts, end_ts, place, lat, lon, energy_used_kwh, cost FROM charges"
+            " WHERE end_ts IS NOT NULL AND end_ts >= ? AND cost_manual = 0 AND billed_amount IS NULL",
+            (sensor_since or 0,),
+        ):
+            if sensor_since is not None:
+                tag = self.price_tag(charge["place"], charge["lat"], charge["lon"])
+                if not tag or not tag["price_entity"]:
+                    continue
+            changed += self._reprice(charge, default_rate)
+        return changed
+
+    def _reprice(self, charge: dict, default_rate: float) -> int:
+        cost = self.session_cost(charge, default_rate)
+        if cost == charge["cost"]:
+            return 0
+        # Set by hand or billed in the meantime: leave that alone
+        return self.execute(
+            "UPDATE charges SET cost = ? WHERE id = ? AND cost_manual = 0 AND billed_amount IS NULL",
+            (cost, charge["id"]),
+        )
+
+    def reprice_tagged_charge(self, charge_id: int, default_rate: float) -> None:
+        """A session got its place name (that comes after it was first priced): price it by the tag of that
+        place, if it has one."""
+        charge = self.query_one(
+            "SELECT * FROM charges WHERE id = ? AND end_ts IS NOT NULL AND cost_manual = 0 AND billed_amount IS NULL",
+            (charge_id,),
+        )
+        tag = charge and self.price_tag(charge["place"], charge["lat"], charge["lon"])
+        if tag and (tag["price_entity"] or tag["price_per_kwh"] is not None):
+            self._reprice(charge, default_rate)
+
+    # ------------------------------------------------------------------
+    # Electricity prices copied from Home Assistant sensors
+    # ------------------------------------------------------------------
+    def price_entities(self) -> list[str]:
+        rows = self.query("SELECT DISTINCT price_entity AS entity FROM charge_tags WHERE price_entity IS NOT NULL")
+        return [row["entity"] for row in rows]
+
+    def first_charge_ts(self) -> int | None:
+        return self.query_one("SELECT MIN(start_ts) AS ts FROM charges")["ts"]
+
+    def price_span(self, entity: str) -> dict | None:
+        return self.query_one("SELECT synced_from, synced_until FROM price_sensors WHERE entity = ?", (entity,))
+
+    def set_price_span(self, entity: str, synced_from: int, synced_until: int) -> None:
+        self.execute("INSERT OR REPLACE INTO price_sensors VALUES (?, ?, ?)", (entity, synced_from, synced_until))
+
+    def store_prices(self, entity: str, start: int, end: int, rows: list[tuple[int, float | None]]) -> None:
+        """Replace what is stored between two moments."""
+        with self.transaction() as db:
+            db.execute("DELETE FROM energy_prices WHERE entity = ? AND ts >= ? AND ts < ?", (entity, start, end))
+            db._conn.executemany(
+                "INSERT OR REPLACE INTO energy_prices (entity, ts, price) VALUES (?, ?, ?)",
+                [(entity, ts, price) for ts, price in rows],
             )
-            changed = 0
-            for charge in charges:
-                rate, have = default_rate, default_rate > 0
-                key = place_key(charge["place"], charge["lat"], charge["lon"])
-                tag = locs.get(key) if key else None
-                if tag and tags.get(tag) is not None:
-                    rate, have = tags[tag], True
-                cost = round((charge["energy_used_kwh"] or 0.0) * rate, 2) if have else None
-                if cost != charge["cost"]:
-                    self.execute("UPDATE charges SET cost = ? WHERE id = ?", (cost, charge["id"]))
-                    changed += 1
-            return changed
+
+    def price_curve(self, entity: str, start: int, end: int) -> list[tuple[int, float | None]]:
+        """The prices in force between two moments, each with the moment it starts. None = unknown."""
+        span = self.price_span(entity)
+        if not span:
+            return []
+        rows = self.query(
+            "SELECT ts, price FROM energy_prices WHERE entity = :entity AND ts <= :end AND ts >= COALESCE("
+            "(SELECT MAX(ts) FROM energy_prices WHERE entity = :entity AND ts <= :start), :start) ORDER BY ts",
+            {"entity": entity, "start": start, "end": end},
+        )
+        curve = [(row["ts"], row["price"]) for row in rows]
+        known_until = span["synced_until"] + PRICE_HOLDS
+        if end > known_until:
+            curve = [*(point for point in curve if point[0] < known_until), (known_until, None)]
+        return curve
+
+    def prices_at(self, entity: str, times: list[int]) -> list[float | None]:
+        """The price at each of these moments (in order)."""
+        if not times:
+            return []
+        curve = self.price_curve(entity, times[0], times[-1])
+        starts = [ts for ts, _ in curve]
+        found = (bisect.bisect_right(starts, ts) - 1 for ts in times)
+        return [curve[index][1] if index >= 0 else None for index in found]
 
     def charge_near(self, car_id: int, start_ts: int, window: int = 600) -> int | None:
         """The id of a charge of this car that started within `window` seconds of start_ts, if any."""

@@ -221,6 +221,11 @@ function renderParking(p) {
         w => `<b>${num(conv.dist(w.lost_km), 1)}</b> ${unit.dist()} · ${fmtDuration(w.end_ts - w.start_ts)}`);
 }
 
+function openMonthReport() {
+    const car = currentCar();
+    if (car) window.open(`${basePath}month?car=${car.id}`, '_blank', 'noopener');
+}
+
 function openBatteryReport() {
     const car = currentCar();
     if (car) window.open(`${basePath}report?car=${car.id}`, '_blank', 'noopener');

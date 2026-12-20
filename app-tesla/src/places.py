@@ -50,10 +50,11 @@ def address_label(result: dict) -> tuple[str | None, str | None, str | None]:
 class Places:
     """Turns coordinates into a place name: a Home Assistant zone or a street address."""
 
-    def __init__(self, database: Database, ha_client: HAClient, geocoding: bool):
+    def __init__(self, database: Database, ha_client: HAClient, geocoding: bool, cost_per_kwh: float = 0.0):
         self.database = database
         self.ha_client = ha_client
         self.geocoding = geocoding
+        self.cost_per_kwh = cost_per_kwh
         self.zones: list[dict] = []
         self.zones_loaded_at = 0
         self._lock = asyncio.Lock()
@@ -209,3 +210,4 @@ class Places:
             place = await self.name(charge["lat"], charge["lon"])
             if place:
                 self.database.execute("UPDATE charges SET place = ? WHERE id = ?", (place, charge["id"]))
+                self.database.reprice_tagged_charge(charge["id"], self.cost_per_kwh)

@@ -49,15 +49,15 @@ This app follows Home Assistant's light or dark theme; the dashboard above is th
 - 🗺️ **Live dashboard** — The car on the map with its heading, today's routes, battery, range, charging and driving details, temperatures, locks, doors, tire pressures and software version
 - 🛣️ **Trips** — Every drive with start and end address, distance, duration, energy, consumption, speed, power and elevation; pick one to see it on the map, coloured by speed, and export it as GPX
 - 🅿️ **Public chargers** — Watch chosen public chargers in the Netherlands (Allego, Shell, Vattenfall and every other operator, from NDW's open data) and get a notification when one turns free or taken
-- 🔌 **Charging** — Every session with energy added, energy drawn from the charger, efficiency, AC/DC, power curve and cost: what Tesla billed at Superchargers, your price per kWh elsewhere, or set per session
-- 📊 **Statistics** — Distance, energy used and energy charged per day, week, month or year; consumption over time and by outside temperature; charging cost per 100 km
+- 🔌 **Charging** — Every session with energy added, energy drawn from the charger, efficiency, AC/DC, power curve and cost: what Tesla billed at Superchargers, your price per kWh elsewhere (fixed, or by the hour from a Home Assistant price sensor), or set per session
+- 📊 **Statistics** — Distance, energy used and energy charged per day, week, month or year; consumption over time and by outside temperature; charging cost per 100 km; a monthly report to print
 - 🔋 **Battery health** — The usable capacity every charge measures, followed over time, with degradation against the capacity when new and the range a full battery gives
 - 💤 **Sleep friendly** — An idle car is left alone so it can fall asleep; standby ("vampire") loss while parked is measured and shown
 - 📡 **Live stream** — Positions every second while driving, and activity is noticed without keeping the car awake
 - 🏠 **Home Assistant zones** — Places inside a zone get the zone's name ("Home", "Work"); other addresses are looked up at OpenStreetMap
 - 📨 **MQTT discovery** — The car appears in Home Assistant as a device with sensors, binary sensors and a device tracker
 - 🧭 **Habits** — Most visited places, where you charge, when you drive, a heat map of everywhere you've been, records and the car's software history
-- 💾 **Your data** — Everything is stored locally in the app; export trips and charges as CSV or download the whole database
+- 💾 **Your data** — Everything is stored locally in the app; export trips and charges as CSV (all, or the period shown) or download the whole database
 
 ## Installation
 

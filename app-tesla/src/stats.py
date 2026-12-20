@@ -777,3 +777,82 @@ def report(db: Database, car_id: int, now: int, efficiency_wh_km: float, capacit
         },
         "generated_ts": now,
     }
+
+
+def _change(now: float | None, before: float | None) -> float | None:
+    """How much more than before, as a share (0.1 = 10% more)."""
+    return now / before - 1 if now is not None and before and before > 0 else None
+
+
+def month_report(db: Database, car_id: int, first_day: date, now: int, efficiency_wh_km: float) -> dict:
+    """One calendar month on a page: the totals next to the month before, each day's distance, where the car
+    went and charged, the longest trips and what else happened. A month that is still going on is compared
+    with the same part of the month before."""
+
+    def midnight(day: date) -> int:
+        return int(datetime.combine(day, datetime.min.time()).timestamp())
+
+    next_month = _next_period(first_day, "month")
+    month_before = (first_day - timedelta(days=1)).replace(day=1)
+    start, end = midnight(first_day), midnight(next_month)
+    before_start, before_end = midnight(month_before), start
+    running = start <= now < end
+    if running:
+        before_end = min(start, before_start + now - start)
+    totals = summary(db, car_id, start, end)
+    before = summary(db, car_id, before_start, before_end)
+    compared = ("distance_km", "duration_s", "consumption_wh_km", "added_kwh", "cost", "cost_per_100km")
+
+    by_day = {row["period"]: row for row in periods(db, car_id, "day", start, end)}
+    days = []
+    day = first_day
+    while day < next_month:
+        row = by_day.get(day.isoformat(), {})
+        days.append(
+            {"day": day.isoformat(), "distance_km": row.get("distance_km", 0.0), "drives": row.get("drives", 0)}
+        )
+        day += timedelta(days=1)
+
+    price = db.query_one(
+        f"SELECT SUM(cost) / SUM({BILLED_KWH}) AS price FROM charges WHERE car_id = ? AND end_ts IS NOT NULL"
+        " AND start_ts >= ? AND start_ts < ? AND cost > 0",
+        (car_id, start, end),
+    )["price"]
+    unpriced = db.query_one(
+        "SELECT COUNT(*) AS n FROM charges WHERE car_id = ? AND end_ts IS NOT NULL AND start_ts >= ? AND start_ts < ?"
+        " AND cost IS NULL",
+        (car_id, start, end),
+    )["n"]
+    capacity = db.battery_capacity(car_id, end)
+    parked = parking(db, car_id, start, end, now, efficiency_wh_km, capacity)
+    car = db.get_car(car_id) or {}
+    span = db.query_one(
+        "SELECT MIN(start_ts) AS first_ts FROM (SELECT start_ts FROM drives WHERE car_id = :car"
+        " UNION ALL SELECT start_ts FROM charges WHERE car_id = :car)",
+        {"car": car_id},
+    )
+    return {
+        "month": first_day.strftime("%Y-%m"),
+        "previous": month_before.strftime("%Y-%m") if span["first_ts"] and span["first_ts"] < start else None,
+        "next": next_month.strftime("%Y-%m") if end <= now else None,
+        "running": running,
+        "generated_ts": now,
+        "car": {key: car.get(key) for key in ("name", "model", "trim")},
+        "totals": totals,
+        "change": {key: _change(totals[key], before[key]) for key in compared},
+        "price_per_kwh": price,
+        "unpriced_charges": unpriced,
+        "days": days,
+        "active_days": sum(1 for row in days if row["drives"]),
+        "trips": db.query(
+            "SELECT start_ts, start_place, end_place, start_lat, start_lon, end_lat, end_lon, distance_km, duration_s,"
+            " energy_kwh FROM drives WHERE car_id = ? AND end_ts IS NOT NULL AND start_ts >= ? AND start_ts < ?"
+            " ORDER BY distance_km DESC LIMIT 5",
+            (car_id, start, end),
+        ),
+        "destinations": destinations(db, car_id, start, end, 5),
+        "charge_places": charge_places(db, car_id, start, end, 5),
+        "parking": {key: parked[key] for key in ("lost_km", "lost_kwh", "km_per_day", "cost")},
+        "capacity_kwh": capacity,
+        "updates": software_updates(db, car_id, start, end),
+    }
