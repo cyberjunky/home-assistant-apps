@@ -532,12 +532,13 @@ async function renderChargeTags(force) {
     }
     const rows = tagList.map((t, i) => `
         <div class="info-row">
-            <span class="info-label">${escapeHtml(t.name)}</span>
+            <span class="info-label">${escapeHtml(t.name)}${tagSensorNote(t)}</span>
             <span class="info-value tag-edit">
-                <input class="input" type="number" min="0" step="0.01" placeholder="default"
+                <input class="input" type="number" min="0" step="0.01" placeholder="default"${t.price_entity ? ' title="For the hours the sensor has no price"' : ''}
                        value="${t.price_per_kwh === null || t.price_per_kwh === undefined ? '' : t.price_per_kwh}"
                        onchange="saveTagAt(${i}, this.value)" aria-label="Price per kWh for ${escapeHtml(t.name)}">
                 <span class="hint">/kWh</span>
+                <button type="button" class="btn btn-small" onclick="editTagSensor(${i})" title="Let a Home Assistant sensor set this price">Sensor</button>
                 <button type="button" class="btn btn-small btn-danger" onclick="deleteTagAt(${i})">Delete</button>
             </span>
         </div>`).join('');
@@ -546,6 +547,59 @@ async function renderChargeTags(force) {
             <input id="new-tag" class="input" placeholder="New tag name" style="flex:1" maxlength="40">
             <button type="button" class="btn" onclick="addTag()">Add tag</button>
         </div>`;
+}
+
+// Under a tag's name: the sensor that sets its price, and how that goes
+function tagSensorNote(tag) {
+    if (!tag.price_entity) return '';
+    const state = tag.price_error ? `<span class="sb-warn">${escapeHtml(tag.price_error)}</span>`
+        : missing(tag.price_now) ? 'no price right now' : `now ${fmtMoney(tag.price_now)}/kWh`;
+    const since = tag.prices_since ? ` · prices since ${fmtDate(tag.prices_since)}` : '';
+    return `<small class="tag-sensor">${escapeHtml(tag.price_entity)}<br>${state}${since}</small>`;
+}
+
+function editTagSensor(index) {
+    const tag = tagList[index];
+    if (!tag) return;
+    const overlay = openModal({
+        title: `Price of "${tag.name}" from a sensor`,
+        bodyHTML: `
+            <div class="form-field">
+                <label for="tag-entity">Entity ID of the price sensor</label>
+                <input id="tag-entity" class="input" list="tag-entities" autocomplete="off" spellcheck="false" placeholder="sensor.electricity_price" value="${escapeHtml(tag.price_entity || '')}">
+                <datalist id="tag-entities"></datalist>
+            </div>
+            <div class="panel-sub">Pick the sensor with the <strong>current</strong> price per kWh you pay, taxes and supplier's fee included. Sessions at this tag's locations are then priced by the hour (or quarter), also the past ones as far back as Home Assistant has prices. Hours without one use the tag's own price, else the default price. Leave empty to go back to the fixed price.</div>
+            <div class="form-error" id="tag-entity-error"></div>`,
+        footHTML: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-save>Save</button>',
+    });
+    const input = overlay.querySelector('#tag-entity');
+    const error = overlay.querySelector('#tag-entity-error');
+    const button = overlay.querySelector('[data-save]');
+    input.focus();
+    api('tags/price-sensors').then(data => {
+        overlay.querySelector('#tag-entities').innerHTML = data.sensors.map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
+    }).catch(() => { /* typing the name works too */ });
+    const save = async () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        button.textContent = 'Reading prices…';
+        error.textContent = '';
+        try {
+            const data = await api('tags', {method: 'POST', body: {name: tag.name, price: tag.price_per_kwh, entity: input.value.trim()}});
+            tagList = data.tags; chargeTags = tagList;
+            chargesLoadedFor = null;   // the costs in the list changed
+            closeModal();
+            toast('Charging prices updated');
+            renderChargeTags();
+        } catch (e) {
+            error.textContent = e.message;
+            button.disabled = false;
+            button.textContent = 'Save';
+        }
+    };
+    button.addEventListener('click', save);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
 }
 
 async function saveTagAt(index, price) {
@@ -591,6 +645,7 @@ function renderSettings() {
 }
 
 onTab('settings', async () => {
+    tagList = null;   // the sensors' prices move on
     renderSettings();
     // The counts and sizes aren't part of the live stream
     try { await loadStatus(); } catch (e) { /* keep what we have */ }

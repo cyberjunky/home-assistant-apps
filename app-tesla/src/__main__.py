@@ -13,6 +13,7 @@ from .ha_client import HAClient
 from .monitor import Garage
 from .mqtt import MqttPublisher
 from .places import Places
+from .prices import EnergyPrices
 from .public_chargers import PublicChargers
 from .tesla_api import TeslaApi
 from .tesla_auth import TeslaAuth
@@ -45,12 +46,13 @@ async def main() -> int:
     ha_client = HAClient()
     auth = TeslaAuth()
     api = TeslaApi(auth)
-    places = Places(database, ha_client, config.geocoding)
+    places = Places(database, ha_client, config.geocoding, config.cost_per_kwh)
     garage = Garage(config, database, auth, api, places)
     mqtt = MqttPublisher(config, ha_client, garage)
     costs = ChargingCosts(config, database, auth, api)
     chargers = PublicChargers(ha_client)
-    webui = WebUI(WEB_PORT, config, database, auth, garage, mqtt, ha_client, costs, chargers)
+    prices = EnergyPrices(config, database, ha_client)
+    webui = WebUI(WEB_PORT, config, database, auth, garage, mqtt, ha_client, costs, chargers, prices)
 
     cars = database.list_cars()
     logger.info(
@@ -84,6 +86,7 @@ async def main() -> int:
         asyncio.create_task(garage.run(), name="garage"),
         asyncio.create_task(forever(mqtt.run()), name="mqtt"),
         asyncio.create_task(forever(costs.run()), name="costs"),
+        asyncio.create_task(forever(prices.run()), name="prices"),
         asyncio.create_task(places.keep_zones_fresh(), name="zones"),
         asyncio.create_task(chargers.run(), name="public chargers"),
         asyncio.create_task(forever(name_places()), name="places"),

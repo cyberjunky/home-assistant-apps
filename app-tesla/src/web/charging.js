@@ -6,7 +6,7 @@ let chargesLoadedFor = null;
 let selectedCharge = null;
 let pendingCharge = null;
 let chargeData = null;
-let chargeTags = null;       // [{name, price_per_kwh, pos}] - charging price tags
+let chargeTags = null;       // [{name, price_per_kwh, pos, price_entity}] - charging price tags
 let tagDefaultPrice = null;  // the configured default price per kWh
 
 async function loadTags(force) {
@@ -48,6 +48,7 @@ async function loadCharges(force) {
     const key = `${car.id}:${chargesRange}`;
     if (!force && key === chargesLoadedFor && !pendingCharge) return;
     const bounds = rangeBounds(chargesRange);
+    setCsvLink('charges-csv', 'charges', car.id, bounds);
     let data;
     try {
         data = await api(`charges?car=${car.id}&from=${bounds.from}&to=${bounds.to}&limit=2000`);
@@ -151,12 +152,13 @@ function renderChargeDetail() {
     const billedKwh = charge.energy_used_kwh || charge.energy_added_kwh;
     const perKwh = !missing(charge.cost) && billedKwh > 0 ? charge.cost / billedKwh : null;
     const site = charge.site || {};
+    const hasPrices = (chargeData.prices || []).some(v => !missing(v));
     // Where the cost comes from: typed in, billed by Tesla, or estimated from the price per kWh
     const billedText = missing(charge.billed_amount) ? '' : fmtMoney(charge.billed_amount, charge.billed_currency);
     const billedHere = billedText && charge.billed_currency === app.currency;
     const costNote = charge.cost_manual ? ' <small>set by hand</small>'
         : billedHere ? ' <small>billed by Tesla</small>'
-        : missing(charge.cost) ? '' : ' <small>estimate</small>';
+        : missing(charge.cost) ? '' : charge.price_entity ? ' <small>by the hour</small>' : ' <small>estimate</small>';
     const billedAbroad = billedText && !billedHere ? ` · Tesla billed ${escapeHtml(billedText)}` : '';
     // Supercharger sessions carry Tesla's real bill, so a price tag doesn't apply to them.
     const tagControl = (charge.billed || !charge.location_key) ? '' : `
@@ -164,7 +166,7 @@ function renderChargeDetail() {
                 <label for="charge-tag">Location price tag</label>
                 <select id="charge-tag" class="input" onchange="setChargeTag(${charge.id}, this.value)">
                     <option value=""${charge.tag ? '' : ' selected'}>Default price${missing(tagDefaultPrice) || tagDefaultPrice <= 0 ? '' : ' (' + fmtMoney(tagDefaultPrice) + '/kWh)'}</option>
-                    ${(chargeTags || []).map(t => `<option value="${escapeHtml(t.name)}"${t.name === charge.tag ? ' selected' : ''}>${escapeHtml(t.name)} · ${tagRateLabel(t.price_per_kwh)}</option>`).join('')}
+                    ${(chargeTags || []).map(t => `<option value="${escapeHtml(t.name)}"${t.name === charge.tag ? ' selected' : ''}>${escapeHtml(t.name)} · ${escapeHtml(tagRateLabel(t))}</option>`).join('')}
                 </select>
                 <span class="hint">Sets the rate for every estimated session at this location</span>
             </div>`;
@@ -199,6 +201,10 @@ function renderChargeDetail() {
                 <div class="chart-title"><span>Battery level</span><span class="hint">%</span></div>
                 <div id="charge-soc-chart" class="chart"></div>
             </div>
+            ${hasPrices ? `<div>
+                <div class="chart-title"><span>Electricity price</span><span class="hint">per kWh</span></div>
+                <div id="charge-price-chart" class="chart"></div>
+            </div>` : ''}
             <div class="detail-actions">
                 <span class="panel-sub">Outside ${fmtTemp(charge.outside_temp_avg)} · odometer ${fmtDist(charge.odometer_km, 0)}${billedAbroad}</span>
                 <span class="grow"></span>
@@ -218,9 +224,16 @@ function renderChargeDetail() {
         series: [{name: 'Battery', color: 'var(--series-4)', values: column('soc')}],
         formatY: v => `${num(v)}%`,
     });
+    if (hasPrices) lineChart(document.getElementById('charge-price-chart'), {
+        ...shared,
+        series: [{name: 'Price', color: 'var(--series-2)', values: chargeData.prices}],
+        formatY: v => fmtMoney(v), formatTick: v => num(v, 2),
+    });
 }
 
-function tagRateLabel(price) {
+function tagRateLabel(tag) {
+    if (tag.price_entity) return `price from ${tag.price_entity}`;
+    const price = tag.price_per_kwh;
     if (price === null || price === undefined) return 'default price';
     if (price === 0) return 'free';
     return fmtMoney(price) + '/kWh';
@@ -245,7 +258,7 @@ function editChargeCost(id) {
                 <label for="charge-cost">Cost (${escapeHtml(app.currency)})</label>
                 <input id="charge-cost" class="input" type="number" min="0" step="0.01" value="${missing(charge.cost) ? '' : charge.cost}">
             </div>
-            <div class="panel-sub">Leave empty to use what Tesla billed, or else the calculated cost (energy from the charger × the price per kWh in the app configuration).</div>
+            <div class="panel-sub">Leave empty to use what Tesla billed, or else the calculated cost (energy from the charger × the price per kWh of its location).</div>
             <div class="form-error" id="charge-cost-error"></div>`,
         footHTML: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-save>Save</button>',
     });
@@ -253,9 +266,9 @@ function editChargeCost(id) {
     input.focus();
     const save = async () => {
         try {
-            chargeData.charge = await api(`charges/${id}`, {method: 'PATCH', body: {cost: input.value}});
+            await api(`charges/${id}`, {method: 'PATCH', body: {cost: input.value}});
             closeModal();
-            renderChargeDetail();
+            selectCharge(id);
             loadCharges(true);
         } catch (e) {
             overlay.querySelector('#charge-cost-error').textContent = e.message;

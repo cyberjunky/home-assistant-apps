@@ -427,6 +427,11 @@ function rangeBounds(key) {
     return {from: Math.floor(start.getTime() / 1000), to};
 }
 
+// The CSV link beside the period: exactly the period shown
+function setCsvLink(linkId, table, carId, bounds) {
+    document.getElementById(linkId).href = `${basePath}api/export/${table}.csv?car=${carId}&from=${bounds.from}&to=${bounds.to}`;
+}
+
 function buildChips(containerId, options, current, onChange) {
     const el = document.getElementById(containerId);
     el.innerHTML = options.map(o =>

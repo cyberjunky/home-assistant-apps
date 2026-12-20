@@ -128,8 +128,23 @@ Tesla account ──▶ owner API ──▶ vehicle monitor ──▶ SQLite ─
   up what Tesla billed in your account's charging history (the one the Tesla app shows) and
   uses that amount, including any idle fee; the bill usually appears within minutes to
   hours. An amount in another currency than yours is shown with the session but not counted
-  in the totals. Sessions at home and at other networks get energy drawn × `cost_per_kwh`.
+  in the totals. Sessions at home and at other networks get energy drawn × the price of their location's
+  price tag (**Settings → Charging prices**), or else `cost_per_kwh`.
   **Set cost** on the Charging page overrides either.
+- **Prices that change by the hour.** With a dynamic contract, press **Sensor** next to a
+  price tag and name the Home Assistant sensor with the current price per kWh (Nord Pool,
+  ENTSO-e, Tibber, Zonneplan, a template of your own). Every part of a session then costs what
+  a kWh cost at that moment, by the hour or the quarter, following the session's power curve.
+  - Use a sensor with the price you really pay: a bare market price lacks energy tax, VAT and
+    the supplier's fee. A template sensor can add those.
+  - Prices per kWh or MWh work, in whole currency or cents; so do negative prices.
+  - Past sessions at the tag's locations are priced again too: with the exact prices as long as
+    Home Assistant's recorder has them (10 days by default), before that with the hourly averages
+    of its long-term statistics, if the sensor has those. The app keeps its own copy from then on.
+  - Hours without a price use the tag's own fixed price, or else `cost_per_kwh`. With neither,
+    the session's cost stays unknown.
+  - A tag counts for every session at a place with the same name. Use **Set cost** for a session
+    at a public charger that lies inside your home zone.
 
 ## Web Dashboard
 
@@ -146,10 +161,11 @@ overrides that).
   car together (the map then stops following the car).
 - **Trips** — Pick a period (or one day or a span of days with **Dates…**), click a trip. The map shows the route coloured by speed; hover
   the chart (speed, power, elevation or battery) to see where on the route you were. **GPX**
-  downloads the track.
+  downloads the track. **CSV** downloads the trips of the period shown.
 - **Charging** — Pick a period the same way, then a session to see where it was, its power curve and battery level.
   **Set cost** overrides the calculated cost, for example for a fast charger with its own
-  price.
+  price. A session priced by a sensor also shows the electricity price while it charged. **CSV**
+  downloads the sessions of the period shown.
 - **Chargers** — Public chargers in the Netherlands, free or taken, from NDW's open data
   (every Dutch operator publishes there by law: Allego, Shell, Vattenfall, TotalEnergies and
   the rest). Zoom in on the map to see them: green is free, red is taken, grey is unknown.
@@ -186,6 +202,10 @@ overrides that).
     30 days: per parked day, as a share of the battery, in kWh and in money (at your
     average price per kWh), per calendar day, the parks that lost the most, and split by
     how much of the time the car slept.
+  - **Monthly report** (beside the period) opens one month on a page to print or save as PDF:
+    distance, consumption, charging and cost next to the month before, the distance per day, the
+    longest trips, where you charged and went, the odometer and the range lost while parked. A
+    month still going on is compared with the same part of the month before. It names places.
   - **Battery report** (under Battery health) opens a one-page summary to print or save as
     PDF, for a buyer: health, capacity over time, how reliable the estimate is, the car and
     how the battery was used. It holds no places, trips or costs.
@@ -200,7 +220,7 @@ The dividers between list, map and details can be dragged; double-click one to r
 |--------|---------|-------------|
 | `units` | `metric` | `metric` (km, °C, bar) or `imperial` (mi, °F, psi). Display only: data is stored in metric, so you can switch at any time |
 | `currency` | `EUR` | Three-letter currency code for charging costs |
-| `cost_per_kwh` | `0` | Price per kWh for new charging sessions; `0` turns cost calculation off |
+| `cost_per_kwh` | `0` | Price per kWh for charging sessions whose location has no price tag with a price of its own; `0` leaves their cost unknown |
 | `supercharger_costs` | `true` | Use what Tesla billed for sessions at its own chargers (from your account's charging history) as their cost |
 | `efficiency_wh_km` | `0` | Rated consumption in Wh per km of rated range; `0` learns it from your charging sessions |
 | `battery_capacity_kwh` | `0` | Usable battery capacity when new, in kWh (from the car's specifications); battery health compares with it. `0` compares with the best capacity measured |
@@ -265,7 +285,7 @@ fetches, stores and sends, and why.
 | Tesla's picture service (`static-assets.tesla.com`) | A picture of the car's model and paint, once per paint and wheels. The request holds no VIN or account | The picture on the dashboard |
 | OpenStreetMap Nominatim | The address at a coordinate | Naming where trips and charging sessions start and end (`geocoding`) |
 | NDW open data (`dotnl.ndw.nu`) | Public chargers in an area of the map: address, operator, connectors and how many are free | The Chargers page, and every minute for the chargers you watch. Only when you open that page or watch a charger |
-| Home Assistant | Your zones (name, position, radius), map tiles, time zone, and the MQTT broker's address and login | Place names such as "Home", the maps, local times, and publishing entities |
+| Home Assistant | Your zones (name, position, radius), map tiles, time zone, and the MQTT broker's address and login; the prices of a sensor you give a price tag (every 5 minutes), and the names of price sensors when you pick one | Place names such as "Home", the maps, local times, publishing entities, and the cost of charging |
 | Another logger's database (only when you run the import) | Your drives, charges, positions, states, versions and the car's details, read once from the PostgreSQL database you point it at | Bringing your existing history into this app; nothing is written back |
 
 The only thing it ever asks the car to do is **Wake up**, and only when you press that
@@ -285,6 +305,7 @@ backups of the app.
 | `tesla.db`: trips and charges | Start and end time, place and position, distance, energy, battery levels, speeds, temperatures; per charging session also the power curve, cable, charger type, offered and requested current, battery heater state, cost and what Tesla billed | The Trips, Charging and Stats pages |
 | `tesla.db`: states and software versions | When the car was driving, charging, online, asleep or offline; when a software version was first seen | Time-in-state, parking loss and how much the car slept while parked, software history |
 | `tesla.db`: addresses | Looked-up addresses per coordinate | So the same place is never looked up twice |
+| `tesla.db`: electricity prices | The prices of the sensors your price tags name, with their times | Pricing a session by the hour, also after Home Assistant forgot the prices |
 | `public_chargers.json` | The public chargers you watch (id, position, your name for it, when to notify) and the notify action | The Chargers page |
 
 The database is never sent anywhere. You can download it, or trips and charges as CSV,

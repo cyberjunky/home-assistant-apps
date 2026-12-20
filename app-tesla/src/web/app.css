@@ -545,6 +545,8 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .tag-row .input { width: 100%; }
 .tag-row .hint { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-text-color); }
 .tag-edit { display: inline-flex; gap: 6px; align-items: center; }
+.tag-sensor { display: block; font-size: 11px; line-height: 1.45; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+.csv-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .tag-edit .input { width: 92px; text-align: right; }
 .tag-edit .hint { color: var(--muted-text-color); font-size: 11px; }
 

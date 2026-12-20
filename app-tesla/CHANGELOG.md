@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+
+**Before updating:** make a backup of the app. The database is updated once at the first start; your history stays, but 0.8.6 and older can't open it afterwards.
+
+**After updating:** reload the Tesla page once.
+
+- **⚡ Charging prices by the hour (optional):** under Settings → Charging prices, **Sensor** lets a Home Assistant price sensor set a price tag's price. Every part of a session then costs what a kWh cost at that moment, by the hour or the quarter, and the session shows the price while it charged. Past sessions at that tag's locations are priced again, as far back as Home Assistant has prices. Pick a sensor with the full price you pay: a bare market price lacks taxes and the supplier's fee. Without a sensor nothing changes.
+- **📅 Monthly report:** a button on Stats opens one month on a page, to print or save as PDF: distance, consumption, charging and cost next to the month before, distance per day, longest trips, where you charged and went, and the odometer.
+- **📄 CSV of a period:** Trips and Charging have a **CSV** button that downloads exactly the period shown. The buttons in Settings still download everything.
+- **Fixed:** a new session ignored the price tag of its location until a tag was changed, because it was priced before its place was known.
+- **Fixed:** an estimated charge, whose energy from the charger isn't known, got a cost of 0 when the prices were recalculated. Its cost now stays unknown, except at a free location.
+
 ## 0.8.6
 
 **After updating:** reload the Tesla page once.

@@ -67,6 +67,7 @@ async function loadTrips(force) {
     const key = `${car.id}:${tripsRange}`;
     if (!force && key === tripsLoadedFor && !pendingTrip) return;
     const bounds = rangeBounds(tripsRange);
+    setCsvLink('trips-csv', 'drives', car.id, bounds);
     let data;
     try {
         data = await api(`drives?car=${car.id}&from=${bounds.from}&to=${bounds.to}&limit=2000`);

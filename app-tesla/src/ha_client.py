@@ -3,6 +3,7 @@
 import logging
 import os
 from typing import Any
+from urllib.parse import quote, urlencode
 
 import aiohttp
 
@@ -86,6 +87,49 @@ class HAClient:
     async def fire_event(self, event_type: str, data: dict) -> None:
         """Fire an event on Home Assistant's event bus, for automations."""
         await self._post(f"{CORE_API_URL}/events/{event_type}", data)
+
+    async def get_state(self, entity_id: str) -> dict | None:
+        """One entity's state and attributes, None when Home Assistant has no such entity."""
+        try:
+            return await self._get(f"{CORE_API_URL}/states/{entity_id}")
+        except HAClientError as e:
+            if str(e).startswith("HTTP 404"):
+                return None
+            raise
+
+    async def get_history(self, entity_id: str, start: str, end: str) -> list[dict]:
+        """The states one entity had between two moments (ISO 8601, UTC), as far back as the recorder has them."""
+        query = urlencode({"filter_entity_id": entity_id, "end_time": end})
+        answer = await self._get(f"{CORE_API_URL}/history/period/{quote(start)}?{query}&minimal_response&no_attributes")
+        rows = answer[0] if isinstance(answer, list) and answer else []
+        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+    async def get_hourly_statistics(self, entity_id: str, start: str, end: str) -> list[dict]:
+        """One entity's long-term statistics per hour (start, end and mean or state)."""
+        answer = await self._post(
+            f"{CORE_API_URL}/services/recorder/get_statistics?return_response",
+            {
+                "start_time": start,
+                "end_time": end,
+                "statistic_ids": [entity_id],
+                "period": "hour",
+                "types": ["mean", "state"],
+            },
+        )
+        response = answer.get("service_response") if isinstance(answer, dict) else None
+        statistics = response.get("statistics") if isinstance(response, dict) else None
+        rows = statistics.get(entity_id) if isinstance(statistics, dict) else None
+        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+    async def get_price_sensors(self) -> list[str]:
+        """The sensors with a price per kWh or MWh, to choose one from."""
+        template = (
+            "{{ states.sensor | selectattr('attributes.unit_of_measurement', 'defined')"
+            " | selectattr('attributes.unit_of_measurement', 'search', '/ ?[kM]Wh$')"
+            " | map(attribute='entity_id') | sort | list | to_json }}"
+        )
+        answer = await self._post(f"{CORE_API_URL}/template", {"template": template})
+        return [str(entity) for entity in answer] if isinstance(answer, list) else []
 
     async def get_zones(self) -> list[dict]:
         """Home Assistant's zones (home, work, ...) as name, lat, lon and radius in metres."""

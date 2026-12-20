@@ -1,5 +1,5 @@
 name: Tesla
-version: "0.8.6"
+version: "0.9.0"
 slug: app-tesla
 description: "Unofficial Tesla logger and dashboard for Home Assistant - live map, trips, charging sessions and statistics"
 url: "https://github.com/cyberjunky/home-assistant-apps/tree/main/app-tesla"
@@ -14,7 +14,7 @@ image: "ghcr.io/cyberjunky/app-tesla"
 ingress: true
 panel_icon: mdi:car-electric
 panel_title: Tesla
-# Zones (place names) and map tiles from Home Assistant
+# Zones (place names), map tiles and electricity prices from Home Assistant
 homeassistant_api: true
 services:
   - mqtt:want
