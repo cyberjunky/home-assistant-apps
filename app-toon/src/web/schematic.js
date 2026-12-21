@@ -213,7 +213,7 @@ function renderHeating() {
     if (scene && !heatingScene) heatingScene = new HeatingScene(document.getElementById('heating-scene'));
     if (!scene && !heatingFlow) heatingFlow = new HeatingFlow(document.getElementById('heating'));
     const boiler = boilerNow();
-    document.getElementById('heating-hint').textContent = `${BURNER[boiler.burner] || ''}${boiler.waiting ? ' · flame off' : boiler.runningOn ? ' · pump running on' : ''}`;
+    document.getElementById('heating-hint').textContent = `${boiler.waiting ? BURNER.heating : BURNER[boiler.burner] || ''}${boiler.waiting ? ' · flame off' : boiler.runningOn ? ' · pump running on' : ''}`;
     const usage = (app.today && app.today.usage.today) || {};
     const metric = (app.status.metrics || {}).gas_flow || {};
     const outside = externals().find(s => s.key === 'outside_temperature');
