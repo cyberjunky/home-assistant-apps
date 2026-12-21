@@ -22,6 +22,7 @@ signal is on, at its rated power.
 
 A switch that is unavailable in Home Assistant is not switched: Home Assistant ignores the command, and
 its last position says nothing any more. The miner takes part again once its switch is back.
+A switch that is *unknown* does take commands, only its position isn't known: it can be started.
 
 Every poll the state is stamped into the inverter data: the totals ("miners_on", "miners_w")
 and each miner ("miner1_on", "miner1_w", ...), so it is stored with the snapshots and
@@ -70,7 +71,7 @@ class MinerUnit:
         self.auto = True
         self.learned_w: float | None = None
         self.switch_on: bool | None = None  # the last position, also while the switch is unavailable
-        self.switch_ready = False  # whether the last read gave a position
+        self.switch_ready = False  # whether it takes commands: not while unavailable
         self.sensor_w: float | None = None
         self._switch_at = 0.0
         self._sensor_at = 0.0
@@ -127,6 +128,7 @@ class MinerUnit:
             "expected_w": None if self.expected_w is None else round(self.expected_w),
             "auto": self.auto if self.controllable else None,
             "switch_on": self.switch_on if self.switch_ready else None,
+            "switch_ready": self.switch_ready,
             "on": self.on,
             # Powered but not mining (its switch only stops the mining): shown as idle, not off
             "idle": self.on is False and (self.watts or 0) > IDLE_MIN_W,
@@ -286,6 +288,9 @@ class Miners:
 
     def _parse(self, u: MinerUnit, entity: str, body: dict) -> None:
         state = str((body or {}).get("state", "")).strip().lower()
+        if entity == u.cfg.switch and state == "unknown":
+            # Home Assistant reaches it, but never got its position
+            u.switch_on, u.switch_ready = None, True
         if state in ("unavailable", "unknown", ""):
             raise ValueError(f"{entity} is {state or 'empty'}")
         if entity == u.cfg.switch:

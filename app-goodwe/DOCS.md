@@ -189,6 +189,8 @@ miners:
 While a switch is unavailable in Home Assistant the app leaves that miner alone and shows no
 Start or Stop button for it: its position isn't known, and Home Assistant would ignore the
 command. It takes part again as soon as the switch is back. The dashboard names the entity.
+A switch that is *unknown* does take commands: the app can start that miner, and by hand you get
+both buttons.
 
 ### MQTT
 

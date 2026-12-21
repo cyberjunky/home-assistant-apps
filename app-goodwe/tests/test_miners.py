@@ -359,3 +359,21 @@ def test_no_switching_by_hand_while_unavailable(tmp_path, clock):
     with pytest.raises(ValueError, match="not available"):
         asyncio.run(miners.switch("S19 left", True))
     assert ha.calls == []
+
+
+def test_an_unknown_switch_takes_commands(tmp_path, clock):
+    """Unknown is not unavailable: Home Assistant passes the command on, only the position is missing."""
+    miners, ha = make(tmp_path, TWO[:1])
+    left = miners.units[0]
+    ha.states["switch.left"] = {"state": "unknown"}
+    miners.controller.surplus_w = 1000
+    step(miners, clock)
+    assert ha.calls == [] and (left.state()["switch_on"], left.state()["switch_ready"]) == (None, True)
+    miners.controller.surplus_w = 1800
+    step(miners, clock)
+    assert ha.calls == [("switch", "turn_on", "switch.left")]
+    miners.set_auto("S19 left", False)
+    ha.states["switch.left"] = {"state": "unknown"}
+    step(miners, clock, 10)
+    asyncio.run(miners.switch("S19 left", False))
+    assert ha.calls[-1] == ("switch", "turn_off", "switch.left")
