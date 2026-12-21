@@ -356,7 +356,7 @@ def test_no_switching_by_hand_while_unavailable(tmp_path, clock):
     miners.set_auto("S19 left", False)
     ha.states["switch.left"] = {"state": "unavailable"}
     step(miners, clock, 10)
-    with pytest.raises(ValueError, match="not available"):
+    with pytest.raises(ValueError, match="is unavailable"):
         asyncio.run(miners.switch("S19 left", True))
     assert ha.calls == []
 

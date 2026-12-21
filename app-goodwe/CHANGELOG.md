@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.19
+
+**After updating:** nothing to do.
+
+- **Start and Stop are back** for a miner on manual whose switch is unavailable; 0.3.18 took them away. If Home Assistant can't reach the miner, the app now says so when you press one.
+
 ## 0.3.18
 
 **After updating:** nothing to do.
