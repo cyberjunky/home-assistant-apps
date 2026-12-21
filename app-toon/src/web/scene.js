@@ -112,7 +112,7 @@ class HeatingScene {
             <text class="t-mid return" x="298" y="363" data-t="ret"></text><text class="t-sub" x="332" y="393">return</text>
             <g data-gauge><path class="gauge-stem" d="M288,372 V386"/><circle class="gauge" cx="288" cy="403" r="17"/><path class="gauge-low" d="M276,411 A14.4,14.4 0 0 1 278,392.8"/><path class="gauge-hand" data-hand d="M288,403 V390"/><circle class="gauge-pin" cx="288" cy="403" r="2"/></g>
             <text class="t-sub left" x="311" y="415" data-t="pressure"></text>
-            <g data-pump><circle class="case" cx="240" cy="372" r="15"/><g transform="translate(240,372)"><path class="rotor" d="M0,0 C-3,-5 1,-11 6,-10 C8,-6 4,-2 0,0 M0,0 C6,0 9,5 6,10 C1,10 -1,5 0,0 M0,0 C-3,5 -10,5 -12,0 C-9,-5 -3,-4 0,0"/></g><text class="t-sub" x="236" y="405" data-t="pump"></text></g>
+            <g data-pump><circle class="case" cx="240" cy="372" r="15"/><g transform="translate(240,372)"><path class="rotor" d="M0,0 C-3,-5 1,-11 6,-10 C8,-6 4,-2 0,0 M0,0 C6,0 9,5 6,10 C1,10 -1,5 0,0 M0,0 C-3,5 -10,5 -12,0 C-9,-5 -3,-4 0,0"/></g><text class="t-sub" x="229" y="405" data-t="pump"></text></g>
             <g class="thermostat"><rect class="case" x="352" y="156" width="134" height="104" rx="12"/><text class="t-label" x="419" y="178" data-t="preset"></text><text class="t-huge" x="419" y="215" data-t="room"></text><text class="t-sub" x="419" y="234" data-t="setpoint"></text><text class="t-sub" x="419" y="251" data-t="next"></text></g>
             <g class="heat-waves" data-waves><path d="M376,298 q-6,-6 0,-12 t0,-12"/><path d="M405,298 q-6,-6 0,-12 t0,-12"/><path d="M434,298 q-6,-6 0,-12 t0,-12"/><path d="M463,298 q-6,-6 0,-12 t0,-12"/></g>
             <g class="radiator" data-radiator>${[...Array(8)].map((_, i) => `<rect x="${353 + i * 17}" y="306" width="14" height="80" rx="6"/>`).join('')}<path d="M360,386 v8 M479,386 v8"/></g>
@@ -144,7 +144,8 @@ class HeatingScene {
         const level = 48 * Math.max(0, Math.min(1, ((v.outside || 0) + 15) / 50));
         this.q('mercury').setAttribute('d', `M44,156 V${150 - level}`);
         this.text('gasFlow', num(v.gasFlow, 2));
-        this.text('gasUnit', v.gasUnit);
+        // The meter gives the average of its last 5 minutes, so it still shows some after the flame went out
+        this.text('gasUnit', !on && v.gasFlow > 0 ? 'last 5 min' : v.gasUnit);
         this.text('gasToday', missing(v.gasToday) ? '' : `${num(v.gasToday, 2)} m³ today`);
 
         this.svg.classList.toggle('burning', on);
@@ -166,7 +167,7 @@ class HeatingScene {
         // Hidden for a boiler that doesn't tell
         this.q('pump').style.display = v.pump === null ? 'none' : '';
         this.q('pump').classList.toggle('on', heating);
-        this.text('pump', heating ? 'pump on' : v.connected ? 'pump off' : 'pump –');
+        this.text('pump', heating ? (v.runningOn ? 'running on' : 'pump on') : v.connected ? 'pump off' : 'pump –');
 
         this.text('preset', v.preset || 'Thermostat');
         this.text('room', fmtTemp(v.room));

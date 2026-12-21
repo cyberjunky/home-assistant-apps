@@ -344,11 +344,19 @@ FLAG_HEATING, FLAG_HOT_WATER, FLAG_FLAME = 2, 4, 8
 FLAGS_ACTIVE = FLAG_HEATING | FLAG_HOT_WATER | FLAG_FLAME
 
 
+# How long the pump runs on once the heating mode ends. Measured on one boiler over a week in December
+# 2026: with the flame on until the end, the supply fell to the return temperature within 40 to 66
+# seconds, mostly 53, then rose a little: standing water. The return then cooled 0.02 °C a minute,
+# against 0.58 while the water goes round without a flame.
+PUMP_RUN_ON = 60
+
+
 def boiler_flags(flags: float) -> dict[str, int]:
     """Whether there is a flame, and whether heating water goes round.
 
     OpenTherm has no pump status. In heating mode the pump runs, also while the flame is off; a boiler
-    making hot water sends its water past the radiators' circuit. Running on after heating isn't seen.
+    making hot water sends its water past the radiators' circuit. Running on after heating isn't in the
+    flags: see PUMP_RUN_ON.
     """
     flags = int(flags)
     return {

@@ -160,7 +160,7 @@ class HeatingFlow {
         this.badge('#flow-badge-outside', missing(v.outside) ? '' : `outside ${fmtTemp(v.outside)}`, c.idle, below('rooms'));
 
         // On the return line, where a boiler has its pump
-        this.badge('#flow-badge-pump', v.pump === null ? '' : v.pump ? 'pump on' : 'pump off', v.pump ? c.ret : c.idle, {x: 280, y: 260});
+        this.badge('#flow-badge-pump', v.pump === null ? '' : v.runningOn ? 'pump running on' : v.pump ? 'pump on' : 'pump off', v.pump ? c.ret : c.idle, {x: 280, y: 260});
 
         const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const next = [];
@@ -213,7 +213,7 @@ function renderHeating() {
     if (scene && !heatingScene) heatingScene = new HeatingScene(document.getElementById('heating-scene'));
     if (!scene && !heatingFlow) heatingFlow = new HeatingFlow(document.getElementById('heating'));
     const boiler = boilerNow();
-    document.getElementById('heating-hint').textContent = `${BURNER[boiler.burner] || ''}${boiler.waiting ? ' · flame off' : ''}`;
+    document.getElementById('heating-hint').textContent = `${BURNER[boiler.burner] || ''}${boiler.waiting ? ' · flame off' : boiler.runningOn ? ' · pump running on' : ''}`;
     const usage = (app.today && app.today.usage.today) || {};
     const metric = (app.status.metrics || {}).gas_flow || {};
     const outside = externals().find(s => s.key === 'outside_temperature');

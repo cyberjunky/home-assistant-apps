@@ -20,8 +20,10 @@ from .history import HistoryImporter
 from .metrics import (
     BINDINGS,
     BURNER_STATES,
+    FLAG_HOT_WATER,
     FLAGS_ACTIVE,
     METRIC_BY_KEY,
+    PUMP_RUN_ON,
     Binding,
     boiler_flags,
     convert,
@@ -160,6 +162,8 @@ class ToonMonitor:
         self._stored: dict[str, tuple[float, float]] = {}
         # A boiler that doesn't report its status flags leaves them at 0, which says nothing about its pump
         self._has_flags = database.has_flags(FLAGS_ACTIVE)
+        # When the flags last had the heating water going round
+        self._circulated: float | None = None
         self._dispatch: dict[tuple[str, str], str] = {}
         self._subscribed: set[tuple[str, str]] = set()
         self._bus: BoxTalkClient | None = None
@@ -514,15 +518,24 @@ class ToonMonitor:
         self._derive_humidity()
         self._derive_flags()
 
-    def _derive_flags(self) -> None:
+    def _derive_flags(self, now: float | None = None) -> None:
         """The flame and the pump, from the boiler's status flags."""
         flags = self.values.get("slave_state")
         if flags is None:
             return
         self._has_flags = self._has_flags or bool(int(flags) & FLAGS_ACTIVE)
-        if self._has_flags:
-            for key, value in boiler_flags(flags).items():
-                self.set_value(key, value)
+        if not self._has_flags:
+            return
+        now = time.time() if now is None else now
+        state = boiler_flags(flags)
+        if state["pump"]:
+            self._circulated = now
+        elif int(flags) & FLAG_HOT_WATER:
+            self._circulated = None
+        elif self._circulated is not None and now - self._circulated < PUMP_RUN_ON:
+            state["pump"] = 1
+        for key, value in state.items():
+            self.set_value(key, value)
 
     def _derive_humidity(self) -> None:
         """The room's humidity, from the air sensor's and both temperatures."""
@@ -584,6 +597,8 @@ class ToonMonitor:
         burner = str(info.get("burnerInfo"))
         self.set_value("burner_code", info.get("burnerInfo"))
         self.set_value("burner_state", BURNER_STATES.get(burner, burner))
+        # Also ends the pump's running on, which no message announces
+        self._derive_flags()
 
     async def _poll_slow(self, session: ToonSession, bus: BoxTalkClient) -> None:
         self._take_system(parse_system(await session.run(SYSTEM_COMMAND)))

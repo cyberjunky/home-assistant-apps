@@ -180,6 +180,8 @@ function boilerNow() {
         circulating: missing(pump) ? heating : Boolean(pump),
         pump: missing(pump) ? null : Boolean(pump),
         waiting: heating && !missing(flame) && !flame,
+        // The heating has stopped, and the pump runs on for a moment
+        runningOn: Boolean(pump) && !heating && !hotWater && !flame,
     };
 }
 
