@@ -42,6 +42,30 @@ jobs:
         with:
           path: "./${{ matrix.path }}"
 
+  # A new app is easily forgotten in Dependabot's lists, and then its dependencies never get updates
+  dependabot:
+    name: Dependabot covers every app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code from GitHub
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the lists with the apps
+        run: |
+          status=0
+          for pair in docker:Dockerfile pip:requirements.txt; do
+            ecosystem=${pair%%:*} file=${pair#*:}
+            listed=$(yq -r ".updates[] | select(.[\"package-ecosystem\"] == \"$ecosystem\") | .directories[]" .github/dependabot.yml | sort)
+            found=$(ls app-*/"$file" | sed 's|^|/|; s|/[^/]*$||' | sort)
+            if ! diff <(echo "$listed") <(echo "$found"); then
+              echo "::error file=.github/dependabot.yml::The $ecosystem directories differ from the apps with a $file (> is missing, < is gone)"
+              status=1
+            fi
+          done
+          exit $status
+
   # Lint and format-check the apps that ship their own Python application;
   # each uses its own ruff.toml.
   ruff:

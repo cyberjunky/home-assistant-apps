@@ -1,5 +1,6 @@
 # Dependabot keeps the GitHub Actions and the Docker base images current. Every pull request
 # it opens is test-built by the Builder workflow.
+# The Lint workflow checks that every app is in the lists below.
 # Versions declared as ARG lines in the Dockerfiles (pgAdmin, TimescaleDB and its extensions,
 # Dishylink's upstream tag) are not covered and stay manual.
 version: 2
@@ -16,39 +17,75 @@ updates:
   - package-ecosystem: docker
     directories:
       - /app-arcade
+      - /app-bitcoin-node
       - /app-chronicle
       - /app-dashboard
       - /app-dishylink
       - /app-fireservicerota
+      - /app-flipper
+      - /app-freqtrade
+      - /app-garminconnect
       - /app-goodwe
       - /app-knxray
+      - /app-lottery
+      - /app-marshal
       - /app-meldkamer
+      - /app-mqtt
+      - /app-mybrain
       - /app-network
+      - /app-nuclei
       - /app-pgadmin4
       - /app-proxmox
+      - /app-proxmox-bs
+      - /app-repair
+      - /app-rewind
+      - /app-scanner
+      - /app-sdradio
       - /app-tesla
       - /app-timescaledb
+      - /app-toon
+      - /app-vigil
     schedule:
       interval: monthly
+    # Most apps share one base image: one pull request for all of them
+    groups:
+      images:
+        patterns:
+          - "*"
     ignore:
       # Base image majors (Alpine or Python line changes) are decided by hand.
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
 
-  # The Python packages of Arcade, Chronicle, Dashboard, Tesla, GoodWe, FireServiceRota, KNX-Ray, Meldkamer, Network and Proxmox, pinned in their requirements.txt.
+  # The Python packages, from every requirements.txt
   - package-ecosystem: pip
     directories:
       - /app-arcade
+      - /app-bitcoin-node
       - /app-chronicle
       - /app-dashboard
       - /app-fireservicerota
+      - /app-flipper
+      - /app-freqtrade
+      - /app-garminconnect
       - /app-goodwe
       - /app-knxray
+      - /app-lottery
+      - /app-marshal
       - /app-meldkamer
+      - /app-mqtt
+      - /app-mybrain
       - /app-network
+      - /app-nuclei
       - /app-proxmox
+      - /app-repair
+      - /app-rewind
+      - /app-scanner
+      - /app-sdradio
       - /app-tesla
+      - /app-toon
+      - /app-vigil
     schedule:
       interval: monthly
     groups:
