@@ -302,7 +302,6 @@ a { color: var(--primary-color); }
 .scene .ring circle { stroke: var(--scene-line); stroke-width: 7; opacity: 0.45; } .scene .ring path { stroke: var(--success-color); stroke-width: 7; }
 .scene .window-ring { fill: var(--scene-screen); stroke: var(--scene-line); stroke-width: 5; } .scene .mod-ring { stroke: var(--flame); stroke-width: 5; }
 @keyframes scene-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .scene * { animation: none !important; } }
 /* On a phone the drawing shrinks: use the panel's full width and larger small print */
 @media (max-width: 700px) {
     .scene { width: calc(100% + 20px); margin-inline: -10px !important; }

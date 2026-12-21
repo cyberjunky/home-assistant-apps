@@ -1,6 +1,7 @@
 // GoodWe dashboard - the energy flow drawn as a scene, the other view of the diagram in flow.js.
 
-// Pipes and cables of a scene: a rounded line, with light dashes and arrows moving along it while something flows
+// Pipes and cables of a scene: a rounded line, with light dashes and arrows moving along it while something flows.
+// They also move when the system asks for less motion: showing the flow is what this view is chosen for.
 const SCENE_DASH = 22;
 const SCENE_ARROW_GAP = 130;
 function pipePath(points, radius = 12) {
@@ -34,7 +35,6 @@ class ScenePipes {
             pipe.dash = pipe.el.querySelector('.pipe-dash');
             pipe.arrows = [];
         }
-        this.calm = window.matchMedia('(prefers-reduced-motion: reduce)');
         this.last = 0;
         this.loop = now => this.draw(now);
         requestAnimationFrame(this.loop);
@@ -76,8 +76,7 @@ class ScenePipes {
         if (!this.svg.getClientRects().length) return;
         for (const pipe of Object.values(this.pipes)) {
             if (!pipe.flow) continue;
-            // Without motion the arrows stand still and only show the direction
-            const step = this.calm.matches ? 0 : Math.sign(pipe.flow) * (14 + 50 * Math.abs(pipe.flow)) * dt;
+            const step = Math.sign(pipe.flow) * (14 + 50 * Math.abs(pipe.flow)) * dt;
             pipe.offset = (pipe.offset - step) % SCENE_DASH;
             pipe.travelled = pipe.length ? (pipe.travelled + step) % pipe.length : 0;
             pipe.dash.style.strokeDashoffset = pipe.offset;
