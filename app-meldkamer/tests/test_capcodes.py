@@ -154,7 +154,7 @@ def test_an_older_database_is_converted_once(old_database):
     db.close()
     db = Database(old_database)
     check_converted(db)
-    assert db.cursor.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert db.cursor.execute("PRAGMA user_version").fetchone()[0] == 2
     db.close()
 
 

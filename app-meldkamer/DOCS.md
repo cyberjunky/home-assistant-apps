@@ -72,7 +72,7 @@ A fresh install starts with an **empty** database (aside from the built-in P2000
 
 - **Capcodes** — "Import Bommel" pulls ~10,000 capcodes from all 25 regions directly from [p2000.bommel.net](https://p2000.bommel.net/), with about 160 extra capcodes and about 340 better names for Haaglanden and Hollands Midden that come with the app. Run it again at any time: it adds what is missing and leaves the capcodes you added or changed alone
 
-  **Where a message's discipline comes from:** from the capcodes it was sent to. A message sent to an ambulance and to a fire brigade capcode is "Ambulance, Brandweer". The *Receivers* in a message's detail show each capcode with its discipline; click one to open it in the Capcodes table and change it. A change counts for new messages; stored ones keep the discipline they got
+  **Where a message's discipline comes from:** from the capcodes it was sent to. A capcode that isn't in the table gets its discipline and region from its number: every region has a range per discipline (the *Capcode ranges* table). The 16 group codes (`2029568` to `2029583`) say nothing about either, any discipline uses them, so they don't count; don't use one in a sensor's `capcodes`. A message sent to an ambulance and to a fire brigade capcode is "Ambulance, Brandweer". The *Receivers* in a message's detail show each capcode with its discipline; click one to open it in the Capcodes table and change it. A change counts for new messages; stored ones keep the discipline they got
 - **Places** — "Import All Places" / "Import BAG" pull towns and their centre positions from the [PDOK Locatieserver](https://www.pdok.nl/) (Dutch government address/place registry)
 - **Streets** — "Import BAG" pulls official street names and their positions per province, also from PDOK. A message with a known street is placed on that street without an OpenCage request; OpenCage (when enabled) is only used for streets that aren't in the table. Add or edit a street's `latitude`/`longitude` yourself, or import them with the optional `latitude`,`longitude` CSV columns
 
@@ -98,6 +98,7 @@ Each table gets its own card with row counts and Manage/Import actions:
 | 🚙 Vehicle categories | The kinds of vehicle, each with an icon and an optional stock photo | Built-in, CSV |
 | 🔢 Vehicle regions | Safety region of a vehicle number's prefix (17 → Rotterdam-Rijnmond) | Built-in, CSV |
 | 🗾 Region provinces | Province of each safety region | Built-in, CSV |
+| 🔢 Capcode ranges | Discipline and region of a capcode that isn't in the Capcodes table, by its first digits | Built-in, CSV |
 | 🙈 Ignore text | Wildcard patterns to drop matching messages | CSV |
 | 🚫 Ignore capcodes | Capcodes to drop | CSV |
 | 📷 Vehicle photos | Photos you've uploaded per vehicle number or category | — (upload via message detail or +Add) |
@@ -249,7 +250,7 @@ sensors:
 
   # Specific station capcodes
   - name: "My Fire Station"
-    capcodes: "2029583, 1520021"
+    capcodes: "1500120, 1520021"
 
   # Urgent incidents inside a zone you created in Home Assistant
   - name: "Schiphol Airport"
@@ -276,7 +277,7 @@ All filters within a sensor use **AND** logic — message must match ALL filters
 |--------|------|-------------|---------|
 | `disciplines` | string | Comma-separated disciplines | `"Ambulance, Brandweer"` |
 | `cities` | string | Comma-separated cities (case-insensitive) | `"Oegstgeest, Leiden"` |
-| `capcodes` | string | Comma-separated capcodes (leading zeros optional) | `"2029583, 1520021"` |
+| `capcodes` | string | Comma-separated capcodes (leading zeros optional) | `"1500120, 1520021"` |
 | `priorities` | string | Comma-separated priorities: `P1`/`A1` = 1, `P2`/`A2` = 2, `P3`/`B1`–`B3` = 3, `P4` = 4 (a plain number works too). For GRIP use `text_contains: "GRIP"` | `"P1, A1"` |
 | `zone` | string | Only messages inside this Home Assistant zone (its location and radius). Create zones under Settings → Areas, labels & zones → Zones | `zone.home` |
 | `text_contains` | string | Keyword search in message body | `"woningbrand"` |
@@ -299,7 +300,7 @@ timestamp: "2026-02-06T14:16:57"
 priority: "A2"
 discipline: "Ambulance"
 region: "Haaglanden"
-capcodes: ["2029583", "1520021"]
+capcodes: ["1500120", "1520021"]
 address: "Frankenslag, 2582 's-Gravenhage, Netherlands"
 street: "Frankenslag"
 city: "'s-Gravenhage"

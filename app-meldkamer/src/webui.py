@@ -14,7 +14,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import abbreviation_import, bag_import, capcode_import, vehicle_types
+from . import abbreviation_import, bag_import, capcode_import, capcode_ranges, vehicle_types
 from .database import Database
 from .decoder import Decoder
 from .donate import DonatePrompt
@@ -480,7 +480,11 @@ class WebUI:
         result = []
         for m in messages:
             m = {**m}
-            m["capcode_details"] = {c: known[c] for c in m.get("capcodes") or [] if c in known}
+            m["capcode_details"] = {
+                c: {**found, "listed": c in known}
+                for c in m.get("capcodes") or []
+                if (found := capcode_ranges.details(c, known.get(c)))
+            }
             if m.get("body"):
                 m["abbreviations"] = self.database.find_abbreviations_in_text(
                     m["body"], m.get("discipline", "")
@@ -834,6 +838,7 @@ class WebUI:
             "vehicle_categories": lambda: self.database.export_lookup_csv("vehicle_categories"),
             "vehicle_regions": lambda: self.database.export_lookup_csv("vehicle_regions"),
             "region_provinces": lambda: self.database.export_lookup_csv("region_provinces"),
+            "capcode_ranges": lambda: self.database.export_lookup_csv("capcode_ranges"),
         }
         exporter = exporters.get(table)
         if exporter is None:
@@ -885,6 +890,9 @@ class WebUI:
                 table, csv_content, replace
             ),
             "region_provinces": lambda csv_content, replace, table="region_provinces": self.database.import_lookup_csv(
+                table, csv_content, replace
+            ),
+            "capcode_ranges": lambda csv_content, replace, table="capcode_ranges": self.database.import_lookup_csv(
                 table, csv_content, replace
             ),
         }
@@ -1173,6 +1181,7 @@ class WebUI:
                 "vehicle_categories",
                 "vehicle_regions",
                 "region_provinces",
+                "capcode_ranges",
                 "speech_seeded",
             ]
             for table in tables:
@@ -1768,6 +1777,14 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         .decoder-bad { color: var(--danger-color); }
 
         /* ---------- Views ---------- */
+        /* No receiver, so no messages: a warning above every page */
+        .receiver-alert {
+            flex-shrink: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; padding: 8px 14px;
+            background: color-mix(in srgb, var(--danger-color) 14%, var(--ha-card-background));
+            border-bottom: 1px solid var(--danger-color); font-size: 13px;
+        }
+        .receiver-alert b { color: var(--danger-color); }
+        .receiver-alert[hidden] { display: none; }
         .views { flex: 1; min-height: 0; position: relative; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
@@ -2307,6 +2324,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <span id="clock" class="clock"></span>
     </header>
 
+    <div id="receiver-alert" class="receiver-alert" role="alert" hidden><b>⚠ No P2000 messages are coming in</b><span id="receiver-alert-text"></span></div>
+
     <div class="views">
         <section id="tab-console" class="tab-content view" aria-label="Console">
             <div class="console">
@@ -2747,6 +2766,18 @@ DASHBOARD_HTML = """<!DOCTYPE html>
                                 <div class="db-card-count"><span id="db-count-region_provinces">0</span> rows</div>
                                 <div class="db-card-actions">
                                     <button class="btn" onclick="dbOpenTable('region_provinces')">Manage</button>
+                                </div>
+                            </div>
+
+                            <div class="db-card">
+                                <div class="db-card-head">
+                                    <span class="db-card-title">Capcode ranges</span>
+                                    <span class="db-card-status ready" id="db-status-capcode_ranges">-</span>
+                                </div>
+                                <div class="db-card-desc">The discipline and region of a capcode that isn't in the Capcodes table, by its first digits. The longest match counts. Built in once; your edits are kept.</div>
+                                <div class="db-card-count"><span id="db-count-capcode_ranges">0</span> rows</div>
+                                <div class="db-card-actions">
+                                    <button class="btn" onclick="dbOpenTable('capcode_ranges')">Manage</button>
                                 </div>
                             </div>
 
@@ -3745,7 +3776,7 @@ sensors:
             const details = msg.capcode_details || {};
             const receiversHTML = (msg.capcodes || []).map(code => {
                 const c = details[code];
-                const what = c ? [c.description, c.location].filter(Boolean).join(', ') || c.region : 'not in the Capcodes table';
+                const what = c ? [c.description, c.location].filter(Boolean).join(', ') || (c.listed ? c.region : `${c.region ? c.region + ', ' : ''}by its number: not in the Capcodes table`) : 'not in the Capcodes table';
                 return `<div class="receiver"><button type="button" class="capcode-link" title="Open this capcode in the Capcodes table" onclick="openCapcode('${escapeHtml(code)}')">${escapeHtml(code)}</button>` +
                     (c && c.discipline ? ` <span class="disc ${discKind(c)}">${escapeHtml(c.discipline)}</span>` : '') +
                     ` <span>${escapeHtml(what)}</span></div>`;
@@ -4536,7 +4567,7 @@ sensors:
             const missing = [[stats.db_capcodes, 'capcodes'], [stats.db_places, 'places'], [stats.db_streets, 'streets']]
                 .filter(([count]) => count === 0).map(([, name]) => name);
             document.getElementById('setup-hint-text').textContent =
-                `Reference data not imported yet (${missing.join(', ')}): messages get no discipline, town or map pin until you do.`;
+                `Reference data not imported yet (${missing.join(', ')}): messages miss the alerted units, and often the town and map pin, until you do.`;
             document.getElementById('setup-hint').hidden = !missing.length || sessionStorage.getItem('p2000_setup_hint') === 'off';
 
             totalEl.textContent = stats.total_messages;
@@ -4560,6 +4591,11 @@ sensors:
                 receiverState = ['decoder-ok', 'RX ONLINE', 'Receiving FLEX frames; live connection to the app'];
             }
             renderStatus();
+            // The error stays until data comes in again, so this doesn't blink while the app retries
+            const receiverDown = Boolean(stats.decoder_error) || !stats.decoder_running;
+            document.getElementById('receiver-alert-text').textContent =
+                stats.decoder_error || 'The decoder has stopped. The app starts it again by itself, within a minute.';
+            document.getElementById('receiver-alert').hidden = !receiverDown;
 
             lastStartTime = stats.start_time;
             renderUptime();
@@ -4743,7 +4779,8 @@ sensors:
             vehicle_type_codes: ['code', 'category'],
             vehicle_categories: ['category', 'icon', 'photo'],
             vehicle_regions: ['prefix', 'region'],
-            region_provinces: ['region', 'province']
+            region_provinces: ['region', 'province'],
+            capcode_ranges: ['prefix', 'discipline', 'region']
         };
 
         const dbTitles = {
@@ -4768,7 +4805,8 @@ sensors:
             vehicle_type_codes: 'Vehicle type codes',
             vehicle_categories: 'Vehicle categories',
             vehicle_regions: 'Vehicle regions',
-            region_provinces: 'Region provinces'
+            region_provinces: 'Region provinces',
+            capcode_ranges: 'Capcode ranges'
         };
 
         const dbTableButtons = {
@@ -4880,6 +4918,12 @@ sensors:
                 {label: 'Import CSV', cls: '', fn: 'dbImportDialog'},
                 {label: 'Clear table', cls: 'btn-danger', fn: 'dbClearTable'}
             ],
+            capcode_ranges: [
+                {label: '+ Add', cls: 'btn-primary', fn: 'dbAdd'},
+                {label: 'Export', cls: 'btn-primary', fn: 'dbExport'},
+                {label: 'Import CSV', cls: '', fn: 'dbImportDialog'},
+                {label: 'Clear table', cls: 'btn-danger', fn: 'dbClearTable'}
+            ],
             province_codes: [
                 {label: '+ Add', cls: 'btn-primary', fn: 'dbAdd'},
                 {label: 'Export', cls: 'btn-primary', fn: 'dbExport'},
@@ -4920,7 +4964,8 @@ sensors:
             vehicle_type_codes: ['code', 'category'],
             vehicle_categories: ['category', 'icon', 'photo'],
             vehicle_regions: ['prefix', 'region'],
-            region_provinces: ['region', 'province']
+            region_provinces: ['region', 'province'],
+            capcode_ranges: ['prefix', 'discipline', 'region']
         };
 
         function getApiTable(table) {
@@ -4952,6 +4997,7 @@ sensors:
                 ['vehicle_categories', 'vehicle_categories'],
                 ['vehicle_regions', 'vehicle_regions'],
                 ['region_provinces', 'region_provinces'],
+                ['capcode_ranges', 'capcode_ranges'],
                 ['city_abbreviations', 'city_abbreviations']
             ];
             tables.forEach(([api, card]) => {
@@ -5033,7 +5079,7 @@ sensors:
             const thead = document.getElementById('db-thead');
             const tbody = document.getElementById('db-tbody');
             dbCurrentItems = data.items || [];
-            const editable = ['capcodes', 'places', 'streets', 'tts', 'ignore_text', 'ignore_capcodes', 'vehicles', 'talkgroup_codes', 'city_abbreviations', 'province_codes', 'incident_rules', 'priority_rules', 'parser_words', 'discipline_abbreviations', 'vehicle_categories', 'vehicle_type_codes', 'vehicle_regions', 'region_provinces'].includes(dbCurrentTable);
+            const editable = ['capcodes', 'places', 'streets', 'tts', 'ignore_text', 'ignore_capcodes', 'vehicles', 'talkgroup_codes', 'city_abbreviations', 'province_codes', 'incident_rules', 'priority_rules', 'parser_words', 'discipline_abbreviations', 'vehicle_categories', 'vehicle_type_codes', 'vehicle_regions', 'region_provinces', 'capcode_ranges'].includes(dbCurrentTable);
 
             thead.innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + `<th style="width: ${editable ? 76 : 40}px;"></th></tr>`;
 

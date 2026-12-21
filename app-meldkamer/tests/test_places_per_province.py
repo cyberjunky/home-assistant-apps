@@ -136,9 +136,11 @@ def test_region_province():
 def _locate(db, body, region=""):
     """Parse a message from a capcode of the region and place it, as the processor does."""
     db.cursor.execute("DELETE FROM capcodes")
+    # Without a region: a capcode outside the ranges, or its number would tell the region
+    capcode = "000100001" if region else "000999999"
     if region:
-        db.add_capcode("000100001", "Brandweer", region)
-    msg = Parser(db).parse(f"FLEX|2026-11-11 10:00:00|1600/2/K/A|10|000100001|ALN|{body}")
+        db.add_capcode(capcode, "Brandweer", region)
+    msg = Parser(db).parse(f"FLEX|2026-11-11 10:00:00|1600/2/K/A|10|{capcode}|ALN|{body}")
     stub = SimpleNamespace(database=db, geocoder=SimpleNamespace(enabled=False))
     asyncio.run(MessageProcessor._locate(stub, msg))
     return msg

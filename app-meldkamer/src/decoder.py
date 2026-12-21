@@ -294,7 +294,7 @@ class Decoder:
                     if "no supported devices found" in lowered:
                         self.last_error = (
                             "No SDR device found - check that the USB receiver is "
-                            "plugged in and that the addon can access it"
+                            "plugged in and that the app can access it"
                         )
                         logger.error(self.last_error)
                     elif "usb_claim_interface error" in lowered or "failed to open rtlsdr device" in lowered:

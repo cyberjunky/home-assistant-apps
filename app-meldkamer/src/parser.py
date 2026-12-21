@@ -4,7 +4,7 @@ import logging
 import re
 from datetime import UTC, datetime
 
-from . import lookups, message_fields, vehicle_types
+from . import capcode_ranges, lookups, message_fields, vehicle_types
 from .database import Database
 from .message import P2000Message
 from .postcode import full_postcode
@@ -366,7 +366,9 @@ class Parser:
         remarks = []
 
         for capcode in msg.capcodes:
-            info = self.database.find_capcode(capcode)
+            if capcode_ranges.group_number(capcode):
+                continue  # Not a unit, and any discipline can use it
+            info = capcode_ranges.details(capcode, self.database.find_capcode(capcode))
             if info:
                 if info.get("description"):
                     receivers.append(f"{info['description']} ({capcode})")
