@@ -9,8 +9,8 @@
   schedule: ["* 0-6 1 * *"],
   prHourlyLimit: 0,
   enabledManagers: ["github-actions", "dockerfile", "pip_requirements", "custom.regex"],
-  // The upgrade tests start from old versions on purpose
-  ignorePaths: ["**/tests/**", "**/node_modules/**"],
+  // pgAdmin is updated by hand; the upgrade tests start from old versions on purpose
+  ignorePaths: ["app-pgadmin4/**", "**/tests/**", "**/node_modules/**"],
   // A release that is pulled back or turns out to be malicious is usually found out within days
   minimumReleaseAge: "7 days",
   internalChecksFilter: "strict",
@@ -110,27 +110,6 @@
       matchStrings: ["ARG DISHYLINK_VERSION=(?<currentValue>\\S+)"],
       depNameTemplate: "DaveyHert/Dishylink",
       datasourceTemplate: "github-tags",
-    },
-    {
-      // The git tags are REL-9_17; the official image has the same versions as 9.17
-      customType: "regex",
-      managerFilePatterns: ["/^app-pgadmin4/Dockerfile$/"],
-      matchStrings: ["ARG PGADMIN_VERSION=(?<currentValue>\\S+)"],
-      depNameTemplate: "dpage/pgadmin4",
-      datasourceTemplate: "docker",
-    },
-    {
-      customType: "regex",
-      managerFilePatterns: ["/^app-pgadmin4/Dockerfile$/"],
-      matchStrings: ["ARG BASHIO_VERSION=\"(?<currentValue>[^\"]+)\""],
-      depNameTemplate: "hassio-addons/bashio",
-      datasourceTemplate: "github-releases",
-    },
-    {
-      customType: "regex",
-      managerFilePatterns: ["/^app-pgadmin4/Dockerfile$/"],
-      matchStrings: ["pip install (?<depName>gunicorn)==(?<currentValue>\\S+)"],
-      datasourceTemplate: "pypi",
     },
     {
       customType: "regex",
