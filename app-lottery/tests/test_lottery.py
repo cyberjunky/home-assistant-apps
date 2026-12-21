@@ -13,9 +13,11 @@ from src.database import Database
 from src.firmware import REPO_ESP_MINER, REPO_NERDOS, REPO_NERDQAXE, Firmware, repo_for
 from src.miner import (
     AXEOS,
+    LONG_PAUSE_SECONDS,
     NERDOS,
     NERDQAXE,
     OTHER,
+    RESUME_CHECK_SECONDS,
     Miner,
     MinerError,
     chips,
@@ -250,6 +252,52 @@ async def test_nerdos_pauses_in_place(database):
             assert miner.connected and miner.values["mining"] is True
         assert {"paused", "resumed"} <= {e["kind"] for e in database.events()}
         assert miner.summary()["firmware_name"] == "NerdOS (Rust)"
+    finally:
+        await server.close()
+
+
+async def test_a_long_pause_ends_with_a_restart(database):
+    fake = Fake("nerdos")
+    server = await served(fake)
+    config = MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}")
+    miner = Miner(config, 15, database)
+    try:
+        async with aiohttp.ClientSession() as session:
+            await miner.poll(session)
+            await miner.set_mining(session, False)
+            await miner.poll(session)
+            miner._paused_since -= LONG_PAUSE_SECONDS + 1
+            miner.save()
+            # The app may have restarted during the pause
+            miner = Miner(config, 15, database)
+            await miner.poll(session)
+            await miner.set_mining(session, True)
+            assert not fake.paused and fake.down_until > 0
+    finally:
+        await server.close()
+
+
+@pytest.mark.parametrize("stuck", [True, False])
+async def test_a_resume_that_does_not_mine_gets_one_restart(database, stuck):
+    fake = Fake("nerdos")
+    server = await served(fake)
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}"), 15, database)
+    try:
+        async with aiohttp.ClientSession() as session:
+            await miner.poll(session)
+            await miner.set_mining(session, False)
+            await miner.poll(session)
+            await miner.set_mining(session, True)
+            assert fake.down_until == 0
+            # Stuck: it took the resume, and is still paused
+            fake.paused = stuck
+            await miner.poll(session)
+            assert fake.down_until == 0 and (miner._resumed_at is not None) is stuck
+            if stuck:
+                miner._resumed_at -= RESUME_CHECK_SECONDS + 1
+                await miner.poll(session)
+                assert fake.down_until > 0 and miner._resumed_at is None
+                assert "restart sent" in database.events()[0]["text"]
     finally:
         await server.close()
 
