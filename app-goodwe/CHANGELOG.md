@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.17
+
+**After updating:** nothing to do. The dashboard looks the same until you choose **Scene** above the energy flow.
+
+- **The energy flow as a scene:** a **Simple / Scene** switch above the energy flow. Scene draws the grid, inverter, house with its solar panels, battery and, if you have them set up, the miners, with dashes and arrows that move along the cables: faster with more power. Your browser remembers the choice.
+- **New in the scene:** the time until the battery is full or at its discharge floor at the power of this moment, and today's self-sufficiency as a ring.
+
 ## 0.3.16
 
 **After updating:** nothing to do. A miner you want to keep running without a solar surplus needs to be on manual on the dashboard.

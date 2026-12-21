@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.13
+
+**After updating:** nothing to do. The dashboard looks the same until you choose **Scene** above the heating system.
+
+- **The heating system as a scene:** a **Simple / Scene** switch above the heating system. Scene draws the house with its gas meter, boiler, radiator, tap, thermostat and water pressure gauge, and the outside temperature if you have a sensor set up. Dashes and arrows move along the pipes while the burner is on: faster at a higher modulation. Your browser remembers the choice.
+
 ## 0.5.12
 
 **After updating:** an automation that compares **Program state** or **Active preset** to a number needs the name now (see below).
