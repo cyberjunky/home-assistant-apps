@@ -186,6 +186,10 @@ miners:
 | `sensor` | Its power sensor (W or kW): whether it runs and what it draws |
 | `power_w` | Optional. Its rated power in W, used to decide whether the surplus covers it. With a sensor the app learns the draw itself; set it only to start with a known value |
 
+While a switch is unavailable in Home Assistant the app leaves that miner alone and shows no
+Start or Stop button for it: its position isn't known, and Home Assistant would ignore the
+command. It takes part again as soon as the switch is back. The dashboard names the entity.
+
 ### MQTT
 
 With Home Assistant's Mosquitto broker app installed nothing needs to be set: the broker is

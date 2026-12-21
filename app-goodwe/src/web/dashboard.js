@@ -74,7 +74,8 @@ function renderDashMiners() {
         const mode = u.auto === null
             ? '<small class="muted" title="No switch configured: only read">read only</small>'
             : `<label class="miner-auto" title="Auto: the app starts and stops it with the surplus">${switchHtml(`miner-auto-${i}`, u.auto, `minerAuto(${i}, ${!u.auto})`)} <small>${u.auto ? 'auto' : 'manual'}</small></label>`
-              + (u.auto ? '' : ` <button type="button" class="btn btn-small" onclick="minerSwitch(${i}, ${!u.switch_on})">${u.switch_on ? 'Stop' : 'Start'}</button>`);
+              // No button while the switch is unavailable: its position isn't known, and it can't be switched
+              + (u.auto || missing(u.switch_on) ? '' : ` <button type="button" class="btn btn-small" onclick="minerSwitch(${i}, ${!u.switch_on})">${u.switch_on ? 'Stop' : 'Start'}</button>`);
         return `<tr>
             <td title="${escapeHtml([u.switch, u.sensor].filter(Boolean).join(' · '))}"><b>${escapeHtml(u.name)}</b>${u.error ? `<br><small class="sb-warn">${escapeHtml(u.error)}</small>` : ''}</td>
             <td>${state}</td>
