@@ -175,16 +175,17 @@ function boilerNow() {
     const heating = burner === 'heating' || burner === 'preheating';
     const hotWater = burner === 'hot_water';
     const flame = value('flame'), pump = value('pump');
+    // By the flags: the burner state lags a few seconds, both when the heating starts and when it stops
+    const heatingMode = Boolean(value('slave_state') & FLAG_HEATING);
+    // The heating has stopped, and the pump runs on for a moment
+    const runningOn = Boolean(pump) && !flame && !heatingMode;
     return {
-        burner, hotWater,
+        burner: runningOn ? 'off' : burner, hotWater, runningOn,
         flame: missing(flame) ? heating || hotWater : Boolean(flame),
         // Without a pump status the heating water is taken to go round while the burner heats
         circulating: missing(pump) ? heating : Boolean(pump),
         pump: missing(pump) ? null : Boolean(pump),
-        waiting: !missing(flame) && !flame && (heating || Boolean(value('slave_state') & FLAG_HEATING)),
-        // The heating has stopped, and the pump runs on for a moment
-        // By the flags: the burner state still says off when the pump starts, just before the flame
-        runningOn: Boolean(pump) && !flame && !(value('slave_state') & FLAG_HEATING),
+        waiting: !missing(flame) && !flame && heatingMode,
     };
 }
 
