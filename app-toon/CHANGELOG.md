@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.15
+
+**After updating:** nothing to do. An automation on **Heating water circulating** sees it turn off a minute later than before.
+
+- **The pump runs on:** when the heating stops, the app no longer says "pump off" right away. The water keeps going round for about a minute, so Simple and Scene keep it moving and say "running on". The minute was measured on one boiler; yours may differ.
+- **Gas meter in the scene:** with the flame out it says "last 5 min", because the meter still shows that average.
+
 ## 0.5.14
 
 **After updating:** burner time and burner starts can be lower than before, also for past days: the pauses between two burns no longer count as burning.
