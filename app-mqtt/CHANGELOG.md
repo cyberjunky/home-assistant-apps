@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+**After updating:** nothing to do. The broker restarts, and everything connects again by itself.
+
+- **Other apps keep finding the broker:** they ask Home Assistant for the broker's address and login, which this app registered only when it started. When that registration disappeared, apps that were connected stayed connected, but an app that restarted, for example for an update, couldn't connect any more until this app was restarted. It now checks every minute, puts a missing registration back and says so in the log.
+- **Another broker:** if other apps are sent to another MQTT broker app, the log names it.
+
 ## 0.1.2
 
 **After updating:** nothing to do.
