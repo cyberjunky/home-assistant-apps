@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.17
+
+**After updating:** nothing to do.
+
+- **Finds the MQTT broker later too:** the app asked Home Assistant for the broker only when it started. Was the broker not running yet, for example after a restart of the whole machine, or did its login change afterwards, then the app stayed disconnected from MQTT until you restarted it. It now keeps looking, every 30 seconds.
+
 ## 0.5.16
 
 **After updating:** nothing to do.

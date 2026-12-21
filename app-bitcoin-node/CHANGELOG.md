@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+**After updating:** nothing to do.
+
+- **Finds the MQTT broker later too:** the app asked Home Assistant for the broker only when it started. Was the broker not running yet, for example after a restart of the whole machine, or did its login change afterwards, then the app stayed disconnected from MQTT until you restarted it. It now keeps looking, every 30 seconds.
+
 ## 0.1.7
 
 **After updating:** on the node, add `Environment=MALLOC_ARENA_MAX=1` to the bitcoind service and restart it: see the [node setup guide](https://github.com/cyberjunky/home-assistant-apps/blob/main/app-bitcoin-node/NODE-SETUP.md), "After the sync: lower the cache".

@@ -410,7 +410,9 @@ class Miners:
         if u.auto:
             raise ValueError(f"{name} is on auto: switch it to manual first")
         if not u.switch_ready:
-            raise ValueError(f"{u.cfg.switch} is not available in Home Assistant")
+            raise ValueError(
+                f"Home Assistant can't reach {name} now ({u.cfg.switch} is unavailable): check the app or integration behind it"
+            )
         if not await self._switch(u, on, "by hand", source="dashboard"):
             raise ValueError(self.action)
         return u.state()

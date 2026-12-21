@@ -34,6 +34,9 @@ logger = logging.getLogger(__name__)
 # Fixed topic prefix, independent of the configured base_topic / ha_autodiscovery_topic.
 _MQTT_TOPIC_PREFIX = "homeassistant/sensor/p2000_rtlsdr"
 
+# How often to look for a broker again, while there is none or it doesn't answer
+BROKER_RETRY = 30
+
 
 class MQTTClient:
     """Publishes P2000 sensor updates to MQTT."""
@@ -43,6 +46,8 @@ class MQTTClient:
         self.enabled = config.mqtt_enabled
         self._client: mqtt.Client | None = None
         self._connected = False
+        self._broker: tuple | None = None
+        self._watcher: asyncio.Task | None = None
         self._discovered: set = set()
         self.base_topic = config.mqtt_base_topic or "p2000_rtlsdr"
         self.availability_topic = f"{self.base_topic}/status"
@@ -52,23 +57,51 @@ class MQTTClient:
         if not self.enabled:
             return
 
-        host = self.config.mqtt_host
-        port = self.config.mqtt_port
-        user = self.config.mqtt_user
-        password = self.config.mqtt_password
-
-        if not host:
-            fetched = await self._fetch_supervisor_mqtt()
-            if fetched:
-                host = fetched.get("host") or host
-                port = fetched.get("port") or port
-                user = fetched.get("user") or user
-                password = fetched.get("password") or password
-
-        if not host:
+        broker = await self._find_broker()
+        if broker:
+            self._connect(broker)
+        elif not os.environ.get("SUPERVISOR_TOKEN"):
             logger.warning("MQTT enabled but no broker host configured or discovered - MQTT disabled")
             self.enabled = False
             return
+        else:
+            logger.warning("MQTT enabled but no broker found yet - looking again every 30 seconds")
+        # A configured broker doesn't change; Home Assistant's may start later, or get another login
+        if self.enabled and not self.config.mqtt_host:
+            self._watcher = asyncio.create_task(self._watch_broker())
+
+    async def _find_broker(self) -> tuple | None:
+        """Host, port, user and password: as configured, else from the Supervisor."""
+        c = self.config
+        if c.mqtt_host:
+            return c.mqtt_host, c.mqtt_port, c.mqtt_user, c.mqtt_password
+        found = await self._fetch_supervisor_mqtt()
+        if not found or not found.get("host"):
+            return None
+        return (
+            found["host"],
+            found.get("port") or c.mqtt_port,
+            found.get("user") or c.mqtt_user,
+            found.get("password") or c.mqtt_password,
+        )
+
+    async def _watch_broker(self) -> None:
+        """While not connected: connect once there is a broker, or with its new address or login."""
+        while True:
+            await asyncio.sleep(BROKER_RETRY)
+            if self._connected:
+                continue
+            broker = await self._find_broker()
+            if not broker or broker == self._broker or self._connected:
+                continue
+            if self._client:
+                self._client.loop_stop()
+                self._client.disconnect()
+            self._connect(broker)
+
+    def _connect(self, broker: tuple) -> None:
+        self._broker = broker
+        host, port, user, password = broker
 
         client_id = self.config.mqtt_client_id or "p2000_rtlsdr"
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, protocol=mqtt.MQTTv311)
@@ -96,7 +129,7 @@ class MQTTClient:
         self._client.will_set(self.availability_topic, payload="offline", qos=1, retain=True)
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect
-        self._client.reconnect_delay_set(min_delay=5, max_delay=300)
+        self._client.reconnect_delay_set(min_delay=5, max_delay=60)
 
         try:
             self._client.connect_async(host, int(port or 1883), keepalive=60)
@@ -267,6 +300,9 @@ class MQTTClient:
 
     async def stop(self) -> None:
         """Announce offline and disconnect."""
+        if self._watcher:
+            self._watcher.cancel()
+            self._watcher = None
         if not self._client:
             return
         try:
