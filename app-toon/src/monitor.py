@@ -17,7 +17,17 @@ from .boxtalk import BoxTalkClient, BoxTalkError, ConfigRefused, Device
 from .config import Config
 from .database import Database
 from .history import HistoryImporter
-from .metrics import BINDINGS, BURNER_STATES, METRIC_BY_KEY, Binding, convert, device_matches, room_humidity
+from .metrics import (
+    BINDINGS,
+    BURNER_STATES,
+    FLAGS_ACTIVE,
+    METRIC_BY_KEY,
+    Binding,
+    boiler_flags,
+    convert,
+    device_matches,
+    room_humidity,
+)
 from .toon_link import CredentialsRejected, HostKeyChanged, ToonLink, ToonSession
 
 logger = logging.getLogger(__name__)
@@ -148,6 +158,8 @@ class ToonMonitor:
         self.updated: dict[str, float] = {}
         self.listeners: list[Callable[[], None]] = []
         self._stored: dict[str, tuple[float, float]] = {}
+        # A boiler that doesn't report its status flags leaves them at 0, which says nothing about its pump
+        self._has_flags = database.has_flags(FLAGS_ACTIVE)
         self._dispatch: dict[tuple[str, str], str] = {}
         self._subscribed: set[tuple[str, str]] = set()
         self._bus: BoxTalkClient | None = None
@@ -172,7 +184,7 @@ class ToonMonitor:
         changed = self.values.get(key) != value
         self.values[key] = value
         self.updated[key] = now
-        if not metric.text:
+        if not metric.text and not metric.derived:
             stored = self._stored.get(key)
             if changed or stored is None or now - stored[1] >= HEARTBEAT:
                 self.database.record(key, now, float(value))
@@ -500,6 +512,17 @@ class ToonMonitor:
             if metric:
                 self.set_value(metric, raw)
         self._derive_humidity()
+        self._derive_flags()
+
+    def _derive_flags(self) -> None:
+        """The flame and the pump, from the boiler's status flags."""
+        flags = self.values.get("slave_state")
+        if flags is None:
+            return
+        self._has_flags = self._has_flags or bool(int(flags) & FLAGS_ACTIVE)
+        if self._has_flags:
+            for key, value in boiler_flags(flags).items():
+                self.set_value(key, value)
 
     def _derive_humidity(self) -> None:
         """The room's humidity, from the air sensor's and both temperatures."""
@@ -523,6 +546,7 @@ class ToonMonitor:
                     logger.debug(f"No answer for {binding.variable} of {device.address}")
                 await asyncio.sleep(0.05)
         self._derive_humidity()
+        self._derive_flags()
 
     # The web server and the system, through the session
 
@@ -571,6 +595,12 @@ class ToonMonitor:
         with contextlib.suppress(TimeoutError):
             heating = await bus.action(destination, "Thermostat", "GetChSettings")
             self.set_value("max_heater_temperature", heating.get("maxHeaterTemp"))
+        # The Toon pushes a change by itself; asking keeps an unchanged value known in the history
+        binding = next(b for b in BINDINGS if b.metric == "slave_state")
+        for device in self._devices_of(bus, binding):
+            with contextlib.suppress(TimeoutError):
+                self.set_value("slave_state", await bus.query(device.uuid, binding.service, binding.variable))
+        self._derive_flags()
 
     # Upkeep, independent of the connection
 

@@ -471,26 +471,32 @@ async function loadDay() {
     document.getElementById('day-nav').innerHTML = dateNavHtml('dayStep', stats.day);
     document.getElementById('day-title').textContent = 'Timeline';
     const start = Math.floor(new Date(stats.day + 'T00:00:00').getTime() / 1000);
-    const end = Math.floor(new Date(shiftDate(stats.day, 1) + 'T00:00:00').getTime() / 1000);
+    const now = Math.floor(Date.now() / 1000);
+    // Today ends now, not at midnight: nothing is known about the hours to come. Just after midnight there is
+    // at least an hour, or there would be no timeline to draw.
+    const end = Math.min(Math.floor(new Date(shiftDate(stats.day, 1) + 'T00:00:00').getTime() / 1000), Math.max(now, start + 3600));
     const step = 120;
     const electricity = stats.view === 'electricity';
     const charts = dayCharts().filter(c => (c.id === 'day-power') === electricity);
     const metrics = [...charts.flatMap(c => c.series.map(s => s.metric)), 'gas_delivered'];
-    const [data, gasHours] = await Promise.all([
-        api(`history?start=${start}&end=${end}&metrics=${[...metrics, 'burner_code'].join(',')}`),
+    const [data, allGasHours] = await Promise.all([
+        api(`history?start=${start}&end=${end}&metrics=${[...metrics, 'burner_code', 'flame', 'pump'].join(',')}`),
         api(`gas-hours?day=${stats.day}`),
     ]);
+    const gasHours = allGasHours.filter(h => h.ts < end);
     // The Toon keeps no history of the gas flow. Where there are no live readings (days before the app,
     // or an outage) it comes from the meter's 5-minute history, which goes back about a week.
-    data.gas_flow = flowWithMeter(data.gas_flow || [], flowFromMeter(data.gas_delivered), start, Math.min(end, Math.floor(Date.now() / 1000)));
+    data.gas_flow = flowWithMeter(data.gas_flow || [], flowFromMeter(data.gas_delivered), start, Math.min(end, now));
     const shown = charts.filter(c => c.id !== 'day-gas' || (data.gas_flow || []).length);
     const gasTotal = gasHours.reduce((total, h) => total + h.gas, 0);
     const xs = gridTimes(start, end, step);
-    const bands = burnerBands(data.burner_code, start, end, step);
+    const bands = burnerBands(data.burner_code, start, end, step, data.flame);
     const ticks = hourTicks(start, end, 3);
     const host = document.getElementById('day-charts');
     const gasLabel = electricity ? '' : `<div class="chart-label">Gas per hour · m³${gasHours.length ? ` · ${num(gasTotal, 2)} m³ this day` : ''}</div><div id="day-gas-hours" class="chart"></div>`;
-    host.innerHTML = gasLabel + shown.map(c => `<div class="chart-label">${escapeHtml(c.title)}</div><div id="${c.id}" class="chart"></div><div class="legend" id="${c.id}-legend" style="margin-bottom:12px"></div>`).join('');
+    const hasPump = !electricity && (data.pump || []).some(([, v]) => v > 0);
+    const pumpLabel = hasPump ? '<div class="chart-label">Pump and flame</div><div id="day-pump" class="chart"></div><div class="legend" id="day-pump-legend" style="margin-bottom:12px"></div>' : '';
+    host.innerHTML = gasLabel + pumpLabel + shown.map(c => `<div class="chart-label">${escapeHtml(c.title)}</div><div id="${c.id}" class="chart"></div><div class="legend" id="${c.id}-legend" style="margin-bottom:12px"></div>`).join('');
     if (!electricity) barChart(document.getElementById('day-gas-hours'), {
         data: gasHours.map(h => ({
             label: `${String(new Date(h.ts * 1000).getHours()).padStart(2, '0')}:00`,
@@ -503,6 +509,7 @@ async function loadDay() {
         labelWidth: 48,
         empty: gasHours.length ? 'No gas used on this day' : 'No hourly gas for this day: the Toon keeps about five years',
     });
+    if (hasPump) pumpChart('day-pump', data, start, end, ticks);
     shown.forEach(c => {
         const series = c.series.map(s => ({name: s.name, color: color(s.color), width: s.width, area: s.area, values: grid(data[s.metric], start, end, step, 1800)}));
         lineChart(document.getElementById(c.id), {

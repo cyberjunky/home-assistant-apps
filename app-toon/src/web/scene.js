@@ -109,9 +109,10 @@ class HeatingScene {
                 <text class="t-mid" x="198" y="269" data-t="burner"></text><text class="t-sub" x="198" y="290" data-t="boilerSetpoint"></text></g>
             <text class="t-sub" x="298" y="288">supply</text><text class="t-mid supply" x="298" y="308" data-t="supply"></text>
             <text class="t-sub" x="298" y="341" data-t="delta"></text>
-            <text class="t-mid return" x="298" y="363" data-t="ret"></text><text class="t-sub" x="318" y="393">return</text>
-            <g data-gauge><path class="gauge-stem" d="M228,372 V386"/><circle class="gauge" cx="228" cy="403" r="17"/><path class="gauge-low" d="M216,411 A14.4,14.4 0 0 1 218,392.800"/><path class="gauge-hand" data-hand d="M228,403 V390"/><circle class="gauge-pin" cx="228" cy="403" r="2"/></g>
-            <text class="t-sub left" x="252" y="414" data-t="pressure"></text>
+            <text class="t-mid return" x="298" y="363" data-t="ret"></text><text class="t-sub" x="332" y="393">return</text>
+            <g data-gauge><path class="gauge-stem" d="M288,372 V386"/><circle class="gauge" cx="288" cy="403" r="17"/><path class="gauge-low" d="M276,411 A14.4,14.4 0 0 1 278,392.8"/><path class="gauge-hand" data-hand d="M288,403 V390"/><circle class="gauge-pin" cx="288" cy="403" r="2"/></g>
+            <text class="t-sub left" x="311" y="415" data-t="pressure"></text>
+            <g data-pump><circle class="case" cx="240" cy="372" r="15"/><g transform="translate(240,372)"><path class="rotor" d="M0,0 C-3,-5 1,-11 6,-10 C8,-6 4,-2 0,0 M0,0 C6,0 9,5 6,10 C1,10 -1,5 0,0 M0,0 C-3,5 -10,5 -12,0 C-9,-5 -3,-4 0,0"/></g><text class="t-sub" x="236" y="405" data-t="pump"></text></g>
             <g class="thermostat"><rect class="case" x="352" y="156" width="134" height="104" rx="12"/><text class="t-label" x="419" y="178" data-t="preset"></text><text class="t-huge" x="419" y="215" data-t="room"></text><text class="t-sub" x="419" y="234" data-t="setpoint"></text><text class="t-sub" x="419" y="251" data-t="next"></text></g>
             <g class="heat-waves" data-waves><path d="M376,298 q-6,-6 0,-12 t0,-12"/><path d="M405,298 q-6,-6 0,-12 t0,-12"/><path d="M434,298 q-6,-6 0,-12 t0,-12"/><path d="M463,298 q-6,-6 0,-12 t0,-12"/></g>
             <g class="radiator" data-radiator>${[...Array(8)].map((_, i) => `<rect x="${353 + i * 17}" y="306" width="14" height="80" rx="6"/>`).join('')}<path d="M360,386 v8 M479,386 v8"/></g>
@@ -127,15 +128,16 @@ class HeatingScene {
 
     update(v) {
         // Nothing burns or flows on the last known values of a Toon that can't be reached
-        const heating = v.connected && (v.burner === 'heating' || v.burner === 'preheating');
-        const water = v.connected && v.burner === 'hot_water';
-        const on = heating || water;
+        const heating = v.connected && v.circulating;
+        const water = v.connected && v.hotWater;
+        const on = v.connected && v.flame;
         const modulation = Math.max(0, Math.min(100, Number(v.modulation) || 0));
         const speed = 0.15 + modulation / 100 * 0.85;
         this.pipes.set('gas', on ? speed : 0, 'var(--flame)');
-        this.pipes.set('supply', heating ? speed : 0, 'var(--supply)');
-        this.pipes.set('ret', heating ? speed : 0, 'var(--return)');
-        this.pipes.set('water', water ? speed : 0, 'var(--dhw)');
+        // How fast the water goes round isn't known: a steady pace, not the flame's
+        this.pipes.set('supply', heating ? 0.4 : 0, 'var(--supply)');
+        this.pipes.set('ret', heating ? 0.4 : 0, 'var(--return)');
+        this.pipes.set('water', water ? Math.max(0.3, speed) : 0, 'var(--dhw)');
 
         this.q('outside').style.display = missing(v.outside) ? 'none' : '';
         this.text('outside', fmtTemp(v.outside));
@@ -149,7 +151,7 @@ class HeatingScene {
         this.q('flame').style.transform = `translate(198px, 236px) scale(${on ? 0.55 + modulation / 100 * 0.5 : 0.5}) translateY(-26px)`;
         const a = Math.min(modulation, 99.9) / 100 * 2 * Math.PI;
         this.q('mod').setAttribute('d', on && modulation >= 1 ? `M198,178 A34,34 0 ${a > Math.PI ? 1 : 0},1 ${198 + 34 * Math.sin(a)},${212 - 34 * Math.cos(a)}` : '');
-        this.text('burner', on ? `${num(modulation)}%` : BURNER[v.burner] && v.connected ? BURNER[v.burner] : '–');
+        this.text('burner', on ? `${num(modulation)}%` : !v.connected || !BURNER[v.burner] ? '–' : v.burner === 'error' ? BURNER.error : BURNER.off);
         this.text('boilerSetpoint', v.boilerSetpoint > 0 ? `set ${fmtTemp(v.boilerSetpoint, 0)}` : '');
         this.text('supply', fmtTemp(v.supply));
         this.text('ret', fmtTemp(v.ret));
@@ -158,8 +160,13 @@ class HeatingScene {
         const low = !missing(v.pressure) && v.pressure < PRESSURE_LOW;
         this.q('gauge').style.display = missing(v.pressure) ? 'none' : '';
         this.q('gauge').classList.toggle('low', low);
-        this.q('hand').setAttribute('transform', `rotate(${-120 + 240 * Math.min(1, (v.pressure || 0) / 3)} 228 403)`);
+        this.q('hand').setAttribute('transform', `rotate(${-120 + 240 * Math.min(1, (v.pressure || 0) / 3)} 288 403)`);
         this.text('pressure', missing(v.pressure) ? '' : `${low ? '⚠ ' : ''}${num(v.pressure, 2)} bar`);
+
+        // Hidden for a boiler that doesn't tell
+        this.q('pump').style.display = v.pump === null ? 'none' : '';
+        this.q('pump').classList.toggle('on', heating);
+        this.text('pump', heating ? 'pump on' : v.connected ? 'pump off' : 'pump –');
 
         this.text('preset', v.preset || 'Thermostat');
         this.text('room', fmtTemp(v.room));

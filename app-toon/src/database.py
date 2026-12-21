@@ -37,6 +37,13 @@ HOUR = 3600
 SAMPLES_RANGE_LIMIT = 3 * 86400
 # Values where a reading of 0 isn't a measurement
 NO_ZERO_READINGS = ("boiler_pressure",)
+# Worked out from the stored status flags of the boiler, as metrics.boiler_flags does. Averaged flags
+# mean nothing, so only from the samples.
+_FLAGS = "CAST(value AS INTEGER)"
+FROM_FLAGS = {
+    "flame": f"CASE WHEN {_FLAGS} & 8 THEN 1.0 ELSE 0.0 END",
+    "pump": f"CASE WHEN {_FLAGS} & 2 AND NOT {_FLAGS} & 4 THEN 1.0 ELSE 0.0 END",
+}
 
 
 def backup_copy(source: Path, target: Path) -> None:
@@ -109,6 +116,13 @@ class Database:
         ).fetchall()
         return [row[0] for row in rows]
 
+    def has_flags(self, mask: int) -> bool:
+        """Whether the boiler ever reported one of these status flags."""
+        row = self._db.execute(
+            "SELECT 1 FROM samples WHERE metric = 'slave_state' AND CAST(value AS INTEGER) & ? LIMIT 1", (mask,)
+        ).fetchone()
+        return row is not None
+
     def value_before(self, metric: str, ts: int) -> float | None:
         """A metric's last sample at or before a moment."""
         self.flush()
@@ -167,6 +181,17 @@ class Database:
         column = "value" if table == "samples" else "avg"
         result: dict[str, list] = {}
         for metric in metrics:
+            if metric in FROM_FLAGS:
+                rows = []
+                if table == "samples":
+                    rows = self._db.execute(
+                        f"SELECT ts / ? * ? AS b, AVG({FROM_FLAGS[metric]}) FROM samples"
+                        " WHERE metric = 'slave_state' AND ts >= ? AND ts <= ?"
+                        " GROUP BY b ORDER BY b",
+                        (bucket, bucket, start, end),
+                    ).fetchall()
+                result[metric] = [[ts, round(value, 3)] for ts, value in rows]
+                continue
             floor = f" AND {column} > 0" if metric in NO_ZERO_READINGS else ""
             rows = self._db.execute(
                 f"SELECT ts / ? * ? AS b, AVG({column}) FROM {table}"

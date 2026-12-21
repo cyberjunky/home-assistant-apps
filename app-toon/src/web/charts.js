@@ -200,6 +200,57 @@ function barChart(el, opts) {
 }
 
 // ---------------------------------------------------------------------
+// On/off lanes on one timeline. opts: {start, end, step, lanes: [{name, color, values: [share on, 0..1|null, ...]}],
+//                                      xTicks: [{at, label}], formatX, empty}
+// ---------------------------------------------------------------------
+const LANE_HEIGHT = 30;
+function laneChart(el, opts) {
+    if (!opts.lanes.some(lane => lane.values.some(v => !missing(v)))) return emptyChart(el, opts.empty || 'No data');
+    mountChart(el, () => {
+        const width = Math.max(240, el.clientWidth || 600);
+        // The same left edge as the charts it stands above
+        const plot = {x: 42, w: width - 50}, height = opts.lanes.length * LANE_HEIGHT + 20;
+        const x = ts => plot.x + (ts - opts.start) / (opts.end - opts.start) * plot.w;
+        const svg = svgEl('svg', {viewBox: `0 0 ${width} ${height}`, width, height, role: 'img'});
+        opts.lanes.forEach((lane, row) => {
+            const top = row * LANE_HEIGHT + 4, h = LANE_HEIGHT - 8;
+            const label = svgEl('text', {class: 'tick', x: plot.x - 6, y: top + h / 2 + 4, 'text-anchor': 'end'});
+            label.textContent = lane.name;
+            svg.appendChild(label);
+            // Where nothing is known the lane stays empty, so off and unknown look different
+            const states = lane.values.map(v => missing(v) ? null : v >= 0.5 ? 'on' : 'off');
+            const xs = states.map((_, i) => opts.start + i * opts.step);
+            stateBands(xs, states, {on: lane.color, off: 'var(--grid-color)'}, opts.step).forEach(band => {
+                const to = Math.min(band.to, opts.end, Date.now() / 1000);
+                if (to <= band.from) return;
+                const bar = svgEl('rect', {x: x(band.from), y: top, width: Math.max(1, x(to) - x(band.from)), height: h, fill: band.color});
+                bar.addEventListener('pointermove', e => showTip(e.clientX, e.clientY, `${opts.formatX(band.from)} – ${fmtTime(to)}`, [{color: lane.color, value: `${band.state} ${fmtDuration(to - band.from)}`, name: lane.name}]));
+                bar.addEventListener('pointerleave', hideTip);
+                svg.appendChild(bar);
+            });
+        });
+        opts.xTicks.forEach(tick => {
+            const label = svgEl('text', {class: 'tick', x: Math.max(plot.x + 14, Math.min(width - 22, x(tick.at))), y: height - 5, 'text-anchor': 'middle'});
+            label.textContent = tick.label;
+            svg.appendChild(label);
+        });
+        el.textContent = '';
+        el.appendChild(svg);
+    });
+}
+
+// The pump and the flame as lanes, with how long each was on
+const PUMP_STEP = 120;
+function pumpChart(id, data, start, end, ticks) {
+    const lanes = [{name: 'Pump', metric: 'pump', color: 'var(--return)'}, {name: 'Flame', metric: 'flame', color: 'var(--flame)'}]
+        .map(l => ({...l, values: grid(data[l.metric], start, end, PUMP_STEP, 1800)}));
+    laneChart(document.getElementById(id), {start, end, step: PUMP_STEP, lanes, xTicks: ticks, formatX: fmtDateTime, empty: 'No pump status recorded'});
+    const on = lane => fmtDuration(lane.values.reduce((total, v) => total + (v || 0), 0) * PUMP_STEP);
+    document.getElementById(`${id}-legend`).innerHTML = legendHtml(lanes.filter(l => l.values.some(v => !missing(v)))
+        .map(l => ({name: `${l.name} on: ${on(l)}`, color: l.color})));
+}
+
+// ---------------------------------------------------------------------
 // Line chart. opts: {x: [n, ...], series: [{name, color, values: [n|null, ...], area?, dash?, width?}],
 //                    height, formatX: n => text, formatY: (n, seriesIndex) => text, xTicks: [{at, label}],
 //                    zero: bool, bands: [{from, to, color}], markers: [{at, label}], hlines: [{at, color, label}],
@@ -343,7 +394,11 @@ function timeTicks(xs, count, format) {
 }
 
 // Whole hours between two timestamps, every `step` hours
+// A label every so many hours: at most step, and fewer hours apart on a short timeline
 function hourTicks(from, to, step) {
+    const hours = (to - from) / 3600;
+    if (hours <= 6) step = 1;
+    else if (hours <= 12) step = Math.min(step, 2);
     const ticks = [];
     const start = new Date(from * 1000);
     start.setMinutes(0, 0, 0);

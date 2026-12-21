@@ -74,6 +74,7 @@ class HeatingFlow {
             <text id="flow-delta" class="sub" x="280" y="236"></text>
             <text id="flow-return" class="value" x="280" y="292"></text>
             <text class="sub" x="280" y="310">return</text>
+            <g id="flow-badge-pump" class="badge solid"><rect rx="9" height="18"/><text></text></g>
             <g id="flow-badge-pressure" class="badge"><rect rx="9" height="18"/><text></text></g>
             <g id="flow-badge-outside" class="badge"><rect rx="9" height="18"/><text></text></g>`;
     }
@@ -116,9 +117,7 @@ class HeatingFlow {
 
     update(v) {
         const c = {flame: cssVar('--flame'), supply: cssVar('--supply'), ret: cssVar('--return'), dhw: cssVar('--dhw'), warn: cssVar('--warning-color'), ok: cssVar('--success-color'), idle: cssVar('--secondary-text-color')};
-        const heating = v.burner === 'heating' || v.burner === 'preheating';
-        const hotWater = v.burner === 'hot_water';
-        const on = heating || hotWater;
+        const heating = v.circulating, hotWater = v.hotWater, on = v.flame;
         const modulation = Math.max(0, Math.min(100, Number(v.modulation) || 0));
         const delta = missing(v.supply) || missing(v.ret) ? null : v.supply - v.ret;
         const active = {gas: on, supply: heating, return: heating, water: hotWater};
@@ -159,6 +158,9 @@ class HeatingFlow {
         const below = key => ({x: FLOW_NODES[key].x, y: FLOW_NODES[key].y + FLOW_NR + 24});
         this.badge('#flow-badge-pressure', missing(v.pressure) ? '' : `${low ? '⚠ ' : ''}${num(v.pressure, 2)} bar`, low ? c.warn : c.idle, below('boiler'));
         this.badge('#flow-badge-outside', missing(v.outside) ? '' : `outside ${fmtTemp(v.outside)}`, c.idle, below('rooms'));
+
+        // On the return line, where a boiler has its pump
+        this.badge('#flow-badge-pump', v.pump === null ? '' : v.pump ? 'pump on' : 'pump off', v.pump ? c.ret : c.idle, {x: 280, y: 260});
 
         const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const next = [];
@@ -210,15 +212,15 @@ function renderHeating() {
     document.getElementById('heating-scene').hidden = !scene;
     if (scene && !heatingScene) heatingScene = new HeatingScene(document.getElementById('heating-scene'));
     if (!scene && !heatingFlow) heatingFlow = new HeatingFlow(document.getElementById('heating'));
-    const burner = value('burner_state');
-    document.getElementById('heating-hint').textContent = BURNER[burner] || '';
+    const boiler = boilerNow();
+    document.getElementById('heating-hint').textContent = `${BURNER[boiler.burner] || ''}${boiler.waiting ? ' · flame off' : ''}`;
     const usage = (app.today && app.today.usage.today) || {};
     const metric = (app.status.metrics || {}).gas_flow || {};
     const outside = externals().find(s => s.key === 'outside_temperature');
     const next = app.status.next || {};
     (scene ? heatingScene : heatingFlow).update({
         connected: Boolean(app.status.connected),
-        burner,
+        ...boiler,
         modulation: value('modulation'),
         supply: value('boiler_temperature'),
         ret: value('boiler_return_temperature'),

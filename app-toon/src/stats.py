@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .database import NO_ZERO_READINGS
 from .history import ARCHIVES
+from .metrics import FLAG_FLAME, FLAGS_ACTIVE
 
 DAY = 86400
 HOUR = 3600
@@ -193,6 +194,31 @@ def burner_segments(codes: list[Point], end: int, max_gap: int = MAX_STATE_GAP) 
         else:
             segments.append((ts, stop, kind))
     return segments
+
+
+def codes_with_flame(codes: list[Point], flags: list[Point], max_gap: int = MAX_STATE_GAP) -> list[Point]:
+    """The burner's codes, with 0 for the time the boiler's status flags say there is no flame.
+
+    A boiler that doesn't report them leaves them at 0 all the time: then the codes are all there is.
+    """
+    if not any(int(value) & FLAGS_ACTIVE for _, value in flags):
+        return codes
+    result: list[Point] = []
+    code = flag = None
+    changes = sorted([(ts, 0, value) for ts, value in codes] + [(ts, 1, value) for ts, value in flags])
+    for i, (ts, is_flag, value) in enumerate(changes):
+        if is_flag:
+            flag = (ts, value)
+        else:
+            code = (ts, value)
+        # Both at the same moment count as one
+        if i + 1 < len(changes) and changes[i + 1][0] == ts:
+            continue
+        if code is None or ts - code[0] > max_gap:
+            continue
+        out = flag is not None and ts - flag[0] <= max_gap and not int(flag[1]) & FLAG_FLAME
+        result.append((ts, 0 if out else code[1]))
+    return result
 
 
 def burner_runs(segments: list[tuple[int, int, str]]) -> list[tuple[int, int]]:
@@ -552,7 +578,9 @@ class Stats:
         return days
 
     def _burner(self, db: sqlite3.Connection, start: int, end: int) -> tuple[list, list, str | None]:
-        codes = self._samples(db, "burner_code", start, end)
+        codes = codes_with_flame(
+            self._samples(db, "burner_code", start, end), self._samples(db, "slave_state", start, end)
+        )
         first = db.execute("SELECT MIN(ts) FROM samples WHERE metric = 'burner_code'").fetchone()[0]
         segments = [(max(a, start), b, kind) for a, b, kind in burner_segments(codes, end) if b > start]
         return segments, burner_runs(segments), day_key(first) if first else None

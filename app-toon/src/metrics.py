@@ -28,6 +28,8 @@ class Metric:
     names: dict[int, str] | None = field(default=None, hash=False)
     # Only for the dashboard's own use: no entity in Home Assistant
     published: bool = True
+    # Worked out from another metric, which is the one that's stored
+    derived: bool = False
     # The one model that has this value; None for every model
     only_on: str | None = None
 
@@ -83,6 +85,9 @@ METRICS: tuple[Metric, ...] = (
     Metric("boiler_pressure", "Boiler pressure", unit="bar", device_class="pressure"),
     Metric("modulation", "Modulation", unit="%", icon="mdi:fire"),
     Metric("burner_state", "Burner", state_class=None, text=True, icon="mdi:fire"),
+    # Both from the boiler's status flags, see boiler_flags
+    Metric("flame", "Flame", state_class=None, binary=True, derived=True, icon="mdi:fire"),
+    Metric("pump", "Heating water circulating", state_class=None, binary=True, derived=True, icon="mdi:pump"),
     Metric("burner_hours", "Burner hours", unit="h", state_class="total_increasing", whole=True, icon="mdi:counter"),
     Metric(
         "dhw_burner_hours",
@@ -330,6 +335,26 @@ def vapour_pressure(temperature: float) -> float:
 def room_humidity(humidity: float, sensor_temperature: float, room_temperature: float) -> float:
     """The air sensor's humidity at room temperature, as TSC works it out."""
     return round(humidity * vapour_pressure(sensor_temperature) / vapour_pressure(room_temperature), 1)
+
+
+# OpenTherm's status flags of the boiler (data id 0, the slave's half). The Toon's own burner state says
+# "heating" for as long as the boiler is in heating mode, also between two burns (seen on 21 December
+# 2026: burnerInfo 1 with flags 2, then 10 as the flame came on). Only the flags tell those apart.
+FLAG_HEATING, FLAG_HOT_WATER, FLAG_FLAME = 2, 4, 8
+FLAGS_ACTIVE = FLAG_HEATING | FLAG_HOT_WATER | FLAG_FLAME
+
+
+def boiler_flags(flags: float) -> dict[str, int]:
+    """Whether there is a flame, and whether heating water goes round.
+
+    OpenTherm has no pump status. In heating mode the pump runs, also while the flame is off; a boiler
+    making hot water sends its water past the radiators' circuit. Running on after heating isn't seen.
+    """
+    flags = int(flags)
+    return {
+        "flame": int(bool(flags & FLAG_FLAME)),
+        "pump": int(bool(flags & FLAG_HEATING) and not flags & FLAG_HOT_WATER),
+    }
 
 
 # What burnerInfo in the thermostatInfo dataset means

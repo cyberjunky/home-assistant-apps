@@ -166,9 +166,28 @@ function gridTimes(start, end, step) {
     for (let t = start; t < end; t += step) xs.push(t);
     return xs;
 }
-// Periods the burner was on, as background bands for a line chart
-function burnerBands(points, start, end, step) {
-    const codes = grid(points, start, end, step, 1800);
+// What the boiler does right now. The burner state stays "heating" between two burns; the flame and the
+// pump come from the boiler's status flags, and stay unknown for a boiler that doesn't report them.
+function boilerNow() {
+    const burner = value('burner_state');
+    const heating = burner === 'heating' || burner === 'preheating';
+    const hotWater = burner === 'hot_water';
+    const flame = value('flame'), pump = value('pump');
+    return {
+        burner, hotWater,
+        flame: missing(flame) ? heating || hotWater : Boolean(flame),
+        // Without a pump status the heating water is taken to go round while the burner heats
+        circulating: missing(pump) ? heating : Boolean(pump),
+        pump: missing(pump) ? null : Boolean(pump),
+        waiting: heating && !missing(flame) && !flame,
+    };
+}
+
+// Periods the burner was on, as background bands for a line chart; not while the flame was known to be off
+function burnerBands(points, start, end, step, flame) {
+    // Without status flags the flame is always 0 in the history, which says nothing
+    const burning = grid(boilerNow().pump === null ? [] : flame, start, end, step, 1800);
+    const codes = grid(points, start, end, step, 1800).map((c, i) => !missing(burning[i]) && burning[i] < 0.5 ? 0 : c);
     const xs = gridTimes(start, end, step);
     const states = codes.map(c => c === null ? 0 : Math.round(c));
     return stateBands(xs, states, {1: color('flame'), 2: color('dhw'), 3: color('flame')}, step);
