@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.7
+
+**After updating:** nothing to do.
+
+- **Finds the MQTT broker later too:** the app asked Home Assistant for the broker only when it started. Was the broker not running yet, or did its login change afterwards, then the app never connected and every miner's entities stayed unavailable until you restarted it. It now keeps looking, every 30 seconds.
+- **Turning the Mining switch on:** a paused miner is resumed, also after a long pause, and gets one restart if it has no hash rate after 2 minutes. A miner that isn't paused but doesn't hash either is restarted right away.
+
 ## 0.2.6
 
 **After updating:** nothing to do. Automations and the GoodWe app keep using the Mining switch as they do now.
