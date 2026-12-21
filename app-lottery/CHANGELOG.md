@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6
+
+**After updating:** nothing to do. Automations and the GoodWe app keep using the Mining switch as they do now.
+
+- **Restart after a long pause:** some miners don't mine again when they are resumed after a long pause. Turning the Mining switch on after a pause of more than an hour now restarts the miner instead.
+- **Every resume is checked:** a miner without a hash rate 2 minutes after a resume gets one restart, with a line under what happened.
+
 ## 0.2.5
 
 **After updating:** reload the Lottery page once.

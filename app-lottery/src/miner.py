@@ -40,6 +40,11 @@ GAP_POLLS = 3
 POOL_SILENT_SECONDS = 300
 # Right after a (re)start the first job takes a moment
 POOL_STARTUP_SECONDS = 90
+# After a pause longer than this a miner is restarted instead of resumed: a NerdQAxe+ and a Lucky Miner
+# were reported (December 2026) not to mine again on a resume after a long pause, while a restart works
+LONG_PAUSE_SECONDS = 3600
+# A resumed miner that has no hash rate after this long gets one restart as well
+RESUME_CHECK_SECONDS = 120
 
 
 class MinerError(Exception):
@@ -343,6 +348,9 @@ class Miner:
         self._work_at: float | None = None
         self._work_watch_from: float | None = None
         self._pool_lost_at: float | None = None
+        # Since when it is paused, and when it was last resumed, until it is seen mining
+        self._paused_since: float | None = None
+        self._resumed_at: float | None = None
         self._load()
 
     # --- counters kept across restarts of the app ----------------------
@@ -355,6 +363,7 @@ class Miner:
         self.first_seen = state.get("first_seen")
         # What was seen last, to notice changes after the app was away
         self._seen = state.get("seen") or {}
+        self._paused_since = state.get("paused_since")
         # The last answer: the sensors are set up from it while the miner is off
         self.snapshot = state.get("snapshot") or {}
         if self.snapshot and not self.values:
@@ -368,6 +377,7 @@ class Miner:
             "best_ever": self.best_ever,
             "first_seen": self.first_seen,
             "seen": self._seen,
+            "paused_since": self._paused_since,
             "snapshot": self.snapshot,
         }
 
@@ -483,6 +493,7 @@ class Miner:
         values = normalize(info)
         self._account(values, now)
         self.values = values
+        await self._check_resumed(session, now)
 
     def _pool_state(self, v: dict, now: float, restarted: bool) -> None:
         """Whether the miner has its pool: as the firmware says (NerdOS), or from the jobs coming in
@@ -572,6 +583,10 @@ class Miner:
             self._event(now, "block", "ok", "BLOCK FOUND! Check your wallet.")
 
         mining = v.get("mining")
+        if mining is not False:
+            self._paused_since = None
+        elif self._paused_since is None:
+            self._paused_since = now
         self._pool_state(v, now, restarted)
         if mining is not None and seen.get("mining") is not None and mining != seen["mining"]:
             self._event(now, "resumed" if mining else "paused", "info", "Mining again" if mining else "Paused")
@@ -677,17 +692,58 @@ class Miner:
             # NerdOS refuses a resume while shut down (by its shutdown action or the display):
             # only a restart gets it mining again
             await self._post(session, "/api/system/restart")
+        elif mode == "pause" and on:
+            await self._resume(session)
         elif mode == "pause":
-            await self._post(session, "/api/system/resume" if on else "/api/system/pause")
+            await self._post(session, "/api/system/pause")
         elif mode == "shutdown":
             # The C++ NerdQAxe firmware can't resume in place: a restart starts it mining again
             await self._post(session, "/api/system/restart" if on else "/api/system/shutdown")
         else:
             raise MinerError("this firmware can't pause mining")
+        if not on:
+            self._resumed_at = None
         logger.info(f"{self.name}: {'resume' if on else 'pause'} sent")
         self._wake.set()
 
+    async def _resume(self, session) -> None:
+        """Mine again after a pause: a resume in place, or a restart after a long pause."""
+        paused = time.time() - self._paused_since if self._paused_since is not None else 0
+        if paused > LONG_PAUSE_SECONDS:
+            logger.info(f"{self.name}: paused for {round(paused / 60)} min, restarting it instead of a resume")
+            await self._post(session, "/api/system/restart")
+            return
+        try:
+            await self._post(session, "/api/system/resume")
+        except MinerError as e:
+            logger.warning(f"{self.name}: the resume failed ({e}), restarting it")
+            await self._post(session, "/api/system/restart")
+            return
+        self._resumed_at = time.time()
+
+    async def _check_resumed(self, session, now: float) -> None:
+        """Restart a miner, once, that doesn't mine a while after a resume."""
+        if self._resumed_at is None:
+            return
+        since = now - self._resumed_at
+        uptime = self.values.get("uptime")
+        # Hashing, or it restarted by itself meanwhile (some firmware resumes that way): nothing to do
+        if (self.values.get("mining") and self.values.get("hashrate")) or (uptime is not None and uptime < since):
+            self._resumed_at = None
+            return
+        if since < RESUME_CHECK_SECONDS:
+            return
+        self._resumed_at = None
+        try:
+            await self._post(session, "/api/system/restart")
+        except MinerError as e:
+            logger.warning(f"{self.name}: not mining after a resume, and the restart failed: {e}")
+            return
+        logger.warning(f"{self.name}: not mining {round(since)} s after a resume, restart sent")
+        self._event(now, "restart", "warn", "Didn't mine again after a pause: restart sent")
+
     async def restart(self, session) -> None:
+        self._resumed_at = None
         await self._post(session, "/api/system/restart")
         logger.info(f"{self.name}: restart sent")
         self._wake.set()
