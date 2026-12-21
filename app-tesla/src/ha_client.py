@@ -160,11 +160,11 @@ class HAClient:
             body = await self._get(f"{SUPERVISOR_URL}/services/mqtt")
         except HAClientError as e:
             # Usually: no app provides the MQTT service (Mosquitto not installed or not running)
-            logger.info(f"MQTT: Home Assistant has no MQTT broker to offer ({e})")
+            logger.debug(f"MQTT: Home Assistant has no MQTT broker to offer ({e})")
             return None
         data = body.get("data") if isinstance(body, dict) else None
         if not isinstance(data, dict) or not data.get("host"):
-            logger.info("MQTT: Home Assistant's MQTT service gave no broker address")
+            logger.debug("MQTT: Home Assistant's MQTT service gave no broker address")
             return None
         return data
 

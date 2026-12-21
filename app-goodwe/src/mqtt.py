@@ -10,6 +10,7 @@ events for automations (a Telegram message on a hold, a violation, a surplus...)
 import asyncio
 import json
 import logging
+import time
 
 import paho.mqtt.client as mqtt
 
@@ -23,6 +24,8 @@ from .inverter import InverterLink
 logger = logging.getLogger(__name__)
 
 PUBLISH_INTERVAL = 2
+# How often to look for a broker again, while there is none or it doesn't answer
+BROKER_RETRY = 30
 
 # key, name, device class, unit, state class, icon, diagnostic
 SENSORS = (
@@ -337,23 +340,44 @@ class MqttPublisher:
         }
 
     async def run(self) -> None:
-        """Connect and publish until cancelled. Returns right away when MQTT is off or has no broker."""
+        """Connect and publish until cancelled. Returns right away when MQTT is off or can't have a broker."""
         if not self.config.mqtt_enabled:
             return
-        host, port = self.config.mqtt_host, self.config.mqtt_port
-        user, password = self.config.mqtt_user, self.config.mqtt_password
-        if not host and self.ha_client.available:
-            service = await self.ha_client.get_mqtt_service()
-            if service:
-                host, port = service["host"], int(service.get("port") or 1883)
-                user, password = service.get("username") or "", service.get("password") or ""
-        if not host:
-            logger.info(
-                "MQTT: not publishing. Install and start the Mosquitto broker app, or set mqtt.host"
-                " (and user/password) in the app configuration, then restart"
-            )
-            return
+        told = False
+        while True:
+            broker = await self._find_broker()
+            if broker:
+                told = False
+                await self._publish_to(broker)
+                continue
+            if not told:
+                logger.warning(
+                    "MQTT: not publishing. Install and start the Mosquitto broker app, or set mqtt.host"
+                    " (and user/password) in the app configuration"
+                )
+                told = True
+            if not self.ha_client.available:
+                return
+            # The broker may start after this app, for example when Home Assistant's host starts
+            await asyncio.sleep(BROKER_RETRY)
 
+    async def _find_broker(self) -> tuple[str, int, str, str] | None:
+        """Host, port, user and password: as configured, else from Home Assistant."""
+        if self.config.mqtt_host:
+            return self.config.mqtt_host, self.config.mqtt_port, self.config.mqtt_user, self.config.mqtt_password
+        service = await self.ha_client.get_mqtt_service() if self.ha_client.available else None
+        if not service or not service.get("host"):
+            return None
+        return (
+            service["host"],
+            int(service.get("port") or 1883),
+            service.get("username") or "",
+            service.get("password") or "",
+        )
+
+    async def _publish_to(self, broker: tuple[str, int, str, str]) -> None:
+        """Publish to one broker. Returns when Home Assistant names another one, or another login for it."""
+        host, port, user, password = broker
         self.broker = f"{host}:{port}"
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"goodwe-{self.base}")
         if user:
@@ -361,19 +385,28 @@ class MqttPublisher:
         client.will_set(self.status_topic, "offline", qos=1, retain=True)
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_disconnect
-        client.reconnect_delay_set(min_delay=5, max_delay=300)
+        client.reconnect_delay_set(min_delay=5, max_delay=60)
         self._client = client
         try:
             client.connect_async(host, port, keepalive=60)
             client.loop_start()
         except (OSError, ValueError) as e:
             logger.error(f"MQTT: cannot connect to {self.broker}: {e}")
+            await asyncio.sleep(BROKER_RETRY)
             return
+        checked = time.monotonic()
         try:
             while True:
                 await asyncio.sleep(PUBLISH_INTERVAL)
                 if self.connected:
                     self._publish()
+                    checked = time.monotonic()
+                elif time.monotonic() - checked >= BROKER_RETRY:
+                    checked = time.monotonic()
+                    found = await self._find_broker()
+                    if found and found != broker:
+                        logger.info("MQTT: Home Assistant names another broker or login, connecting with that")
+                        return
         finally:
             if self.connected:
                 client.publish(self.status_topic, "offline", qos=1, retain=True).wait_for_publish(timeout=2)
