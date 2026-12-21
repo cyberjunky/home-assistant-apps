@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.14
+
+**After updating:** burner time and burner starts can be lower than before, also for past days: the pauses between two burns no longer count as burning.
+
+- **Pump and flame:** the Toon says "heating" for as long as the boiler is in heating mode, also while the flame is off. The app now reads the boiler's own status flags, so it shows a flame only when there is one, and whether the heating water is still going round.
+- **In Simple and Scene:** a pump in the return line, and water that keeps moving between two burns.
+- **New graph:** when the pump and the flame were on, for the last 24 hours on the dashboard and per day in the day detail, also for days already recorded.
+- **New in Home Assistant:** the binary sensors **Flame** and **Heating water circulating**. OpenTherm has no measured pump status: the second one means the boiler is in heating mode and not making hot water.
+- **Today's charts** in the day detail end at the current time instead of midnight.
+
+A boiler that doesn't report its status flags shows no pump, and works as before.
+
 ## 0.5.13
 
 **After updating:** nothing to do. The dashboard looks the same until you choose **Scene** above the heating system.
