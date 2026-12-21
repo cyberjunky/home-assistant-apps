@@ -1,0 +1,77 @@
+prefix,discipline,region
+0100,Brandweer,Amsterdam-Amstelland
+0103,Brandweer,Zaanstreek-Waterland
+0106,Brandweer,Kennemerland
+0120,Ambulance,Amsterdam-Amstelland
+0123,Ambulance,Zaanstreek-Waterland
+0126,Ambulance,Kennemerland
+0130,Politie,Amsterdam-Amstelland
+0133,Politie,Zaanstreek-Waterland
+0136,Politie,Kennemerland
+0200,Brandweer,Noord-Holland Noord
+0220,Ambulance,Noord-Holland Noord
+0230,Politie,Noord-Holland Noord
+0300,Brandweer,Friesland
+0320,Ambulance,Friesland
+0330,Politie,Friesland
+0400,Brandweer,Groningen
+0420,Ambulance,Groningen
+0430,Politie,Groningen
+0500,Brandweer,Drenthe
+0520,Ambulance,Drenthe
+0530,Politie,Drenthe
+0600,Brandweer,IJsselland
+0603,Brandweer,Twente
+0620,Ambulance,IJsselland
+0623,Ambulance,Twente
+0630,Politie,IJsselland
+0633,Politie,Twente
+0700,Brandweer,Flevoland
+0703,Brandweer,Gooi en Vechtstreek
+0706,Brandweer,Utrecht
+0720,Ambulance,Flevoland
+0723,Ambulance,Gooi en Vechtstreek
+0726,Ambulance,Utrecht
+0730,Politie,Flevoland
+0733,Politie,Gooi en Vechtstreek
+0736,Politie,Utrecht
+0800,Brandweer,Noord- en Oost-Gelderland
+0820,Ambulance,Noord- en Oost-Gelderland
+0830,Politie,Noord- en Oost-Gelderland
+0900,Brandweer,Gelderland Midden
+0903,Brandweer,Gelderland Zuid
+0920,Ambulance,Gelderland Midden
+0923,Ambulance,Gelderland Zuid
+0930,Politie,Gelderland Midden
+0933,Politie,Gelderland Zuid
+1000,Brandweer,Limburg Noord
+1003,Brandweer,Limburg Zuid
+1020,Ambulance,Limburg Noord
+1023,Ambulance,Limburg Zuid
+1030,Politie,Limburg Noord
+1033,Politie,Limburg Zuid
+1100,Brandweer,Brabant Noord
+1103,Brandweer,Brabant Zuid-Oost
+1120,Ambulance,Brabant Noord
+1123,Ambulance,Brabant Zuid-Oost
+1130,Politie,Brabant Noord
+1133,Politie,Brabant Zuid-Oost
+1200,Brandweer,Midden- en West-Brabant
+1220,Ambulance,Midden- en West-Brabant
+1230,Politie,Midden- en West-Brabant
+1300,Brandweer,Zeeland
+1320,Ambulance,Zeeland
+1330,Politie,Zeeland
+1400,Brandweer,Rotterdam-Rijnmond
+1403,Brandweer,Zuid-Holland Zuid
+1420,Ambulance,Rotterdam-Rijnmond
+1423,Ambulance,Zuid-Holland Zuid
+1430,Politie,Rotterdam-Rijnmond
+1433,Politie,Zuid-Holland Zuid
+1500,Brandweer,Haaglanden
+1503,Brandweer,Hollands Midden
+1520,Ambulance,Haaglanden
+1523,Ambulance,Hollands Midden
+1530,Politie,Haaglanden
+1533,Politie,Hollands Midden
+1735,KNRM,

@@ -28,6 +28,7 @@ _data: dict[str, Any] = {
     "parser_words": {},
     "vehicle_regions": {},
     "region_provinces": {},
+    "capcode_ranges": {},
     "vehicle_type_codes": {},
     "vehicle_categories": {},
 }

@@ -15,7 +15,7 @@ import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import default_data, lookups, message_fields, vehicle_types
+from . import capcode_ranges, default_data, lookups, message_fields, vehicle_types
 
 logger = logging.getLogger(__name__)
 
@@ -301,6 +301,14 @@ class Database:
         region TEXT NOT NULL
     );
 
+    -- Discipline and region of a capcode by its first digits, for the ones not in the capcodes table
+    CREATE TABLE IF NOT EXISTS capcode_ranges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        prefix TEXT UNIQUE NOT NULL,
+        discipline TEXT NOT NULL,
+        region TEXT NOT NULL DEFAULT ''
+    );
+
     -- Province of a safety region (names compared without spaces, hyphens and case)
     CREATE TABLE IF NOT EXISTS region_provinces (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -368,6 +376,13 @@ class Database:
         "parser_words": {"cols": ("kind", "word"), "key": ("kind", "word"), "upper": (), "order": "kind, id"},
         "vehicle_regions": {"cols": ("prefix", "region"), "key": ("prefix",), "upper": ()},
         "region_provinces": {"cols": ("region", "province"), "key": ("region",), "upper": ()},
+        "capcode_ranges": {
+            "cols": ("prefix", "discipline", "region"),
+            "key": ("prefix",),
+            "upper": (),
+            "optional": ("region",),
+            "order": "prefix",
+        },
         "vehicle_type_codes": {"cols": ("code", "category"), "key": ("code",), "upper": ()},
         "vehicle_categories": {
             "cols": ("category", "icon", "photo"),
@@ -600,6 +615,7 @@ class Database:
             self.conn.executescript(self.SCHEMA)
             self._commit()
             self._convert_capcodes()
+            self._correct_group_codes()
             self.seed_all_defaults()
             self.load_lookups()
         except sqlite3.Error as e:
@@ -652,6 +668,24 @@ class Database:
                 f"{changed['ignore_capcodes']} ignored, {changed['messages']} message(s)"
             )
 
+    def _correct_group_codes(self) -> None:
+        """Take the discipline and region off the two group codes in the Bommel list (once per database).
+
+        It has them as fire brigade. A row you changed yourself is left alone.
+        """
+        if self._conn.execute("PRAGMA user_version").fetchone()[0] >= 2:
+            return
+        with self._transaction() as conn:
+            for (capcode,) in conn.execute(
+                "SELECT capcode FROM capcodes WHERE description LIKE 'Groepscode Group-%'"
+            ).fetchall():
+                if number := capcode_ranges.group_number(capcode):
+                    conn.execute(
+                        "UPDATE capcodes SET discipline = '', region = '', description = ? WHERE capcode = ?",
+                        (f"Groepscode {number}", capcode),
+                    )
+            conn.execute("PRAGMA user_version = 2")
+
     # Tables filled from src/defaults/<table>.csv, in this order
     DEFAULT_TABLES = (
         "abbreviations",
@@ -666,6 +700,7 @@ class Database:
         "parser_words",
         "vehicle_regions",
         "region_provinces",
+        "capcode_ranges",
         "vehicle_categories",
         "vehicle_type_codes",
         "vehicles",
@@ -721,6 +756,10 @@ class Database:
                     for row in self.cursor.execute(
                         "SELECT region, province FROM region_provinces ORDER BY id"
                     ).fetchall()
+                },
+                "capcode_ranges": {
+                    row[0]: (row[1], row[2] or "")
+                    for row in self.cursor.execute("SELECT prefix, discipline, region FROM capcode_ranges").fetchall()
                 },
                 "vehicle_type_codes": dict(
                     self.cursor.execute("SELECT code, category FROM vehicle_type_codes ORDER BY id").fetchall()
@@ -3042,9 +3081,7 @@ class Database:
             "ignore_capcodes",
             "vehicle_photos",
             "vehicles",
-            "city_abbreviations",
-            "talkgroup_codes",
-            "province_codes",
+            *self.LOOKUP_TABLES,
         }
         if table not in allowed:
             logger.warning(f"clear_table rejected for table: {table}")

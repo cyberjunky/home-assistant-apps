@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.22
+
+**After updating:** nothing to do, and no need to import the capcodes again. Do you have the example capcode `2029583`, or another one from `2029568` to `2029583`, in a sensor's `capcodes`? Take it out: that's a group code, which any service can use.
+
+- **Group codes are no longer fire brigade:** the 16 capcodes from `2029568` to `2029583` are addresses for a group call, for any discipline. The Bommel list has the first two as *Brandweer, Landelijk*, so an ambulance message sent through them also showed as fire brigade, and could lose its region. They no longer count for the discipline and region, and are called *Groepscode 1* to *16*. Your list is corrected at the first start. Messages received before keep what they had.
+- **Unknown capcodes:** a capcode that isn't in your list now gets its discipline and region from its number, since every region has a range per discipline. The detail of a message says so. Your list always goes first. The ranges are on the Data page as **Capcode ranges**, where you can change them.
+- **A warning on every page** when there is no receiver, with the reason. It goes away by itself once data comes in.
+- **Fixed:** *Clear table* did nothing for some lists on the Data page, such as Region provinces and Vehicle regions.
+
+Thanks to ArnoS57 for the group codes and the ranges.
+
 ## 1.4.21
 
 **After updating:** nothing to do.
