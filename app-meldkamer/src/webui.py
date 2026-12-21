@@ -1768,6 +1768,14 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         .decoder-bad { color: var(--danger-color); }
 
         /* ---------- Views ---------- */
+        /* No receiver, so no messages: a warning above every page */
+        .receiver-alert {
+            flex-shrink: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; padding: 8px 14px;
+            background: color-mix(in srgb, var(--danger-color) 14%, var(--ha-card-background));
+            border-bottom: 1px solid var(--danger-color); font-size: 13px;
+        }
+        .receiver-alert b { color: var(--danger-color); }
+        .receiver-alert[hidden] { display: none; }
         .views { flex: 1; min-height: 0; position: relative; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
@@ -2306,6 +2314,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         </div>
         <span id="clock" class="clock"></span>
     </header>
+
+    <div id="receiver-alert" class="receiver-alert" role="alert" hidden><b>⚠ No P2000 messages are coming in</b><span id="receiver-alert-text"></span></div>
 
     <div class="views">
         <section id="tab-console" class="tab-content view" aria-label="Console">
@@ -4560,6 +4570,11 @@ sensors:
                 receiverState = ['decoder-ok', 'RX ONLINE', 'Receiving FLEX frames; live connection to the app'];
             }
             renderStatus();
+            // The error stays until data comes in again, so this doesn't blink while the app retries
+            const receiverDown = Boolean(stats.decoder_error) || !stats.decoder_running;
+            document.getElementById('receiver-alert-text').textContent =
+                stats.decoder_error || 'The decoder has stopped. The app starts it again by itself, within a minute.';
+            document.getElementById('receiver-alert').hidden = !receiverDown;
 
             lastStartTime = stats.start_time;
             renderUptime();
