@@ -2,10 +2,15 @@
 # shellcheck shell=bash
 # ==============================================================================
 # Announces the broker to Home Assistant (discovery: MQTT is offered with the homeassistant
-# user) and to the other apps (the mqtt service, with the addons user), as the Mosquitto app does
+# user) and to the other apps (the mqtt service, with the addons user), as the Mosquitto app does.
+# Then keeps the mqtt service there: it was seen to be gone after 27 days (21 December 2026), and an
+# app that starts without it can't find the broker.
 # ==============================================================================
 readonly SYSTEM_USER="/data/system_user.json"
-declare config
+readonly CHECK_SECONDS=60
+# Started by the run script of the broker, which becomes the broker itself
+readonly BROKER=${PPID}
+declare config service found other=""
 
 bashio::net.wait_for 1883
 
@@ -22,17 +27,42 @@ else
     bashio::log.error "Could not send the broker to Home Assistant (discovery)"
 fi
 
-config=$(bashio::var.json \
+service=$(bashio::var.json \
     host "$(hostname)" \
     port "^1883" \
     ssl "^false" \
     protocol "3.1.1" \
     username "addons" \
     password "$(jq -r '.addons.password' "${SYSTEM_USER}")")
+
+# What is registered now: the host, "none", or "unknown" when the Supervisor doesn't answer.
+# Not bashio::services, which remembers its first answer.
+registered() {
+    local answer
+    answer=$(curl -s -m 10 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://supervisor/services/mqtt) || answer=""
+    jq -r 'if .result == "ok" and .data.host then .data.host
+           elif .result == "ok" or .message == "Service not enabled" then "none"
+           else "unknown" end' <<< "${answer}" 2> /dev/null || echo "unknown"
+}
+
 # A registration left by an earlier run would block the new one
 eval "bashio::services.delete mqtt &> /dev/null ${LOG_FD}> /dev/null" || true
-if bashio::services.publish "mqtt" "${config}" > /dev/null 2>&1; then
+if bashio::services.publish "mqtt" "${service}" > /dev/null 2>&1; then
     bashio::log.info "Published the broker to the other apps (mqtt service)"
 else
     bashio::log.error "Could not publish the mqtt service: is another MQTT broker app running?"
 fi
+
+while sleep "${CHECK_SECONDS}" && kill -0 "${BROKER}" 2> /dev/null; do
+    found=$(registered)
+    if [[ "${found}" == "none" ]]; then
+        # Not while the broker is stopping: its finish script has just taken the service away
+        kill -0 "${BROKER}" 2> /dev/null || break
+        if bashio::services.publish "mqtt" "${service}" > /dev/null 2>&1; then
+            bashio::log.warning "The mqtt service was gone, so other apps couldn't find the broker: published it again"
+        fi
+    elif [[ "${found}" != "unknown" ]] && [[ "${found}" != "$(hostname)" ]] && [[ "${found}" != "${other}" ]]; then
+        bashio::log.warning "Other apps are sent to another MQTT broker: ${found}"
+        other="${found}"
+    fi
+done
