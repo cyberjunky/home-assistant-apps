@@ -43,8 +43,8 @@ function faultBanner() {
 function renderTiles() {
     const today = (app.today && app.today.usage.today) || {};
     const before = (app.today && app.today.usage.yesterday) || {};
-    const burner = value('burner_state');
-    const on = ['heating', 'preheating', 'hot_water'].includes(burner);
+    const boiler = boilerNow();
+    const on = boiler.flame;
     const burn = app.today && app.today.burner;
     const pressure = value('boiler_pressure');
     const low = !missing(pressure) && pressure < PRESSURE_LOW;
@@ -55,7 +55,7 @@ function renderTiles() {
     const importToday = sum(today.import_low, today.import_normal);
     document.getElementById('dash-tiles').innerHTML = [
         tile('Room', unit(value('room_temperature'), 1, '°C'), `setpoint ${fmtTemp(value('setpoint'))}${preset ? ' · ' + preset : ''}`),
-        tile('Burner', escapeHtml(BURNER[burner] || '–'), on ? `modulation ${num(value('modulation'))}%` : (burn ? `today ${fmtMinutes(burn.heat_minutes + burn.dhw_minutes)}` : ''), on ? 'flame' : ''),
+        tile('Burner', boiler.waiting ? 'Flame off' : escapeHtml(BURNER[boiler.burner] || '–'), boiler.waiting ? `heating${boiler.pump ? ', water still going round' : ''}` : on ? `modulation ${num(value('modulation'))}%` : (burn ? `today ${fmtMinutes(burn.heat_minutes + burn.dhw_minutes)}` : ''), on ? 'flame' : ''),
         tile('Water pressure', unit(pressure, 2, 'bar'), low ? '⚠ low: under 1 bar' : 'usual 1 to 2 bar', low ? 'warn' : ''),
         tile(exporting ? 'Power to grid' : 'Power from grid', exporting ? unit(exported, 0, 'W') : unit(imported, 0, 'W'), `${fmtKwh(importToday)} today`),
         tile('Gas today', unit(today.gas, 2, 'm³'), `yesterday ${fmtGas(before.gas)}`),
@@ -217,6 +217,7 @@ function drawModes() {
                 fact('Water loss', missing(pressure.loss_per_week) ? '–' : `${num(pressure.loss_per_week, 2)}<small> bar/week</small>`),
                 fact('Code on the Toon', faultCode('boiler_error_code')),
                 fact("Boiler's own code", faultCode('oem_fault_code')),
+                boilerNow().pump === null ? '' : fact('Pump', stateLabel(boilerNow().pump ? 'ok' : 'idle', boilerNow().pump ? 'on' : 'off')),
             ], 3)}</div>
         </div>
         <div class="block">
@@ -237,10 +238,10 @@ async function loadDashCharts() {
     const end = Math.floor(Date.now() / 1000);
     const start = end - 24 * 3600;
     const step = 300;
-    const keys = 'room_temperature,setpoint,boiler_temperature,boiler_return_temperature,boiler_setpoint,power_import,power_export,burner_code';
+    const keys = 'room_temperature,setpoint,boiler_temperature,boiler_return_temperature,boiler_setpoint,power_import,power_export,burner_code,flame,pump';
     const data = await api(`history?start=${start}&end=${end}&metrics=${[keys, ...externals().map(s => s.key)].join(',')}`);
     const xs = gridTimes(start, end, step);
-    const bands = burnerBands(data.burner_code, start, end, step);
+    const bands = burnerBands(data.burner_code, start, end, step, data.flame);
     const ticks = hourTicks(start, end, 4);
     const line = (key) => grid(data[key], start, end, step, 1800);
     const legend = (id, items) => { document.getElementById(id).innerHTML = legendHtml(items); };
@@ -282,6 +283,10 @@ async function loadDashCharts() {
         });
         legend(`legend-external-${i}`, series.map(s => ({name: s.name, color: s.color, kind: 'line'})));
     });
+    // Only for a boiler that reports its status flags
+    const hasPump = boilerNow().pump !== null;
+    document.getElementById('pump-panel').hidden = !hasPump;
+    if (hasPump) pumpChart('chart-pump', data, start, end, ticks);
     await loadPressureChart(end);
     dashChartsAt = Date.now();
 }
