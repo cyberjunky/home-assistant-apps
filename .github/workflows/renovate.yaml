@@ -1,0 +1,87 @@
+---
+name: Renovate
+
+# Dependency updates for every app, see .github/renovate.json5. Runs every night, so a box ticked in
+# the "Dependency Dashboard" issue and a pull request that may merge itself don't wait for a month;
+# new pull requests only come in the first night of the month.
+#
+# Needs the secret RENOVATE_TOKEN: a fine-grained personal access token for this repository only, with
+# read and write access to Contents, Issues, Pull requests and Workflows. The workflow's own token won't do:
+# pull requests made with it start no checks, and it may not change workflow files.
+
+# yamllint disable-line rule:truthy
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/renovate.json5"
+      - ".github/workflows/renovate.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-${{ github.event_name }}
+
+env:
+  RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45 # keep equal to renovate-version below
+
+jobs:
+  renovate:
+    name: Renovate
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the token
+        id: token
+        env:
+          TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+        run: |
+          if [ -n "${TOKEN}" ]; then
+            echo "set=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::warning::The secret RENOVATE_TOKEN is not set, so there are no dependency updates"
+          fi
+
+      # Pinned to a commit: this action gets the token
+      - name: Run Renovate
+        if: steps.token.outputs.set == 'true'
+        uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
+        with:
+          token: ${{ secrets.RENOVATE_TOKEN }}
+          renovate-version: "45"
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"
+
+  # A changed setup: is it valid, and does it find everything? Changes nothing, with a read-only token.
+  check:
+    name: Check the Renovate setup
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code from GitHub
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate
+        run: |
+          docker run --rm -v "${PWD}:/repo:ro" -w /repo "${RENOVATE_IMAGE}" \
+            renovate-config-validator --strict .github/renovate.json5
+
+      - name: Look up the updates
+        env:
+          RENOVATE_GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -v "${PWD}:/repo:ro" -w /repo -e RENOVATE_GITHUB_COM_TOKEN \
+            -e LOG_LEVEL=debug -e LOG_FORMAT=json -e RENOVATE_PLATFORM=local -e RENOVATE_DRY_RUN=lookup \
+            "${RENOVATE_IMAGE}" renovate > /tmp/renovate.log
+          jq -r 'select(.msg == "packageFiles with updates") | .config[][] | .packageFile as $f | .deps[]
+            # Packages of Alpine and Debian have no version here: a rebuild takes the current one
+            | select(.skipReason != "unspecified-version")
+            | [$f, .depName, (.currentValue // "-"), ([.updates[]?.newValue // empty] | join(" ")),
+               (.skipReason // ([.warnings[]?.message] | join(" ")))] | @tsv' /tmp/renovate.log \
+            | sort -u | (printf 'file\tdependency\tnow\tnewer\tnote\n'; cat) | column -t -s $'\t'
