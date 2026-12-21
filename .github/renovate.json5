@@ -52,7 +52,10 @@
       description: "Another Alpine, Debian, Node or PostgreSQL line is decided by hand, on the dashboard",
       matchManagers: ["dockerfile"],
       matchUpdateTypes: ["major", "minor"],
+      groupName: "new base image versions",
       dependencyDashboardApproval: true,
+      // These registries give no release date, and without one an update would wait forever
+      minimumReleaseAge: null,
     },
     {
       description: "TimescaleDB 5.7.0 is meant as the last version: listed, but only updated on request",

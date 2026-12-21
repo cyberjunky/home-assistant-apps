@@ -60,6 +60,8 @@ jobs:
             ${{ github.repository }},
             cyberjunky/home-assistant-p2000
           RENOVATE_ONBOARDING: "false"
+          # The commits come from the same bot as this repository's other workflows
+          RENOVATE_GIT_AUTHOR: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 
   # A changed setup: is it valid, and does it find everything? Changes nothing, with a read-only token.
   check:
