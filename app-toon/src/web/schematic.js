@@ -200,15 +200,24 @@ class HeatingFlow {
 }
 
 let heatingFlow = null;
+let heatingScene = null;
+const HEATING_VIEWS = [{key: 'simple', label: 'Simple'}, {key: 'scene', label: 'Scene'}];
+let heatingView = localStorage.getItem(LS + 'heating_view') === 'scene' ? 'scene' : 'simple';
 
 function renderHeating() {
-    if (!heatingFlow) heatingFlow = new HeatingFlow(document.getElementById('heating'));
+    const scene = heatingView === 'scene';
+    document.getElementById('heating').hidden = scene;
+    document.getElementById('heating-scene').hidden = !scene;
+    if (scene && !heatingScene) heatingScene = new HeatingScene(document.getElementById('heating-scene'));
+    if (!scene && !heatingFlow) heatingFlow = new HeatingFlow(document.getElementById('heating'));
     const burner = value('burner_state');
     document.getElementById('heating-hint').textContent = BURNER[burner] || '';
     const usage = (app.today && app.today.usage.today) || {};
     const metric = (app.status.metrics || {}).gas_flow || {};
     const outside = externals().find(s => s.key === 'outside_temperature');
-    heatingFlow.update({
+    const next = app.status.next || {};
+    (scene ? heatingScene : heatingFlow).update({
+        connected: Boolean(app.status.connected),
         burner,
         modulation: value('modulation'),
         supply: value('boiler_temperature'),
@@ -223,5 +232,13 @@ function renderHeating() {
         gasUnit: metric.unit,
         gasToday: usage.gas,
         outside: outside ? outside.value : null,
+        preset: PRESETS[value('active_state')],
+        next: next.time ? [fmtTime(next.time), PRESETS[next.state]].filter(Boolean).join(' · ') : '',
     });
 }
+
+buildChips('heating-view', HEATING_VIEWS, heatingView, key => {
+    heatingView = key;
+    localStorage.setItem(LS + 'heating_view', key);
+    if (app.status) renderHeating();
+});

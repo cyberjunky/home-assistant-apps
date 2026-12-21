@@ -2,6 +2,9 @@
 // the solar panels and strings, what the controller is doing, today's energy flow and charts.
 
 let flowDiagram = null;
+let flowScene = null;
+const FLOW_VIEWS = [{key: 'simple', label: 'Simple'}, {key: 'scene', label: 'Scene'}];
+let flowView = localStorage.getItem(LS + 'flow_view') === 'scene' ? 'scene' : 'simple';
 let sankeyLoadedAt = 0;
 let sankeyLoading = false;
 let dashFlow = null;
@@ -123,8 +126,8 @@ function renderDashTiles() {
     const bs = batteryState(d), gs = gridState(d);
     const miners = minersInfo(c);
     const pbat = Number(d.pbattery1 || 0), pgrid = Number(d.pgrid || 0);
-    const load = Number(d.e_load_day || 0), imp = Number(d.e_day_imp || 0);
-    const self = load > 0 ? Math.max(0, Math.min(100, (1 - imp / load) * 100)) : null;
+    const imp = Number(d.e_day_imp || 0);
+    const self = selfSufficiency(d);
     const f = app.forecast;
     setHtml('dash-tiles', [
         tile('Solar', wUnit(d.ppv), `${fmtKwh(d.e_day, 2)} today${missing(f.today_kwh) ? '' : ` of ${fmtKwh(f.today_kwh, 1)} forecast`}`, 'solar'),
@@ -236,8 +239,56 @@ function renderDashControl() {
         <div class="detail-actions" style="margin-top:10px"><button type="button" class="btn btn-small" onclick="switchTab('settings')">Battery control settings</button></div>`);
 }
 
+// Today's share of the house that didn't come from the grid, in %
+function selfSufficiency(d) {
+    const load = Number(d.e_load_day || 0), imp = Number(d.e_day_imp || 0);
+    return load > 0 ? Math.max(0, Math.min(100, (1 - imp / load) * 100)) : null;
+}
+
+// Dark outside: no production, and none forecast for this hour (or by the clock, without a forecast)
+function isNight(d, f) {
+    if (Number(d.ppv || 0) > FLOW_ON_W) return false;
+    if (!missing(f.hour_kwh)) return Number(f.hour_kwh) <= 0;
+    const hour = new Date().getHours();
+    return hour < 7 || hour >= 20;
+}
+
+// The energy flow, in the view that was chosen: the diagram or the scene
+function renderFlow() {
+    const d = app.data, c = app.control, f = app.forecast;
+    const scene = flowView === 'scene';
+    document.getElementById('flow').hidden = scene;
+    document.getElementById('flow-scene').hidden = !scene;
+    if (scene && !flowScene) flowScene = new EnergyScene(document.getElementById('flow-scene'));
+    if (!scene && !flowDiagram) flowDiagram = new EnergyFlow(document.getElementById('flow'));
+    if (!d || d.ppv === undefined) return;
+    const live = {
+        ppv: Number(d.ppv || 0), pbat: Number(d.pbattery1 || 0), pgrid: Number(d.pgrid || 0),
+        pload: Number(d.load_ptotal || 0), soc: d.battery_soc, held: holdInfo(c).kind === 'held',
+        solarToday: d.e_day, homeToday: d.e_load_day,
+        curtailed: c.zero_export ? Number(c.curtailed_w || 0) : 0, surplus: Boolean(c.surplus), surplusW: c.surplus_w,
+    };
+    if (!scene) return flowDiagram.update(live);
+    const miners = c.miners || {};
+    flowScene.update({
+        ...live, online: Boolean(app.inverter.online), night: isNight(d, f), temperature: d.temperature,
+        strings: [1, 2, 3, 4].map(n => ({n, p: d[`ppv${n}`]})).filter(s => !missing(s.p)),
+        importToday: d.e_day_imp, exportToday: d.e_day_exp,
+        chargedToday: d.e_bat_charge_day, dischargedToday: d.e_bat_discharge_day,
+        self: selfSufficiency(d), capacity: Number(c.battery_capacity_kwh || 0),
+        floor: missing(c.dod_reported) ? null : 100 - Number(c.dod_reported),
+        miners: miners.enabled ? {on: miners.on, watts: miners.watts, kwhToday: d.e_miners_day || 0} : null,
+    });
+}
+
+buildChips('flow-view', FLOW_VIEWS, flowView, key => {
+    flowView = key;
+    localStorage.setItem(LS + 'flow_view', key);
+    renderFlow();
+});
+
 function renderDashboard() {
-    const inv = app.inverter, d = app.data, c = app.control;
+    const inv = app.inverter, d = app.data;
     const hint = document.getElementById('dash-hint');
     if (!inv.connected) {
         hint.hidden = false;
@@ -249,14 +300,8 @@ function renderDashboard() {
         hint.hidden = true;
     }
     renderDashTiles();
-    if (!flowDiagram) flowDiagram = new EnergyFlow(document.getElementById('flow'));
+    renderFlow();
     if (d && d.ppv !== undefined) {
-        flowDiagram.update({
-            ppv: Number(d.ppv || 0), pbat: Number(d.pbattery1 || 0), pgrid: Number(d.pgrid || 0),
-            pload: Number(d.load_ptotal || 0), soc: d.battery_soc, held: holdInfo(c).kind === 'held',
-            solarToday: d.e_day, homeToday: d.e_load_day,
-            curtailed: c.zero_export ? Number(c.curtailed_w || 0) : 0, surplus: Boolean(c.surplus), surplusW: c.surplus_w,
-        });
         document.getElementById('flow-hint').textContent = inv.online ? '' : 'last known values';
         renderDashBattery();
         renderDashSolar();

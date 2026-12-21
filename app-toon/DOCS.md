@@ -43,6 +43,8 @@ Toon: message bus (1337) ──SSH──▶ monitor ──▶ SQLite ──▶ d
 
 **Dashboard** shows what matters right now: room and setpoint, the burner, water pressure, power and gas today, a picture of the heating system with its temperatures, the thermostat's preset and program with the next change, the boiler's state, and the last 24 hours in charts.
 
+**Simple / Scene** above the heating system switches between the diagram and a drawing of the house: gas meter, boiler, radiator, tap, thermostat and water pressure, with pipes that move while something flows. Your browser remembers the choice.
+
 A notice appears when something needs attention: the Toon can't be reached, its clock is more than 2 minutes off (its week program then runs late or early as well), or the water pressure is under 1 bar. Usual is 1 to 2 bar, but go by your boiler's manual.
 
 When the boiler reports a fault, a red **Boiler fault** banner shows two codes and the water pressure:

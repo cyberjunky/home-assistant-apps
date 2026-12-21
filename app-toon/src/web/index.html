@@ -41,8 +41,9 @@
                     <div id="dash-tiles" class="tiles kpi-tiles"></div>
                     <div class="dash-grid">
                         <div class="panel"><div class="panel-body">
-                            <div class="chart-title"><span>Heating system</span><span class="hint" id="heating-hint"></span></div>
+                            <div class="chart-title"><span>Heating system</span><span class="view-switch"><span class="hint" id="heating-hint"></span><span class="tabs" role="group" aria-label="View" id="heating-view"></span></span></div>
                             <div id="heating" class="flow"></div>
+                            <div id="heating-scene" class="scene" hidden></div>
                         </div></div>
                         <div class="panel"><div class="panel-body" id="dash-modes"></div></div>
                     </div>
@@ -208,6 +209,7 @@
 
     <script src="static/core.js?v=__VERSION__"></script>
     <script src="static/charts.js?v=__VERSION__"></script>
+    <script src="static/scene.js?v=__VERSION__"></script>
     <script src="static/schematic.js?v=__VERSION__"></script>
     <script src="static/dashboard.js?v=__VERSION__"></script>
     <script src="static/stats.js?v=__VERSION__"></script>

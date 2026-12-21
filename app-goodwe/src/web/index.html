@@ -40,8 +40,9 @@
                     <div id="dash-tiles" class="tiles kpi-tiles"></div>
                     <div class="dash-grid">
                         <div class="panel"><div class="panel-body">
-                            <div class="chart-title"><span>Energy flow</span><span class="hint" id="flow-hint"></span></div>
+                            <div class="chart-title"><span>Energy flow</span><span class="view-switch"><span class="hint" id="flow-hint"></span><span class="tabs" role="group" aria-label="View" id="flow-view"></span></span></div>
                             <div id="flow" class="flow"></div>
+                            <div id="flow-scene" class="scene" hidden></div>
                         </div></div>
                         <div class="dash-stack">
                             <div class="panel"><div class="panel-body" id="dash-battery"></div></div>
@@ -157,6 +158,7 @@
     <script src="__BASE__/web/core.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/charts.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/flow.js?v=__ADDON_VERSION__"></script>
+    <script src="__BASE__/web/scene.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/dashboard.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/stats.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/control.js?v=__ADDON_VERSION__"></script>
