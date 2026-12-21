@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import json
 import math
 import time
@@ -7,13 +9,13 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from src import firmware as firmware_module
+from src import mqtt as mqtt_module
 from src import odds
 from src.config import Config, MinerConfig, parse_miners
 from src.database import Database
 from src.firmware import REPO_ESP_MINER, REPO_NERDOS, REPO_NERDQAXE, Firmware, repo_for
 from src.miner import (
     AXEOS,
-    LONG_PAUSE_SECONDS,
     NERDOS,
     NERDQAXE,
     OTHER,
@@ -256,23 +258,23 @@ async def test_nerdos_pauses_in_place(database):
         await server.close()
 
 
-async def test_a_long_pause_ends_with_a_restart(database):
+async def test_switching_on_a_miner_that_is_not_paused_and_not_hashing_restarts_it(database):
     fake = Fake("nerdos")
     server = await served(fake)
-    config = MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}")
-    miner = Miner(config, 15, database)
+    miner = Miner(MinerConfig("NerdQAxe+", "nerdos", f"127.0.0.1:{server.port}"), 15, database)
     try:
         async with aiohttp.ClientSession() as session:
             await miner.poll(session)
-            await miner.set_mining(session, False)
-            await miner.poll(session)
-            miner._paused_since -= LONG_PAUSE_SECONDS + 1
-            miner.save()
-            # The app may have restarted during the pause
-            miner = Miner(config, 15, database)
-            await miner.poll(session)
+            # Mining: switching it on again changes nothing
             await miner.set_mining(session, True)
-            assert not fake.paused and fake.down_until > 0
+            assert fake.down_until == 0
+            miner._resumed_at = None
+            miner.values.update(hashrate=0.0, uptime=30)
+            await miner.set_mining(session, True)
+            assert fake.down_until == 0  # still starting
+            miner.values["uptime"] = 5000
+            await miner.set_mining(session, True)
+            assert fake.down_until > 0
     finally:
         await server.close()
 
@@ -760,3 +762,43 @@ def test_the_same_pool_as_fallback_is_no_fallback(database):
     assert v["fallback_same"] and v["using_fallback"]
     assert not any("fallback" in e["text"] for e in database.events(miner="lv08"))
     assert "fallback_same" not in normalize(Fake("lv08").info())  # the mock has a different fallback
+
+
+class LateBroker:
+    """Home Assistant without a broker at first, and another login later."""
+
+    available = True
+
+    def __init__(self):
+        self.answers = [None, None, {"host": "broker", "port": 1883, "username": "a", "password": "1"}]
+        self.last = {"host": "broker", "port": 1883, "username": "a", "password": "2"}
+
+    async def get_mqtt_service(self):
+        return self.answers.pop(0) if self.answers else self.last
+
+
+async def test_mqtt_keeps_looking_for_a_broker(database, monkeypatch):
+    monkeypatch.setattr(mqtt_module, "BROKER_RETRY", 0.01)
+    monkeypatch.setattr(mqtt_module, "PUBLISH_INTERVAL", 0.01)
+    logins = []
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def username_pw_set(self, user, password):
+            logins.append(password)
+
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: None
+
+    monkeypatch.setattr(mqtt_module.mqtt, "Client", Client)
+    publisher = MqttPublisher(Config(), LateBroker(), [], None)
+    task = asyncio.create_task(publisher.run(None))
+    await asyncio.sleep(0.2)
+    assert not task.done()
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    # No broker twice, then the first login, and the new one once that didn't connect
+    assert logins == ["1", "2"]
