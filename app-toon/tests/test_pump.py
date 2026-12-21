@@ -41,7 +41,7 @@ def test_pump_is_unknown_until_the_boiler_reports_flags(db):
     m._derive_flags()
     assert (m.values["pump"], m.values["flame"]) == (1, 0)
     m.set_value("slave_state", "0", 2000)
-    m._derive_flags()
+    m._derive_flags(time.time() + 61)
     assert m.values["pump"] == 0
     payload = state_payload(m)
     assert (payload["pump"], payload["flame"]) == ("OFF", "OFF")
@@ -91,3 +91,27 @@ def test_burner_time_leaves_out_the_waiting(tmp_path, db):
     connection.close()
     assert sum(b - a for a, b, _ in segments) == 900
     assert len(runs) == 2
+
+
+def test_the_pump_runs_on_for_a_minute(db):
+    m = monitor(db)
+    m.values["slave_state"] = 10
+    m._derive_flags(1000)
+    m._derive_flags(5000)
+    m.values["slave_state"] = 0
+    m._derive_flags(5010)
+    assert (m.values["pump"], m.values["flame"]) == (1, 0)
+    m._derive_flags(5059)
+    assert m.values["pump"] == 1
+    m._derive_flags(5061)
+    assert m.values["pump"] == 0
+
+
+def test_no_running_on_when_hot_water_takes_over(db):
+    m = monitor(db)
+    m.values["slave_state"] = 10
+    m._derive_flags(1000)
+    for now, flags in ((1005, 12), (1010, 0)):
+        m.values["slave_state"] = flags
+        m._derive_flags(now)
+        assert m.values["pump"] == 0
