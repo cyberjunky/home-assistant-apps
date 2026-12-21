@@ -214,7 +214,7 @@ a { color: var(--primary-color); }
 .dash-grid > .panel + .panel, .stats-grid > .panel + .panel, .info-grid > .panel + .panel { margin-top: 0; }
 .stats-grid + .panel { margin-top: 14px; }
 #tab-dashboard .dash-grid > .panel:first-child .panel-body { height: 100%; display: flex; flex-direction: column; }
-#tab-dashboard .flow { margin: auto; }
+#tab-dashboard .flow, #tab-dashboard .scene { margin: auto; }
 #tab-dashboard > .panel { margin-bottom: 14px; }
 
 /* Energy flow: SVG nodes and paths, a canvas for the moving dots */
@@ -246,6 +246,57 @@ a { color: var(--primary-color); }
 .flow .soc-arc { fill: none; stroke-width: 5; stroke-linecap: round; transition: stroke 0.4s; }
 .flow .badge rect { stroke-width: 1; }
 .flow .badge text { font-size: 10.5px; font-weight: 600; text-anchor: middle; font-family: var(--mono); }
+
+/* The scene: the same live values as a drawing, with pipes that move */
+.scene { --scene-line: #52606f; --scene-art: #a9bccb; --scene-case: #222b35; --scene-fill: #171d25; --scene-screen: #0c1117; --scene-dash: rgba(255,255,255,0.88); width: 100%; max-width: 620px; margin: 0 auto; }
+:root[data-theme="light"] .scene { --scene-line: #bcc6d0; --scene-art: #5d6f80; --scene-case: #e6ebf0; --scene-fill: #f6f8fa; --scene-screen: #ffffff; --scene-dash: rgba(255,255,255,0.92); }
+.scene svg { display: block; width: 100%; height: auto; }
+.scene text { font-family: 'IBM Plex Sans', sans-serif; text-anchor: middle; fill: var(--primary-text-color); white-space: pre; }
+.scene text.left { text-anchor: start; }
+.scene .t-label { font-size: 14px; font-weight: 600; fill: var(--secondary-text-color); }
+.scene .t-huge { font-size: 32px; font-weight: 600; }
+.scene .t-big { font-size: 24px; font-weight: 600; }
+.scene .t-mid { font-size: 17px; font-weight: 600; }
+.scene .t-sub { font-size: 14px; fill: var(--secondary-text-color); }
+.scene .t-case { font-size: 13px; font-weight: 500; fill: var(--secondary-text-color); }
+.scene .t-screen { font-size: 13px; } .scene .t-screen.big { font-size: 16px; font-weight: 600; }
+.scene .supply { fill: var(--supply); } .scene .return { fill: var(--return); }
+.scene path, .scene circle, .scene rect { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.scene .art path, .scene .art-line { stroke: var(--scene-art); stroke-width: 2; }
+.scene .art path.fill { fill: var(--scene-fill); }
+.scene .case { fill: var(--scene-case); stroke: var(--scene-art); stroke-width: 2; }
+.scene .screen { fill: var(--scene-screen); }
+.scene .pipe-body { stroke: var(--pipe, var(--scene-line)); stroke-width: 6; transition: stroke 0.5s; }
+.scene .pipe-dash { stroke: var(--scene-dash); stroke-width: 2.5; stroke-dasharray: 7 15; opacity: 0; }
+.scene .pipe.on .pipe-dash { opacity: 1; }
+.scene .pipe .pipe-arrow { display: none; fill: var(--pipe); stroke: var(--pipe); stroke-width: 3; }
+.scene .pipe.on .pipe-arrow { display: inline; }
+.scene .window-ring { fill: var(--scene-screen); stroke: var(--scene-line); stroke-width: 5; } .scene .mod-ring { stroke: var(--flame); stroke-width: 5; }
+.scene .flame-pos { transform: translate(198px, 236px) scale(0.5) translateY(-26px); transition: transform 0.8s ease; } .scene .flame-outer { fill: none; stroke: var(--scene-line); stroke-width: 3; }
+.scene .burning .flame-outer { fill: var(--flame); stroke: none; } .scene .burning .flame-core { fill: #fff3cf; }
+.scene .burning .flame-flicker { transform-box: fill-box; transform-origin: 50% 100%; animation: scene-flicker 1.4s ease-in-out infinite; }
+.scene .puffs circle { fill: var(--scene-art); opacity: 0; } .scene .burning .puffs circle { animation: scene-puff 3.6s ease-out infinite; }
+.scene .puffs circle:nth-child(2) { animation-delay: 1.2s !important; } .scene .puffs circle:nth-child(3) { animation-delay: 2.4s !important; }
+.scene .thermo path { stroke: var(--scene-art); stroke-width: 2; fill: var(--scene-fill); } .scene .thermo .mercury { stroke: var(--return); stroke-width: 5; } .scene .mercury-bulb { fill: var(--return); }
+.scene .gauge { fill: var(--scene-screen); stroke: var(--scene-art); stroke-width: 2; } .scene .gauge-stem { stroke: var(--scene-line); stroke-width: 5; }
+.scene .gauge-low { stroke: var(--danger-color); stroke-width: 3; } .scene .gauge-hand { stroke: var(--primary-text-color); stroke-width: 2; } .scene .gauge-pin { fill: var(--primary-text-color); }
+.scene .low .gauge { stroke: var(--warning-color); }
+.scene .radiator rect { fill: var(--scene-case); stroke: var(--scene-art); stroke-width: 1.5; transition: fill 1s; } .scene .radiator path { stroke: var(--scene-art); stroke-width: 2; }
+.scene .radiator.on rect { fill: color-mix(in srgb, var(--supply) 55%, var(--scene-case)); }
+.scene .heat-waves path { stroke: var(--supply); stroke-width: 2.5; opacity: 0; } .scene .heat-waves.on path { animation: scene-rise 2.4s ease-in-out infinite; }
+.scene .heat-waves path:nth-child(even) { animation-delay: 0.8s !important; }
+.scene .tap .stream { stroke: var(--dhw); stroke-width: 4; stroke-dasharray: 5 4; opacity: 0; } .scene .tap.on .stream { opacity: 1; animation: scene-pour 0.5s linear infinite; }
+@keyframes scene-flicker { 0%, 100% { transform: scale(1); } 35% { transform: scale(0.94, 1.06); } 70% { transform: scale(1.04, 0.95); } }
+@keyframes scene-puff { 0% { transform: translate(0, 6px); opacity: 0; } 20% { opacity: 0.4; } 100% { transform: translate(26px, -42px); opacity: 0; } }
+@keyframes scene-rise { 0%, 100% { opacity: 0.15; transform: translateY(3px); } 50% { opacity: 0.9; transform: translateY(-3px); } }
+@keyframes scene-pour { to { stroke-dashoffset: -9; } }
+/* On a phone the drawing shrinks: use the panel's full width and larger small print */
+@media (max-width: 700px) {
+    .scene { width: calc(100% + 20px); margin-inline: -10px !important; }
+    .scene .t-label { font-size: 16px; }
+    .scene .t-sub:not(.fine), .scene .t-note { font-size: 15.5px; }
+}
+.view-switch { display: flex; align-items: center; gap: 10px; }
 
 .date-nav { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .date-nav .btn { height: 24px; padding: 0 8px; }

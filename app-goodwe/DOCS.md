@@ -141,6 +141,9 @@ overrides that).
   solar panels and PV strings against the forecast; what the controller is doing (work
   mode, hold, zero export, surplus, today's surplus hours and curtailment); the miners, each
   with its state, power, today and an auto/manual switch; today's energy flow as a thin Sankey (solar, battery and grid into home, battery and grid); and today's production and battery charts.
+  **Simple / Scene** above the energy flow switches between the diagram and a drawing of the
+  grid, inverter, solar panels, battery, house and miners, which also shows the time until the
+  battery is full or at its discharge floor. Your browser remembers the choice.
 - **Stats** — Pick a period and bar size. Energies per period, grid, battery (with cycles),
   solar surplus, curtailment and the miners' energy and hours, self-sufficiency and self-consumption; a day detail with
   the battery's state and that day's energy flow as a Sankey diagram (any recorded day);
