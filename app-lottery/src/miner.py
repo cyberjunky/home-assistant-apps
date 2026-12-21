@@ -40,10 +40,8 @@ GAP_POLLS = 3
 POOL_SILENT_SECONDS = 300
 # Right after a (re)start the first job takes a moment
 POOL_STARTUP_SECONDS = 90
-# After a pause longer than this a miner is restarted instead of resumed: a NerdQAxe+ and a Lucky Miner
+# A resumed miner that has no hash rate after this long gets one restart: a NerdQAxe+ and a Lucky Miner
 # were reported (December 2026) not to mine again on a resume after a long pause, while a restart works
-LONG_PAUSE_SECONDS = 3600
-# A resumed miner that has no hash rate after this long gets one restart as well
 RESUME_CHECK_SECONDS = 120
 
 
@@ -348,8 +346,7 @@ class Miner:
         self._work_at: float | None = None
         self._work_watch_from: float | None = None
         self._pool_lost_at: float | None = None
-        # Since when it is paused, and when it was last resumed, until it is seen mining
-        self._paused_since: float | None = None
+        # When it was last resumed, until it is seen mining
         self._resumed_at: float | None = None
         self._load()
 
@@ -363,7 +360,6 @@ class Miner:
         self.first_seen = state.get("first_seen")
         # What was seen last, to notice changes after the app was away
         self._seen = state.get("seen") or {}
-        self._paused_since = state.get("paused_since")
         # The last answer: the sensors are set up from it while the miner is off
         self.snapshot = state.get("snapshot") or {}
         if self.snapshot and not self.values:
@@ -377,7 +373,6 @@ class Miner:
             "best_ever": self.best_ever,
             "first_seen": self.first_seen,
             "seen": self._seen,
-            "paused_since": self._paused_since,
             "snapshot": self.snapshot,
         }
 
@@ -583,10 +578,6 @@ class Miner:
             self._event(now, "block", "ok", "BLOCK FOUND! Check your wallet.")
 
         mining = v.get("mining")
-        if mining is not False:
-            self._paused_since = None
-        elif self._paused_since is None:
-            self._paused_since = now
         self._pool_state(v, now, restarted)
         if mining is not None and seen.get("mining") is not None and mining != seen["mining"]:
             self._event(now, "resumed" if mining else "paused", "info", "Mining again" if mining else "Paused")
@@ -707,10 +698,12 @@ class Miner:
         self._wake.set()
 
     async def _resume(self, session) -> None:
-        """Mine again after a pause: a resume in place, or a restart after a long pause."""
-        paused = time.time() - self._paused_since if self._paused_since is not None else 0
-        if paused > LONG_PAUSE_SECONDS:
-            logger.info(f"{self.name}: paused for {round(paused / 60)} min, restarting it instead of a resume")
+        """Mine again: a resume when it is paused, a restart when it isn't and still has no hash rate."""
+        if self.connected and self.values.get("mining") and not self.values.get("hashrate"):
+            uptime = self.values.get("uptime")
+            if self._resumed_at is not None or (uptime is not None and uptime < RESUME_CHECK_SECONDS):
+                return  # just resumed or started: it gets its time
+            logger.info(f"{self.name}: not paused but not hashing either, restarting it")
             await self._post(session, "/api/system/restart")
             return
         try:
