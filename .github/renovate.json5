@@ -1,0 +1,180 @@
+// Renovate keeps the dependencies of every app current and lists them all in one issue, the
+// "Dependency Dashboard". Every pull request it opens is test-built by the Builder workflow.
+// A merged update reaches users with the app's next version: nothing is published without a bump.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", ":dependencyDashboard", ":disableDigestUpdates"],
+  timezone: "Europe/Amsterdam",
+  // The first night of the month
+  schedule: ["* 0-6 1 * *"],
+  prHourlyLimit: 0,
+  enabledManagers: ["github-actions", "dockerfile", "pip_requirements", "custom.regex"],
+  // pgAdmin is updated by hand; the upgrade tests start from old versions on purpose
+  ignorePaths: ["app-pgadmin4/**", "**/tests/**", "**/node_modules/**"],
+  // A release that is pulled back or turns out to be malicious is usually found out within days
+  minimumReleaseAge: "7 days",
+  internalChecksFilter: "strict",
+  // Renovate merges by itself, on a later run, and only when every check has passed
+  platformAutomerge: false,
+  automergeStrategy: "squash",
+
+  packageRules: [
+    {
+      description: "requirements.txt has ranges: raise their lower bound too, so the file shows what was tested",
+      matchManagers: ["pip_requirements"],
+      rangeStrategy: "bump",
+    },
+    {
+      description: "Versions like 2026.09.0, where the leading zero isn't semver",
+      matchPackageNames: ["home-assistant/builder"],
+      versioning: "loose",
+    },
+    {
+      groupName: "GitHub Actions",
+      matchManagers: ["github-actions"],
+    },
+    {
+      groupName: "Python packages",
+      matchManagers: ["pip_requirements"],
+      matchUpdateTypes: ["minor", "patch", "bump"],
+    },
+    {
+      groupName: "base images",
+      matchManagers: ["dockerfile"],
+    },
+    {
+      description: "Small updates merge themselves once lint and test builds pass; users get them with an app's next version",
+      matchManagers: ["github-actions", "pip_requirements"],
+      matchUpdateTypes: ["minor", "patch", "bump"],
+      automerge: true,
+    },
+    {
+      description: "Another Alpine, Debian, Node or PostgreSQL line is decided by hand, on the dashboard",
+      matchManagers: ["dockerfile"],
+      matchUpdateTypes: ["major", "minor"],
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: "TimescaleDB 5.7.0 is meant as the last version: listed, but only updated on request",
+      matchFileNames: ["app-timescaledb/**"],
+      groupName: "TimescaleDB app",
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: "Chronicle's base image must have the Alpine release of the TimescaleDB image it copies from",
+      matchFileNames: ["app-chronicle/Dockerfile"],
+      groupName: "Chronicle's PostgreSQL",
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: "Built here: MAME has its own update workflow, TimescaleDB's extensions follow their ARG lines",
+      matchPackageNames: ["/dependency/"],
+      enabled: false,
+    },
+    {
+      description: "Checked by checksum",
+      matchPackageNames: ["wofferl/proxmox-backup-arm64", "GreatStoneEx/hi2txt-xml"],
+      dependencyDashboardApproval: true,
+      prBodyNotes: ["The checksums in the app's folder or Dockerfile have to be updated by hand, or the build fails."],
+    },
+  ],
+
+  // Versions in ARG lines that aren't an image tag: where each one comes from
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-nuclei/Dockerfile$/"],
+      matchStrings: ["ARG (?<name>NUCLEI|NAABU)_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "projectdiscovery/{{{lowercase name}}}",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-mqtt/Dockerfile$/"],
+      matchStrings: ["ARG MOSQUITTO_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "eclipse/mosquitto",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-mqtt/Dockerfile$/"],
+      matchStrings: ["ARG MOSQUITTO_AUTH_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "iegomez/mosquitto-go-auth",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-dishylink/Dockerfile$/"],
+      matchStrings: ["ARG DISHYLINK_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "DaveyHert/Dishylink",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-proxmox-bs/Dockerfile$/"],
+      matchStrings: ["ARG PBS_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "wofferl/proxmox-backup-arm64",
+      datasourceTemplate: "github-releases",
+      versioningTemplate: "deb",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-arcade/Dockerfile$/"],
+      matchStrings: ["ARG HI2TXT_RELEASE=(?<currentValue>\\S+)"],
+      depNameTemplate: "GreatStoneEx/hi2txt-xml",
+      datasourceTemplate: "github-releases",
+      versioningTemplate: "loose",
+    },
+    // TimescaleDB's extensions. Not covered: the toolkit, whose tag differs from its version, and
+    // TIMESCALEDB_TOOLS_VERSION, three versions in one.
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-timescaledb/Dockerfile$/"],
+      matchStrings: ["ARG PGAGENT_VERSION=pgagent-(?<currentValue>\\S+)"],
+      depNameTemplate: "pgadmin-org/pgagent",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^pgagent-(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-timescaledb/Dockerfile$/"],
+      matchStrings: ["ARG POSTGIS_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "postgis/postgis",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-timescaledb/Dockerfile$/"],
+      matchStrings: ["ARG SYSTEM_STATS_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "EnterpriseDB/system_stats",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+      versioningTemplate: "loose",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-timescaledb/Dockerfile$/"],
+      matchStrings: ["ARG PGVECTOR_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "pgvector/pgvector",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-timescaledb/Dockerfile$/"],
+      matchStrings: ["ARG PG_CRON_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "citusdata/pg_cron",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^app-timescaledb/Dockerfile$/"],
+      matchStrings: ["ARG VECTORCHORD_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "tensorchord/VectorChord",
+      datasourceTemplate: "github-tags",
+    },
+  ],
+}
