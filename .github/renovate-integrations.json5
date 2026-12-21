@@ -55,5 +55,10 @@
       matchPackageNames: ["homeassistant"],
       enabled: false,
     },
+    {
+      description: "Python has to be the version Home Assistant runs on",
+      matchPackageNames: ["python", "mcr.microsoft.com/devcontainers/python"],
+      enabled: false,
+    },
   ],
 }
