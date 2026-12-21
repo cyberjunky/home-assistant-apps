@@ -5,6 +5,7 @@
 **After updating:** nothing to do.
 
 - **Start and Stop are back** for a miner on manual whose switch is unavailable; 0.3.18 took them away. If Home Assistant can't reach the miner, the app now says so when you press one.
+- **Finds the MQTT broker later too:** the app asked Home Assistant for the broker only when it started. Was the broker not running yet, for example after a restart of the whole machine, or did its login change afterwards, then the app stayed disconnected from MQTT until you restarted it. It now keeps looking, every 30 seconds.
 
 ## 0.3.18
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.21
+
+**After updating:** nothing to do.
+
+- **Finds the MQTT broker later too** (with MQTT on and no broker address filled in)**:** the app asked Home Assistant for the broker only when it started. Was the broker not running yet, for example after a restart of the whole machine, or did its login change afterwards, then the app stayed disconnected from MQTT until you restarted it. It now keeps looking, every 30 seconds.
+
 ## 1.4.20
 
 **After updating:** nothing to do for the app itself; your database is converted at the first start. **Do you have an automation or template that compares a capcode** from MQTT or the `meldkamer_message` event? Then write it there in 7 digits: `0100001` instead of `000100001`.
