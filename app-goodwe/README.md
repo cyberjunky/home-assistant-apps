@@ -33,17 +33,27 @@ of surplus solar myself (miners, boiler, car) instead of giving it to the grid.
 
 ![Dashboard: energy flow, modes, live power and the day's Sankey (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/dashboard-light.webp)
 
+**The energy flow as a scene** — choose *Scene* above the energy flow; the arrows move along the cables, faster with more power
+
+<img src="https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/scene-light.webp" alt="The energy flow as a scene: solar panels feeding the house, the miners and the battery (light theme)" width="560">
+
 <details>
 <summary>More screenshots (dark theme)</summary>
 
 **Dashboard, dark theme** — follows Home Assistant's light/dark mode
 ![Dashboard in the dark theme](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/dashboard-dark.webp)
 
+**The scene in the evening** — the battery runs the house
+
+<img src="https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/scene-dark.webp" alt="The energy flow as a scene at night, with the battery discharging (dark theme)" width="560">
+
 </details>
+
+The scenes show sample values.
 
 ## Supported Features
 
-- ⚡ **Live dashboard** — Solar and battery together: an energy flow that shows where the solar actually goes (home, battery, grid), the battery (state of charge, power, health, BMS limits, cycles), every PV string against the forecast, and what the controller is doing
+- ⚡ **Live dashboard** — Solar and battery together: an energy flow that shows where the solar actually goes (home, battery, grid), the battery (state of charge, power, health, BMS limits, cycles), every PV string against the forecast, and what the controller is doing. The energy flow comes as a simple diagram or as a drawn scene
 - 🧠 **Auto-hold** — Keeps the battery for the evening while the hourly solar forecast (with an offset you can tune) says the sun will cover the house, and releases it otherwise; about two inverter writes a day. Pauses, and tells you, when the inverter isn't in General mode
 - 🚫 **Zero export** — Keeps the grid export limit at 0 W with the limit enforced, re-checked when the grid power says otherwise
 - 🌞 **Solar surplus signal** — A binary sensor that turns on when the battery is full and solar is going spare, with a margin you set, for a boiler or a car charger, and the app switches your miners itself, one by one with hysteresis; each miner's status, hours and energy show on the dashboard and in the stats

@@ -28,6 +28,10 @@ Set `read_only` to turn them off.
 
 ![Dashboard: room, burner, water pressure, power and gas now, the heating system with its supply and return temperature, and the thermostat's setpoint, presets and week program (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/dashboard-light.webp)
 
+**The heating system as a scene** — choose *Scene* above the heating system; the arrows move along the pipes while the burner is on
+
+<img src="https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/scene-light.webp" alt="The heating system as a scene: gas meter, boiler, radiator, tap and thermostat while heating (light theme)" width="560">
+
 <details>
 <summary>More screenshots</summary>
 
@@ -49,6 +53,10 @@ Set `read_only` to turn them off.
 **Dashboard in the dark theme**
 ![Dashboard in the dark theme](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/dashboard-dark.webp)
 
+**The scene with the hot water running** (dark theme)
+
+<img src="https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/scene-dark.webp" alt="The heating system as a scene while the tap runs (dark theme)" width="560">
+
 **Boiler** — burner starts and short runs, the boiler's hour counters and burner time per state (dark theme)
 ![Boiler](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/boiler-dark.webp)
 
@@ -61,6 +69,7 @@ The screenshots show a simulated house, not a real one.
 - 🔌 **One connection** — A single SSH session carries everything, and reconnects by itself after the network or the Toon has been away
 - 🔥 **Boiler values the web API doesn't have** — Supply and return temperature, burner hours, hot water burner hours, failed starts, fault codes
 - ⚡ **Live** — The Toon pushes changes as they happen: power and meters about every 10 seconds
+- 🏠 **Two views of the heating system** — A simple diagram, or a drawn scene of the house with pipes that move
 - 📈 **History** — Up to 10 years of the Toon's own meter history is imported, and gaps from outages are filled in afterwards
 - 🩺 **The Toon's health** — Memory, uptime, WiFi signal, dropped packets and clock offset
 - 🕵️ **Why it went away** — Each outage is logged as a restart of the Toon or as a lost connection
