@@ -30,23 +30,28 @@ def logins(monkeypatch, config, answers) -> tuple[list[str], module.MQTTClient]:
     return used, client
 
 
+def make_config(**mqtt):
+    required = {"receiver_type": "rtl-sdr", "network_host": "", "network_port": 1234, "opencage_enabled": False}
+    return Config(**required, opencage_token="", log_level="info", mqtt_enabled=True, **mqtt)
+
+
 def login(password):
     return {"host": "broker", "port": 1883, "user": "a", "password": password}
 
 
 def test_keeps_looking_and_follows_a_new_login(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
-    config = Config(mqtt_enabled=True, mqtt_host="")
+    config = make_config()
     used, client = logins(monkeypatch, config, [None, None, login("1"), login("2")])
     assert used == ["1", "2"] and client.enabled
 
 
 def test_a_configured_broker_is_used_as_it_is(monkeypatch):
-    config = Config(mqtt_enabled=True, mqtt_host="mine", mqtt_user="me", mqtt_password="own")
+    config = make_config(mqtt_host="mine", mqtt_user="me", mqtt_password="own")
     assert logins(monkeypatch, config, [login("1")])[0] == ["own"]
 
 
 def test_off_without_home_assistant_and_without_a_broker(monkeypatch):
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    used, client = logins(monkeypatch, Config(mqtt_enabled=True, mqtt_host=""), [None])
+    used, client = logins(monkeypatch, make_config(), [None])
     assert used == [] and not client.enabled
