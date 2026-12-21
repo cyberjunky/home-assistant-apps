@@ -28,6 +28,7 @@
       matchPackageNames: [
         "codespell",
         "colorlog",
+        "isort",
         "mypy",
         "pre-commit",
         "pre-commit-hooks",

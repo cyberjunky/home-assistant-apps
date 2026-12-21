@@ -58,7 +58,28 @@ jobs:
           # An integration also needs a .github/renovate.json5 of its own, and the token's access
           RENOVATE_REPOSITORIES: >-
             ${{ github.repository }},
-            cyberjunky/home-assistant-p2000
+            cyberjunky/home-assistant-adlerlicht_de,
+            cyberjunky/home-assistant-arpscan_tracker,
+            cyberjunky/home-assistant-bitaxe_monitor,
+            cyberjunky/home-assistant-bitvavo,
+            cyberjunky/home-assistant-chronicle,
+            cyberjunky/home-assistant-deepseek,
+            cyberjunky/home-assistant-dwd,
+            cyberjunky/home-assistant-fireservicerota_calendar,
+            cyberjunky/home-assistant-gaia_station,
+            cyberjunky/home-assistant-garmin_connect,
+            cyberjunky/home-assistant-hvcgroep,
+            cyberjunky/home-assistant-mikrotik,
+            cyberjunky/home-assistant-moving_intelligence,
+            cyberjunky/home-assistant-netgear,
+            cyberjunky/home-assistant-omnik_inverter,
+            cyberjunky/home-assistant-p2000,
+            cyberjunky/home-assistant-proxmox-backup,
+            cyberjunky/home-assistant-tibber_pricing_de,
+            cyberjunky/home-assistant-toon_boilerstatus,
+            cyberjunky/home-assistant-toon_climate,
+            cyberjunky/home-assistant-toon_smartmeter,
+            cyberjunky/home-assistant-ttn_gateway
           RENOVATE_ONBOARDING: "false"
           # The commits come from the same bot as this repository's other workflows
           RENOVATE_GIT_AUTHOR: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
