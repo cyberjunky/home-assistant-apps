@@ -1,0 +1,59 @@
+// The shared Renovate rules of the Home Assistant integrations. Each integration's own .github/renovate.json5
+// only refers to this file; the Renovate workflow in this repository runs them all.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", ":dependencyDashboard"],
+  timezone: "Europe/Amsterdam",
+  // Monday morning, before breakfast
+  schedule: ["* 0-6 * * 1"],
+  prHourlyLimit: 0,
+  labels: ["pr: dependency-update"],
+  enabledManagers: ["github-actions", "pip_requirements", "homeassistant-manifest", "devcontainer"],
+  // A release that is pulled back or turns out to be malicious is usually found out within days
+  minimumReleaseAge: "7 days",
+  internalChecksFilter: "strict",
+  // Renovate merges by itself, on a later run, and only when every check has passed
+  platformAutomerge: false,
+  automergeStrategy: "squash",
+
+  packageRules: [
+    {
+      description: "What an integration really uses, and everything not named below: for a person to look at",
+      matchManagers: ["pip_requirements", "homeassistant-manifest", "devcontainer"],
+      groupName: "packages",
+    },
+    {
+      description: "Only check or run the code while developing, users never get them: one pull request that merges itself",
+      matchManagers: ["pip_requirements"],
+      matchPackageNames: [
+        "codespell",
+        "colorlog",
+        "mypy",
+        "pre-commit",
+        "pre-commit-hooks",
+        "pylint",
+        "pytest-cov",
+        "pyupgrade",
+        "ruff",
+        "setuptools",
+        "types-*",
+        "vulture",
+      ],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "developer tools",
+      automerge: true,
+    },
+    {
+      description: "The same for the GitHub Actions; a digest is a newer commit of an action without releases",
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "developer tools",
+      automerge: true,
+    },
+    {
+      description: "Follows the oldest Home Assistant the integration supports, as in hacs.json",
+      matchPackageNames: ["homeassistant"],
+      enabled: false,
+    },
+  ],
+}

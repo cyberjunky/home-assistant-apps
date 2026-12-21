@@ -1,11 +1,12 @@
 ---
 name: Renovate
 
-# Dependency updates for every app, see .github/renovate.json5. Runs every night, so a box ticked in
-# the "Dependency Dashboard" issue and a pull request that may merge itself don't wait for a month;
-# new pull requests only come in the first night of the month.
+# Dependency updates for every app, see .github/renovate.json5, and for the integrations listed below,
+# see .github/renovate-integrations.json5. Runs every night, so a box ticked in
+# the "Dependency Dashboard" issue and a pull request that may merge itself don't wait;
+# new pull requests only come in the first night of the month here, and on Monday for the integrations.
 #
-# Needs the secret RENOVATE_TOKEN: a fine-grained personal access token for this repository only, with
+# Needs the secret RENOVATE_TOKEN: a fine-grained personal access token for these repositories only, with
 # read and write access to Contents, Issues, Pull requests and Workflows. The workflow's own token won't do:
 # pull requests made with it start no checks, and it may not change workflow files.
 
@@ -17,6 +18,7 @@ on:
   pull_request:
     paths:
       - ".github/renovate.json5"
+      - ".github/renovate-integrations.json5"
       - ".github/workflows/renovate.yaml"
 
 permissions:
@@ -53,7 +55,10 @@ jobs:
           token: ${{ secrets.RENOVATE_TOKEN }}
           renovate-version: "45"
         env:
-          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # An integration also needs a .github/renovate.json5 of its own, and the token's access
+          RENOVATE_REPOSITORIES: >-
+            ${{ github.repository }},
+            cyberjunky/home-assistant-p2000
           RENOVATE_ONBOARDING: "false"
 
   # A changed setup: is it valid, and does it find everything? Changes nothing, with a read-only token.
@@ -70,7 +75,7 @@ jobs:
       - name: Validate
         run: |
           docker run --rm -v "${PWD}:/repo:ro" -w /repo "${RENOVATE_IMAGE}" \
-            renovate-config-validator --strict .github/renovate.json5
+            renovate-config-validator --strict .github/renovate.json5 .github/renovate-integrations.json5
 
       - name: Look up the updates
         env:
