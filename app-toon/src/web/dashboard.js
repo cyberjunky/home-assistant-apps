@@ -55,7 +55,7 @@ function renderTiles() {
     const importToday = sum(today.import_low, today.import_normal);
     document.getElementById('dash-tiles').innerHTML = [
         tile('Room', unit(value('room_temperature'), 1, '°C'), `setpoint ${fmtTemp(value('setpoint'))}${preset ? ' · ' + preset : ''}`),
-        tile('Burner', boiler.waiting ? 'Flame off' : escapeHtml(BURNER[boiler.burner] || '–'), boiler.waiting ? `heating${boiler.pump ? ', water still going round' : ''}` : on ? `modulation ${num(value('modulation'))}%` : (burn ? `today ${fmtMinutes(burn.heat_minutes + burn.dhw_minutes)}` : ''), on ? 'flame' : ''),
+        tile('Burner', boiler.waiting ? 'Flame off' : escapeHtml(BURNER[boiler.burner] || '–'), boiler.waiting ? `heating${boiler.pump ? ', water going round' : ''}` : on ? `modulation ${num(value('modulation'))}%` : (burn ? `today ${fmtMinutes(burn.heat_minutes + burn.dhw_minutes)}` : ''), on ? 'flame' : ''),
         tile('Water pressure', unit(pressure, 2, 'bar'), low ? '⚠ low: under 1 bar' : 'usual 1 to 2 bar', low ? 'warn' : ''),
         tile(exporting ? 'Power to grid' : 'Power from grid', exporting ? unit(exported, 0, 'W') : unit(imported, 0, 'W'), `${fmtKwh(importToday)} today`),
         tile('Gas today', unit(today.gas, 2, 'm³'), `yesterday ${fmtGas(before.gas)}`),

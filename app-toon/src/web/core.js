@@ -27,6 +27,8 @@ const PRESETS = {'-1': 'Manual', 0: 'Comfort', 1: 'Home', 2: 'Sleep', 3: 'Away',
 const PROGRAMS = {0: 'Off', 1: 'Week program', 2: 'Temporary change'};
 const BURNER = {off: 'Off', heating: 'Heating', hot_water: 'Hot water', preheating: 'Preheating', error: 'Error'};
 const PRESSURE_LOW = 1;
+// The boiler's status flag for heating mode, see metrics.py
+const FLAG_HEATING = 2;
 
 const color = name => `var(--${name})`;
 const value = key => (app.status && app.status.values ? app.status.values[key] : undefined);
@@ -173,15 +175,17 @@ function boilerNow() {
     const heating = burner === 'heating' || burner === 'preheating';
     const hotWater = burner === 'hot_water';
     const flame = value('flame'), pump = value('pump');
+    // By the flags: the burner state lags a few seconds, both when the heating starts and when it stops
+    const heatingMode = Boolean(value('slave_state') & FLAG_HEATING);
+    // The heating has stopped, and the pump runs on for a moment
+    const runningOn = Boolean(pump) && !flame && !heatingMode;
     return {
-        burner, hotWater,
+        burner: runningOn ? 'off' : burner, hotWater, runningOn,
         flame: missing(flame) ? heating || hotWater : Boolean(flame),
         // Without a pump status the heating water is taken to go round while the burner heats
         circulating: missing(pump) ? heating : Boolean(pump),
         pump: missing(pump) ? null : Boolean(pump),
-        waiting: heating && !missing(flame) && !flame,
-        // The heating has stopped, and the pump runs on for a moment
-        runningOn: Boolean(pump) && !heating && !hotWater && !flame,
+        waiting: !missing(flame) && !flame && heatingMode,
     };
 }
 

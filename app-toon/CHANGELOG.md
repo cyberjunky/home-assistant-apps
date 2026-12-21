@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.16
+
+**After updating:** nothing to do.
+
+- **"Running on" only when the heating has stopped:** just before the flame comes on the pump already runs, and Simple and Scene could call that "running on" for a few seconds. They now say "Heating · flame off". Right after the heating stops they no longer say "heating" for a moment either.
+
 ## 0.5.15
 
 **After updating:** nothing to do. An automation on **Heating water circulating** sees it turn off a minute later than before.
