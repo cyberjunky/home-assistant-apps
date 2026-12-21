@@ -11,8 +11,6 @@
   enabledManagers: ["github-actions", "dockerfile", "pip_requirements", "custom.regex"],
   // The upgrade tests start from old versions on purpose
   ignorePaths: ["**/tests/**", "**/node_modules/**"],
-  // requirements.txt has ranges: raise their lower bound too, so the file shows what was tested
-  rangeStrategy: "bump",
   // A release that is pulled back or turns out to be malicious is usually found out within days
   minimumReleaseAge: "7 days",
   internalChecksFilter: "strict",
@@ -21,6 +19,16 @@
   automergeStrategy: "squash",
 
   packageRules: [
+    {
+      description: "requirements.txt has ranges: raise their lower bound too, so the file shows what was tested",
+      matchManagers: ["pip_requirements"],
+      rangeStrategy: "bump",
+    },
+    {
+      description: "Versions like 2026.09.0, where the leading zero isn't semver",
+      matchPackageNames: ["home-assistant/builder"],
+      versioning: "loose",
+    },
     {
       groupName: "GitHub Actions",
       matchManagers: ["github-actions"],
