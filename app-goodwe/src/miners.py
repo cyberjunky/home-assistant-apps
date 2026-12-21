@@ -20,6 +20,10 @@ A miner on *manual* (dashboard) is left alone: only read, shown and counted. A m
 a switch is read only; one with neither switch nor sensor is taken to run whenever the surplus
 signal is on, at its rated power.
 
+A switch that is unavailable in Home Assistant is not switched: Home Assistant ignores the command, and
+its last position says nothing any more. The miner takes part again once its switch is back.
+A switch that is *unknown* does take commands, only its position isn't known: it can be started.
+
 Every poll the state is stamped into the inverter data: the totals ("miners_on", "miners_w")
 and each miner ("miner1_on", "miner1_w", ...), so it is stored with the snapshots and
 integrated into hours and energy per day.
@@ -66,7 +70,8 @@ class MinerUnit:
         self.cfg = cfg
         self.auto = True
         self.learned_w: float | None = None
-        self.switch_on: bool | None = None
+        self.switch_on: bool | None = None  # the last position, also while the switch is unavailable
+        self.switch_ready = False  # whether it takes commands: not while unavailable
         self.sensor_w: float | None = None
         self._switch_at = 0.0
         self._sensor_at = 0.0
@@ -122,7 +127,8 @@ class MinerUnit:
             "learned_w": None if self.learned_w is None else round(self.learned_w),
             "expected_w": None if self.expected_w is None else round(self.expected_w),
             "auto": self.auto if self.controllable else None,
-            "switch_on": self.switch_on,
+            "switch_on": self.switch_on if self.switch_ready else None,
+            "switch_ready": self.switch_ready,
             "on": self.on,
             # Powered but not mining (its switch only stops the mining): shown as idle, not off
             "idle": self.on is False and (self.watts or 0) > IDLE_MIN_W,
@@ -267,6 +273,7 @@ class Miners:
     async def read(self) -> None:
         for u in self.units:
             errors = []
+            u.switch_ready = False
             for entity in (u.cfg.switch, u.cfg.sensor):
                 if not entity:
                     continue
@@ -281,12 +288,16 @@ class Miners:
 
     def _parse(self, u: MinerUnit, entity: str, body: dict) -> None:
         state = str((body or {}).get("state", "")).strip().lower()
+        if entity == u.cfg.switch and state == "unknown":
+            # Home Assistant reaches it, but never got its position
+            u.switch_on, u.switch_ready = None, True
         if state in ("unavailable", "unknown", ""):
             raise ValueError(f"{entity} is {state or 'empty'}")
         if entity == u.cfg.switch:
             if state not in ON_STATES and state not in OFF_STATES:
                 raise ValueError(f"{entity} has state {state!r}: expected on or off")
             u.switch_on, u._switch_at = state in ON_STATES, time.monotonic()
+            u.switch_ready = True
             return
         try:
             watts = float(state)
@@ -300,9 +311,12 @@ class Miners:
     async def control(self) -> None:
         """One step of the automatic switching (see the module's docstring)."""
         c = self.controller
-        auto = [u for u in self.units if u.auto and u.controllable and u.switch_on is not None]
+        auto = [u for u in self.units if u.auto and u.controllable and u.switch_ready]
         if c is None or not auto:
-            self.action = ""
+            away = [u.name for u in self.units if u.auto and u.controllable and not u.switch_ready]
+            self.action = f"waiting for the switch of {' and '.join(away)} to be available" if c and away else ""
+            # A countdown that was running starts again when a miner is back
+            self._overload_since = self._no_surplus_since = None
             return
         now = time.monotonic()
         step = max(c.settings.surplus_debounce_s, MIN_STEP_SECONDS)
@@ -395,6 +409,8 @@ class Miners:
             raise ValueError(f"{name} has no switch")
         if u.auto:
             raise ValueError(f"{name} is on auto: switch it to manual first")
+        if not u.switch_ready:
+            raise ValueError(f"{u.cfg.switch} is not available in Home Assistant")
         if not await self._switch(u, on, "by hand", source="dashboard"):
             raise ValueError(self.action)
         return u.state()

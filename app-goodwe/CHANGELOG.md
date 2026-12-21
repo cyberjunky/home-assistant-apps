@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.18
+
+**After updating:** nothing to do.
+
+- **A miner whose switch is unavailable is left alone:** Home Assistant ignores a command for such a switch, but the app counted on it and kept using the last position, with a Stop button next to "unknown". Now it shows no buttons and doesn't switch that miner until the switch is back; the next miner in line can get the surplus.
+- **A switch that is unknown** still takes commands, so the app can start that miner, and by hand you get both Start and Stop.
+
 ## 0.3.17
 
 **After updating:** nothing to do. The dashboard looks the same until you choose **Scene** above the energy flow.

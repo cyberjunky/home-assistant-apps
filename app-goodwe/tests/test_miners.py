@@ -323,3 +323,57 @@ def test_mining_from_30_w(tmp_path, clock):
         miners.on_data({"surplus": 1})
         state = miners.units[0].state()
         assert state["on"] is mining and state["idle"] is (not mining)
+
+
+def test_an_unavailable_switch_is_not_switched(tmp_path, clock):
+    """Home Assistant ignores a command for an unavailable switch, so the app must not count on it."""
+    miners, ha = make(tmp_path, TWO)
+    miners.controller.surplus_w = 1800
+    left, right = miners.units
+    ha.states["switch.left"] = {"state": "unavailable"}
+    step(miners, clock)
+    assert left.state()["switch_on"] is None
+    # The next one in line gets the surplus instead
+    assert ha.calls == [("switch", "turn_on", "switch.right")]
+    # Running, then gone: neither stopped nor still shown as on
+    ha.states["switch.right"] = {"state": "unavailable"}
+    miners.controller.overload = "importing 900 W"
+    for _ in range(5):
+        step(miners, clock, 130)
+    assert len(ha.calls) == 1 and right.state()["switch_on"] is None
+    assert "S19 left and S19 right" in miners.action
+    # Back, still running: stopped after a full debounce of its own
+    ha.states["switch.right"] = {"state": "on"}
+    step(miners, clock, 10)
+    assert len(ha.calls) == 1 and right.state()["switch_on"] is True
+    step(miners, clock, 130)
+    assert ha.calls[-1] == ("switch", "turn_off", "switch.right")
+
+
+def test_no_switching_by_hand_while_unavailable(tmp_path, clock):
+    miners, ha = make(tmp_path, TWO)
+    step(miners, clock)
+    miners.set_auto("S19 left", False)
+    ha.states["switch.left"] = {"state": "unavailable"}
+    step(miners, clock, 10)
+    with pytest.raises(ValueError, match="not available"):
+        asyncio.run(miners.switch("S19 left", True))
+    assert ha.calls == []
+
+
+def test_an_unknown_switch_takes_commands(tmp_path, clock):
+    """Unknown is not unavailable: Home Assistant passes the command on, only the position is missing."""
+    miners, ha = make(tmp_path, TWO[:1])
+    left = miners.units[0]
+    ha.states["switch.left"] = {"state": "unknown"}
+    miners.controller.surplus_w = 1000
+    step(miners, clock)
+    assert ha.calls == [] and (left.state()["switch_on"], left.state()["switch_ready"]) == (None, True)
+    miners.controller.surplus_w = 1800
+    step(miners, clock)
+    assert ha.calls == [("switch", "turn_on", "switch.left")]
+    miners.set_auto("S19 left", False)
+    ha.states["switch.left"] = {"state": "unknown"}
+    step(miners, clock, 10)
+    asyncio.run(miners.switch("S19 left", False))
+    assert ha.calls[-1] == ("switch", "turn_off", "switch.left")
