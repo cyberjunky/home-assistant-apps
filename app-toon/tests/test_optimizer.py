@@ -211,7 +211,7 @@ def test_compare_corrects_for_the_weather():
 def test_a_test_finds_the_change(database):
     simulate(database, 40, changed=18, factor=0.9)
     changed = (date.today() - timedelta(days=18)).isoformat()
-    test = {"id": 1, "kind": "water", "name": "x", "day": changed, "end_day": None, "outcome": None, "result": None}
+    test = {"id": 1, "kinds": ["water"], "name": "x", "day": changed, "end_day": None, "outcome": None, "result": None}
     result = optimizer(database, price=1.5).test_result(test, [test])
     assert result["gas"]["change"] == pytest.approx(-0.1, abs=0.03) and result["gas"]["certain"]
     assert result["saved"]["m3_week"] > 0
@@ -225,10 +225,13 @@ def test_a_test_finds_the_change(database):
 
 def test_parse_test():
     today = date(2026, 12, 23)
-    good = {"kind": "other", "name": " Radiator fan ", "day": "2026-12-20"}
-    assert parse_test(good, today) == {"kind": "other", "name": "Radiator fan", "day": "2026-12-20"}
+    good = {"kinds": ["other"], "name": " Radiator fan ", "day": "2026-12-20"}
+    assert parse_test(good, today) == {"kinds": ["other"], "name": "Radiator fan", "day": "2026-12-20"}
     for change in (
-        {"kind": "x"},
+        {"kinds": ["x"]},
+        {"kinds": []},
+        {"kinds": "sleep"},
+        {"kinds": ["water", "water50"]},
         {"name": " "},
         {"name": 3},
         {"day": "tomorrow"},
@@ -260,17 +263,21 @@ async def test_a_test_from_start_to_end(client, database):
     simulate(database, 10)
     assert (await client.get("/api/optimizer")).status == 200
     today = date.today().isoformat()
-    assert await post(client, action="start", kind="water", name="<b>60</b>", day=today) == 200
-    assert await post(client, action="start", kind="other", name="b", day=today) == 409
+    assert await post(client, action="start", kinds=["comfort", "water", "other"], name="<b>60</b>", day=today) == 200
+    assert await post(client, action="start", kinds=["other"], name="b", day=today) == 409
     (test,) = await tests_of(client)
     assert test["result"]["gas"] is None and test["end_day"] is None
+    # What each change should save is kept from before it was made; for something else nothing is known
+    advice = by_kind(await (await client.get("/api/optimizer")).json())
+    assert test["kinds"] == ["comfort", "water", "other"]
+    assert test["expected"] == {kind: advice[kind]["share"] for kind in ("comfort", "water")}
     assert await post(client, action="end", id=test["id"], outcome="maybe") == 400
     assert await post(client, action="end", id=99, outcome="kept") == 400
     assert await post(client, action="end", id=test["id"], outcome="kept") == 200
     (test,) = await tests_of(client)
     assert test["outcome"] == "kept" and test["result"]["days"]
     earlier = (date.today() - timedelta(days=1)).isoformat()
-    assert await post(client, action="start", kind="other", name="b", day=earlier) == 400
+    assert await post(client, action="start", kinds=["other"], name="b", day=earlier) == 400
     assert await post(client, action="delete", id=test["id"]) == 200
     assert await post(client, action="delete", id=test["id"]) == 404
     assert await post(client, action="jump") == 400
@@ -286,6 +293,14 @@ async def test_only_the_sidebar_changes_tests(client, monkeypatch):
 
 
 def test_wipe_takes_the_tests_too(database):
-    database.add_test("other", "a", "2026-12-01")
+    database.add_test(["sleep"], "a", "2026-12-01", {"sleep": 0.01})
     database.wipe()
     assert database.tests() == []
+    database.add_test(["sleep"], "b", "2026-12-01", {})
+    assert database.tests()[0]["expected"] == {}
+
+
+def test_a_test_started_in_0_6_keeps_working(database):
+    database._db.execute("INSERT INTO tests (kind, name, day) VALUES ('sleep', 'Sleep', '2026-12-23')")
+    (test,) = database.tests()
+    assert test["kinds"] == ["sleep"] and test["expected"] == {}

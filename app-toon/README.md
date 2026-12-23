@@ -32,6 +32,10 @@ Set `read_only` to turn them off.
 
 <img src="https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/scene-light.webp" alt="The heating system as a scene: gas meter, boiler, radiator, tap and thermostat while heating (light theme)" width="560">
 
+**Optimizer** — advice from your own measurements, with what each change saves
+
+![Optimizer: advice about Comfort, Sleep and the boiler's heating water with the savings in euro and m³, what was checked, and the boiler's temperatures while warming up (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/optimizer-light.webp)
+
 <details>
 <summary>More screenshots</summary>
 
@@ -46,6 +50,12 @@ Set `read_only` to turn them off.
 
 **Day detail** — one day on one timeline: gas per hour, boiler temperatures, modulation, room and water pressure
 ![Day detail](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/day-light.webp)
+
+**Optimizer, your house** — gas against the outside temperature, how the room cools in the evening, and what a cold day takes
+![Optimizer, your house](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/optimizer-house-light.webp)
+
+**Optimizer, tests** — whether a change really helped, for the same weather
+![Optimizer, tests](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/optimizer-tests-light.webp)
 
 **Info** — the Toon's own health and every outage, as a restart or a lost connection
 ![Info](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-toon/screenshots/info-light.webp)

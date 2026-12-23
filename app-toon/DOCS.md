@@ -171,7 +171,11 @@ The savings are estimates. The boiler's efficiency isn't measured: that would ta
 
 ### Tests
 
-A test shows whether a change really helped. Change one thing, start the test with the day you changed it, and leave it for about three weeks. The app compares your gas with the three weeks before, for the same weather, and says whether the difference is more than what your days normally differ. At least seven heating days before and after are needed.
+A test shows whether a change really helped. Make a change, start the test with the day you changed it, and leave it for about three weeks. The app compares your gas with the three weeks before, for the same weather, and says whether the difference is more than what your days normally differ. At least seven heating days before and after are needed.
+
+**Several changes in one test:** tick all of them. The result is for all of them together: one gas meter can't tell which change saved how much. Next to it is what the app calculated beforehand for each change. Together they save more than each alone, so the difference shows more clearly. Do you want to know what one change does? Then test it by itself.
+
+Only one test can run at a time. While it runs, the Advice page marks what you are testing, and the other **Test this** buttons are away until it ends.
 
 When you end a test, say whether you keep the change or put it back. The result is saved; the day of the change itself doesn't count. **Delete all recorded data** on the Info page deletes the tests too.
 

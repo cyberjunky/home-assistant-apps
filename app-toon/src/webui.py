@@ -22,7 +22,7 @@ from .history import ARCHIVES
 from .metrics import METRIC_BY_KEY, METRICS
 from .monitor import ToonMonitor, ToonNotConnected
 from .mqtt import MqttPublisher
-from .optimizer import OUTCOMES, Optimizer, load_result, parse_test
+from .optimizer import EXPECTED_DAYS, OUTCOMES, Optimizer, load_result, parse_test
 from .stats import BUCKETS, Stats, buckets_csv
 
 logger = logging.getLogger(__name__)
@@ -214,7 +214,12 @@ class WebUI:
                 return web.json_response({"error": str(e)}, status=400)
             if any(test["day"] < (other["end_day"] or "") for other in tests):
                 return web.json_response({"error": "Another test was still running on that day"}, status=400)
-            self.database.add_test(**test)
+            expected = {}
+            if (today - date.fromisoformat(test["day"])).days <= EXPECTED_DAYS:
+                self.database.flush()
+                report = await asyncio.to_thread(self.optimizer.report)
+                expected = {a["kind"]: a["share"] for a in report.get("advice", []) if a["kind"] in test["kinds"]}
+            self.database.add_test(**test, expected=expected)
         elif body.get("action") == "end":
             if not running or running["id"] != body.get("id") or body.get("outcome") not in OUTCOMES:
                 return web.json_response({"error": "That test isn't running"}, status=400)
