@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.9
+
+**After updating:** to use the new Explorer page, add `,getblock,getrawtransaction` to the end of the `rpcwhitelist=homeassistant:` line in the node's `bitcoin.conf` and restart Bitcoin Core: see the [node setup guide](https://github.com/cyberjunky/home-assistant-apps/blob/main/app-bitcoin-node/NODE-SETUP.md), "Let the Explorer read blocks". The other pages work without it.
+
+- **Explorer:** look up any block by its height or hash, or a transaction by its id, read from your own node. It shows when a block was mined and by whom, the reward and fees, and every transaction with what it spends and pays. Blocks on the Overview and Blockchain pages open in it.
+- **Text in the blockchain:** the Explorer shows what people wrote into a block: the newspaper headline in the first block, messages, and ASCII art. Notes written for machines, such as swap orders, are folded away.
+- **Blocks with a story:** fifteen blocks to start with, among them the first payment, the 10,000 BTC pizzas, the bug that made 184 billion bitcoin, and a fee of 19.8 BTC paid by mistake.
+
 ## 0.1.8
 
 **After updating:** nothing to do.

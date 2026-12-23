@@ -43,7 +43,7 @@ const TRAFFIC_SERIES = [
 // =====================================================================
 function blockCard(b) {
     const full = Math.min(1, b.weight / 4e6);
-    return `<div class="blk" title="${escapeHtml(b.hash)}">
+    return `<div class="blk clickable" title="Open block ${num(b.height)} in the Explorer" role="button" tabindex="0" onclick="openExplorer('${b.height}')" onkeydown="if(event.key==='Enter')openExplorer('${b.height}')">
         <div class="blk-h">${num(b.height)}</div>
         <div class="blk-fee">~${escapeHtml(feeRate(b.fee_median))}<small> sat/vB</small></div>
         <div class="blk-range">${escapeHtml(feeRate(b.fee_min))} – ${escapeHtml(feeRate(b.fee_max))} sat/vB</div>
@@ -250,7 +250,7 @@ onTab('node', async () => {
         [{label: 'Height'}, {label: 'Mined'}, {label: 'After', n: 1}, {label: 'Transactions', n: 1}, {label: 'Size', n: 1}, {label: 'Full'},
             {label: 'Median fee', n: 1}, {label: 'Fee range', n: 1}, {label: 'Fees', n: 1}, {label: 'Hash'}],
         app.blocks.slice(0, 15).map(b => `<tr>
-            ${td(`<span class="name mono">${num(b.height)}</span>`)}
+            ${td(`<a href="#" class="name mono" onclick="event.preventDefault();openExplorer('${b.height}')" title="Open in the Explorer">${num(b.height)}</a>`)}
             ${td(`${escapeHtml(fmtTime(b.time))}<span class="sub">${escapeHtml(fmtAgo(b.time))}</span>`)}
             ${td(escapeHtml(fmtDuration(b.interval)), 'n' + (b.interval > 1800 ? ' warn-text' : ''))}
             ${td(num(b.txs), 'n')}

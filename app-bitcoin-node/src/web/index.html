@@ -20,6 +20,7 @@
         <nav class="tabs" id="nav" aria-label="Views">
             <button type="button" class="tab" data-tab="overview" onclick="switchTab('overview')">Overview</button>
             <button type="button" class="tab" data-tab="node" onclick="switchTab('node')">Blockchain</button>
+            <button type="button" class="tab" data-tab="explorer" onclick="switchTab('explorer')">Explorer</button>
             <button type="button" class="tab" data-tab="mempool" onclick="switchTab('mempool')">Mempool</button>
             <button type="button" class="tab" data-tab="peers" onclick="switchTab('peers')">Peers</button>
             <button type="button" class="tab" data-tab="lightning" onclick="switchTab('lightning')">Lightning</button>
@@ -42,6 +43,7 @@
                 <div id="nodata" class="panel" hidden></div>
                 <div id="tab-overview" class="tab-content"></div>
                 <div id="tab-node" class="tab-content"></div>
+                <div id="tab-explorer" class="tab-content"></div>
                 <div id="tab-mempool" class="tab-content"></div>
                 <div id="tab-peers" class="tab-content"></div>
                 <div id="tab-lightning" class="tab-content"></div>
@@ -59,6 +61,8 @@
     <script src="static/core.js?v=__VERSION__"></script>
     <script src="static/charts.js?v=__VERSION__"></script>
     <script src="static/node.js?v=__VERSION__"></script>
+    <script src="static/stories.js?v=__VERSION__"></script>
+    <script src="static/explorer.js?v=__VERSION__"></script>
     <script src="static/lightning.js?v=__VERSION__"></script>
     <script src="static/pool.js?v=__VERSION__"></script>
     <script src="static/main.js?v=__VERSION__"></script>

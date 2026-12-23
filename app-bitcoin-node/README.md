@@ -34,6 +34,9 @@ node. It works with an RPC user that may only read and with LND's read-only maca
 **Blockchain** — time between blocks, transactions and fees per block, the difficulty adjustment, the halving, the supply and the latest blocks
 ![Blockchain](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-bitcoin-node/screenshots/blockchain-dark.webp)
 
+**Explorer** — any block or transaction from your own node, the text people wrote into the blockchain, and blocks with a story
+![Explorer](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-bitcoin-node/screenshots/explorer-dark.webp)
+
 **Mempool** — what waits per fee rate, what to pay to confirm within a block up to a day, and size, count and fees over time
 ![Mempool](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-bitcoin-node/screenshots/mempool-light.webp)
 
@@ -60,6 +63,7 @@ node. It works with an RPC user that may only read and with LND's read-only maca
 ## Supported Features
 
 - ⛓️ **The chain** — Block height, sync, hashrate, the latest blocks with their fees, time between blocks, the difficulty adjustment it is heading for, the halving and the supply
+- 🔎 **Explorer** — Any block or transaction from your own node, with the messages and ASCII art people left in the blockchain, and blocks with a story to start from
 - 🧮 **Mempool and fees** — What waits per fee rate, how many blocks it takes to clear, and what to pay to confirm within a block, an hour or a day
 - 🌐 **Peers** — Inbound and outbound, traffic, ping, the software your peers run and which networks the node uses
 - ⚡ **Lightning** — Funds, what you can send and receive, every channel's balance, uptime and fee, payments forwarded and routing fees earned
