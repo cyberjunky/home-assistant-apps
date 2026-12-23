@@ -16,6 +16,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from .house import STEP_MINUTES, House, Measured, fit_house
 from .stats import (
     CONDENSING_RETURN,
     DAY,
@@ -33,6 +34,11 @@ MINUTE = 60
 RECENT_DAYS = 28
 PROFILE_DAYS = 365
 CACHE_SECONDS = 600
+# The heat model takes seconds to fit and the house doesn't change: once a day, over two weeks
+HOUSE_SECONDS = DAY
+HOUSE_DAYS = 14
+# Sun, people and appliances heat a house a few degrees; the gas only follows the rest
+FREE_HEAT = 2.0
 # A heating day runs from 7:00 to 7:00, so a night belongs to the evening before it
 DAY_SHIFT = 7 * HOUR
 MIN_DAYS = 5
@@ -40,7 +46,7 @@ MIN_DAYS = 5
 MIN_DEGREES = 6.0
 # From this many days and this much spread in weather a line can be fitted, with hot water as its base
 FIT_DAYS = 14
-FIT_SPREAD = 6.0
+FIT_SPREAD = 5.0
 # The room this far under the set temperature is warming up, otherwise the heating keeps it warm
 WARMING_UP = 0.5
 WARM_UP_STEP = 0.8
@@ -82,8 +88,8 @@ def rounded(value: float | None, digits: int) -> float | None:
 def fit_days(days: list[dict]) -> dict | None:
     """How a day's gas follows from the degrees between inside and outside.
 
-    With enough different weather a line: its base is what doesn't depend on the weather, mostly hot
-    water. Before that the plain ratio. spread is how far a day normally lies from it, in m³.
+    With enough different weather a line: its base is what doesn't depend on the weather, hot water less
+    any free heat beyond the usual. Before that the plain ratio. spread is how far a day normally lies from it, in m³.
     """
     days = [d for d in days if d["degrees"] >= MIN_DEGREES]
     if len(days) < MIN_DAYS:
@@ -92,7 +98,7 @@ def fit_days(days: list[dict]) -> dict | None:
     base, slope, line = 0.0, sum(y) / sum(x), False
     if len(days) >= FIT_DAYS and max(x) - min(x) >= FIT_SPREAD:
         fitted = statistics.linear_regression(x, y)
-        if fitted.slope > 0 and fitted.intercept >= 0:
+        if fitted.slope > 0:
             base, slope, line = fitted.intercept, fitted.slope, True
     left = [b - (base + slope * a) for a, b in zip(x, y, strict=True)]
     spread = math.sqrt(sum(r * r for r in left) / max(1, len(left) - (2 if line else 1)))
@@ -108,8 +114,8 @@ def compare(before: list[dict], after: list[dict]) -> dict | None:
     room = mean([d["room"] for d in before])
     if room is None:
         return None
-    before = [{**d, "degrees": room - d["outside"]} for d in before]
-    after = [{**d, "degrees": room - d["outside"]} for d in after]
+    before = [{**d, "degrees": room - FREE_HEAT - d["outside"]} for d in before]
+    after = [{**d, "degrees": room - FREE_HEAT - d["outside"]} for d in after]
     fit = fit_days(before)
     after = [d for d in after if d["degrees"] >= MIN_DEGREES]
     if fit is None or not after:
@@ -129,6 +135,11 @@ def compare(before: list[dict], after: list[dict]) -> dict | None:
         "enough": enough,
         "certain": enough and abs(change) > 2 * error,
     }
+
+
+def night_of(at: datetime) -> str:
+    """The day a night began on."""
+    return (at - timedelta(hours=NIGHT[1])).date().isoformat()
 
 
 class Period:
@@ -152,6 +163,7 @@ class Period:
             for i in range((begin - self.start) // MINUTE, min(self.size, (stop - self.start - 1) // MINUTE + 1)):
                 at = self.start + i * MINUTE
                 row[i] += min(stop, at + MINUTE) - max(begin, at)
+        self.gas_known = [False] * self.size
         self.gas_steps = [
             (middle - span // 2, middle + span // 2, amount)
             for middle, amount, span in stats._all_deltas(db, "gas_total", int(time.time()))
@@ -219,6 +231,7 @@ class Period:
         heating, hot_water, unknown = [0.0] * self.size, [0.0] * self.size, 0.0
         for begin, stop, amount in self.gas_steps:
             first, last = max(0, (begin - self.start) // MINUTE), min(self.size, (stop - self.start) // MINUTE + 1)
+            self.gas_known[first:last] = [True] * (last - first)
             shares = [
                 (i, self.heat[i] * max(self.modulation[i] or 0, 15), self.hot_water[i] * 60) for i in range(first, last)
             ]
@@ -250,7 +263,7 @@ class Period:
                 and self.room[i] is not None
                 and self.setpoint[i] is not None
             ):
-                groups[(at - timedelta(hours=NIGHT[1])).date().isoformat()].append(i)
+                groups[night_of(at)].append(i)
         rows = []
         for day, minutes in groups.items():
             if len(minutes) < 7 * 60:
@@ -258,11 +271,31 @@ class Period:
             asked = Counter(round(self.setpoint[i], 1) for i in minutes).most_common(1)[0][0]
             flame = sum(self.heat[i] for i in minutes) / MINUTE
             held = sum(self.room[i] <= asked + REACHED + 0.1 for i in minutes) / 60 if flame >= 20 else 0.0
-            rows.append(
-                {"day": day, "asked": asked, "room": mean([self.room[i] for i in minutes]), "held": held}
-                | {"hours": len(minutes) / 60}
-            )
+            rows.append({"day": day, "asked": asked, "held": held})
         return rows
+
+    def measured(self, kwh_per_m3: float) -> tuple[int, Measured] | None:
+        """The longest stretch of whole days in which everything the heat model needs is known, and the
+        minute it starts."""
+        start = begin = best = 0
+        rows = zip(self.room, self.outside, self.setpoint, self.gas_known, strict=True)
+        for i, (room, outside, asked, gas) in enumerate(rows):
+            if room is None or outside is None or asked is None or not gas:
+                begin = i + 1
+            elif i + 1 - begin > best:
+                start, best = begin, i + 1 - begin
+        days = best // (24 * 60)
+        if days < MIN_DAYS:
+            return None
+        start += best - days * 24 * 60
+        kwh = kwh_per_m3 * estimated_efficiency(45.0) * 60
+        steps = [range(i, i + STEP_MINUTES) for i in range(start, start + days * 24 * 60, STEP_MINUTES)]
+        return start, Measured(
+            room=[self.room[step[0]] for step in steps],
+            outside=[self.outside[step[0]] for step in steps],
+            asked=[self.setpoint[step[-1]] for step in steps],
+            heat=[sum(self.heating_gas[i] for i in step) / STEP_MINUTES * kwh for step in steps],
+        )
 
     def hour(self, i: int) -> int:
         return datetime.fromtimestamp(self.start + i * MINUTE).hour
@@ -403,24 +436,39 @@ class Facts:
     """What a rule can use: the recent weeks, and what a degree costs."""
 
     period: Period
-    # Heating gas a day for a degree between inside and outside; None while that isn't known
-    per_degree: float | None
+    # The heat model with the moments of its steps; None while there is too little to fit it
+    house: House | None
+    moments: list[datetime]
     nights: list[dict]
     warm_ups: list[dict]
     heating_day: float
     # The days with gas readings
     length: float
 
+    def schedule_saves(self, change) -> float:
+        """Gas a day saved by another schedule: change gets a moment and the temperature asked then."""
+        asked = [change(at, value) for at, value in zip(self.moments, self.house.measured.asked, strict=True)]
+        return self.heating_day * self.house.saving(asked)
+
+
+def is_night(at: datetime) -> bool:
+    return at.hour >= NIGHT[0] or at.hour < NIGHT[1]
+
 
 def sleep_earlier(f: Facts) -> dict | None:
     drops = [n["drop"] for n in f.nights if n["drop"] is not None]
-    if not f.per_degree or len(drops) < 3:
+    if not f.house or len(drops) < 3:
         return None
     after_hour = [n["curve"][4] for n in f.nights]
-    # An hour earlier moves the whole night's cooling forward: the room is cooler by what it loses in an
-    # hour, all night long. Added up that is the night's drop, for one hour.
+    asked, ahead = f.house.measured.asked, 60 // STEP_MINUTES
+    evening = {n["ts"] for n in f.nights}
+    earlier = list(asked)
+    for i in range(1, len(asked)):
+        begins = f.moments[i].timestamp()
+        if asked[i] < asked[i - 1] and any(abs(begins - ts) <= STEP_MINUTES * MINUTE for ts in evening):
+            earlier[max(0, i - ahead) : i] = [asked[i]] * min(i, ahead)
     return {
-        "m3_day": f.per_degree * mean(drops) / 24 * min(1.0, len(drops) / f.length),
+        "m3_day": f.heating_day * f.house.saving(earlier),
         "drop": round(mean(drops), 1),
         "after_hour": [round(min(after_hour), 1), round(max(after_hour), 1)],
     }
@@ -428,14 +476,15 @@ def sleep_earlier(f: Facts) -> dict | None:
 
 def comfort_lower(f: Facts) -> dict | None:
     comfort = f.period.comfort()
-    if not f.per_degree or not comfort or comfort["temperature"] < 20:
+    if not f.house or not comfort or comfort["temperature"] < 20:
         return None
+    warm, to = comfort["temperature"], comfort["temperature"] - COMFORT_STEP
     return {
-        "m3_day": f.per_degree * COMFORT_STEP * comfort["hours"] / 24,
-        "from": comfort["temperature"],
-        "to": comfort["temperature"] - COMFORT_STEP,
+        "m3_day": f.schedule_saves(lambda _, asked: to if abs(asked - warm) < 0.1 else asked),
+        "from": warm,
+        "to": to,
         "hours": comfort["hours"],
-        "degree_share": round(f.per_degree / f.heating_day, 3),
+        "degree_share": round(f.schedule_saves(lambda _, asked: asked - 1) / f.heating_day, 3),
     }
 
 
@@ -464,25 +513,27 @@ def night_lower(f: Facts) -> dict | None:
     nights = f.period.night_hours()
     usual = usual_night(nights)
     held = [n for n in nights if n["asked"] == usual and n["held"] >= 1]
-    if not f.per_degree or len(held) < 3 or usual <= 15:
+    if not f.house or len(held) < 3 or usual <= 15:
         return None
-    hours = sum(n["held"] for n in held) / len(nights)
-    return {"m3_day": f.per_degree * hours / 24, "from": usual, "to": usual - 1, "nights": len(held), "of": len(nights)}
+    saved = f.schedule_saves(lambda at, asked: asked - 1 if is_night(at) and abs(asked - usual) < 0.1 else asked)
+    return {"m3_day": saved, "from": usual, "to": usual - 1, "nights": len(held), "of": len(nights)}
 
 
 def night_left_on(f: Facts) -> dict | None:
     nights = f.period.night_hours()
     usual = usual_night(nights)
-    if not f.per_degree or usual is None or len(nights) < 5:
+    if not f.house or usual is None or len(nights) < 5:
         return None
-    normal = [n for n in nights if n["asked"] == usual]
     warm = [n for n in nights if n["asked"] >= usual + 1 and n["held"] > 0]
     if len(warm) < 2:
         return None
-    room = mean([n["room"] for n in normal])
-    extra = sum(max(0.0, n["room"] - room) * n["hours"] for n in warm) / len(nights)
+    days = {n["day"] for n in warm}
+
+    def lowered(at: datetime, asked: float) -> float:
+        return min(asked, usual) if is_night(at) and night_of(at) in days else asked
+
     return {
-        "m3_day": f.per_degree * extra / 24,
+        "m3_day": f.schedule_saves(lowered),
         "nights": len(warm),
         "of": len(nights),
         "asked": max(n["asked"] for n in warm),
@@ -527,6 +578,8 @@ RULES = {
 }
 # These depend on the season: half a warm week says nothing about a year
 NOT_PER_YEAR = ("mild", "keep_hot")
+# These need the heat model; without it nothing can be said about them
+NEED_HOUSE = ("sleep", "comfort", "night", "left_on")
 
 
 class Optimizer:
@@ -538,10 +591,12 @@ class Optimizer:
         self._lock = threading.Lock()
         self._report: tuple[float, dict] | None = None
         self._tests: dict[int, tuple[float, dict]] = {}
+        self._house: tuple[float, House | None, list[datetime]] | None = None
 
     def clear_cache(self) -> None:
         with self._lock:
             self._report = None
+            self._house = None
             self._tests.clear()
 
     def heating_days(self, db: sqlite3.Connection, start: int, end: int) -> list[dict]:
@@ -566,7 +621,9 @@ class Optimizer:
             room, outside = averages["room"].get(day), averages["outside"].get(day)
             if covered[day] < 22 * HOUR or room is None or outside is None:
                 continue
-            rows.append({"day": day, "gas": gas[day], "room": room, "outside": outside, "degrees": room - outside})
+            rows.append(
+                {"day": day, "gas": gas[day], "room": room, "outside": outside, "degrees": room - FREE_HEAT - outside}
+            )
         return rows
 
     def _year_heating(self, db: sqlite3.Connection, now: int) -> float | None:
@@ -596,6 +653,23 @@ class Optimizer:
             self._report = (now, result)
             return result
 
+    def _heat_model(
+        self, db: sqlite3.Connection, first: int, end: int, now: int
+    ) -> tuple[House | None, list[datetime]]:
+        if self._house and now - self._house[0] < (HOUSE_SECONDS if self._house[1] else HOUR):
+            return self._house[1:]
+        period = Period(self.stats, db, max(first, end - HOUSE_DAYS * DAY), end)
+        found = period.measured(self.stats.gas_kwh_per_m3)
+        house, moments = None, []
+        if found and sum(found[1].heat) > 0:
+            begin, measured = found
+            house = fit_house(measured)
+            step = STEP_MINUTES * MINUTE
+            at = period.start + begin * MINUTE
+            moments = [datetime.fromtimestamp(at + i * step) for i in range(len(measured.room))]
+        self._house = (now, house, moments)
+        return house, moments
+
     def _work_out(self, db: sqlite3.Connection, now: int) -> dict:
         first, last = db.execute(
             "SELECT MIN(ts), MAX(ts) FROM samples WHERE metric = 'boiler_temperature' AND ts >= ?",
@@ -613,6 +687,7 @@ class Optimizer:
         if first is None:
             return result
         period = Period(self.stats, db, first, min(now, last + MINUTE))
+        house, moments = self._heat_model(db, first, period.end, now)
         days = self.heating_days(db, now - PROFILE_DAYS * DAY, now)
         fit = fit_days(days)
         keep, warm_up = period.while_burning("keep"), period.while_burning("warm_up")
@@ -629,7 +704,8 @@ class Optimizer:
             days=round((period.end - period.start) / DAY, 1),
             gas_day=rounded(gas_day, 2),
             gas_split={k: round(v / known, 3) for k, v in split.items()} if known else None,
-            per_degree=rounded(fit and fit["per_degree"], 3),
+            per_degree=rounded(self._gas_per_degree(house) if house else fit and fit["per_degree"], 3),
+            model_error=rounded(house and house.error, 2),
             keep=keep,
             warm_up=warm_up,
             warm_ups=self._warm_up_times(warm_ups),
@@ -639,14 +715,13 @@ class Optimizer:
         result["advice"], result["watching"] = [], []
         if gas_day and heating_day and gas_day > 0.2:
             year = self._year_heating(db, now)
-            # The line's slope is heating only; the plain ratio still has the hot water in it
-            per_degree = fit and fit["per_degree"] * (1 if fit["line"] else heating_day / gas_day)
-            facts = Facts(period, per_degree, nights, warm_ups, heating_day, length)
+            facts = Facts(period, house, moments, nights, warm_ups, heating_day, length)
             for kind, rule in RULES.items():
                 item = rule(facts)
                 saved = item.pop("m3_day") if item else 0.0
                 if saved < MIN_SHARE * gas_day:
-                    result["watching"].append(kind)
+                    if house or kind not in NEED_HOUSE:
+                        result["watching"].append(kind)
                     continue
                 per_year = None if year is None or kind in NOT_PER_YEAR else saved / heating_day * year
                 item |= {"kind": kind, "share": round(saved / gas_day, 4)}
@@ -663,7 +738,9 @@ class Optimizer:
             whole = [w for w in hot if w["ts"] + 9 * HOUR <= period.end] or hot
             begin = whole[-1]["ts"] - HOUR
             result["example"] = {"start": begin, "end": min(period.end, begin + 10 * HOUR)}
-        result["house"] = self._house(period, days, fit, nights, split)
+        result["house"] = self._describe(
+            period, days, fit, nights, house, (known and split["hot_water"] / length) or 0.0
+        )
         return result
 
     @staticmethod
@@ -726,38 +803,44 @@ class Optimizer:
             checks.append({"kind": "pressure", "ok": low >= 1.2, "lowest": round(low, 2)})
         return sorted(checks, key=lambda c: c["ok"])
 
-    def _house(self, period: Period, days: list[dict], fit: dict | None, nights: list[dict], split: dict) -> dict:
-        house: dict = {
-            "days": [
-                {"day": d["day"], "gas": round(d["gas"], 2), "outside": round(d["outside"], 1)}
-                for d in days
-                if d["degrees"] >= MIN_DEGREES
-            ],
+    def _gas_per_degree(self, house: House) -> float:
+        return house.loss * 24 / (self.stats.gas_kwh_per_m3 * estimated_efficiency(45.0))
+
+    def _describe(
+        self,
+        period: Period,
+        days: list[dict],
+        fit: dict | None,
+        nights: list[dict],
+        house: House | None,
+        hot_water: float,
+    ) -> dict:
+        heating = [d for d in days if d["degrees"] >= MIN_DEGREES]
+        result: dict = {
+            "days": [{"day": d["day"], "gas": round(d["gas"], 2), "outside": round(d["outside"], 1)} for d in heating],
             "nights": nights[-7:],
             "line": None,
             "cold": None,
             "heat_pump": self._heat_pump(period.low_water_days()),
         }
         if not fit:
-            return house
-        room = mean([d["room"] for d in days if d["degrees"] >= MIN_DEGREES])
-        house["line"] = {
-            "room": round(room, 1),
-            "base": round(fit["base"], 3),
-            "per_degree": round(fit["per_degree"], 4),
-            "fitted": fit["line"],
+            return result
+        room = mean([d["room"] for d in heating])
+        base, per_degree = fit["base"] - fit["per_degree"] * FREE_HEAT, fit["per_degree"]
+        if house and not fit["line"]:
+            # Few days in much the same weather: the heat model knows more about other weather
+            per_degree = self._gas_per_degree(house)
+            base = hot_water - house.free / house.loss * per_degree
+        result["line"] = {"room": round(room, 1), "base": round(base, 3), "per_degree": round(per_degree, 4)}
+        kwh = self.stats.gas_kwh_per_m3 * estimated_efficiency(45.0)
+        gas = {degrees: base + per_degree * (room + degrees) for degrees in (0, 10)}
+        result["cold"] = {
+            "gas_0": round(gas[0], 1),
+            "gas_10": round(gas[10], 1),
+            "power_10": round((gas[10] - hot_water) * kwh / 24, 1),
+            "coldest_day": round(min(d["outside"] for d in heating), 1),
         }
-        known = sum(split.values())
-        heating = 1.0 if fit["line"] else 1 - (split["hot_water"] / known if known else 0)
-        efficiency = estimated_efficiency(45.0)
-        power = fit["per_degree"] * heating * (room + 10) * self.stats.gas_kwh_per_m3 * efficiency / 24
-        house["cold"] = {
-            "gas_0": round(fit["base"] + fit["per_degree"] * room, 1),
-            "gas_10": round(fit["base"] + fit["per_degree"] * (room + 10), 1),
-            "power_10": round(power, 1),
-            "coldest_day": round(min(d["outside"] for d in days), 1),
-        }
-        return house
+        return result
 
     @staticmethod
     def _heat_pump(found: dict) -> dict:

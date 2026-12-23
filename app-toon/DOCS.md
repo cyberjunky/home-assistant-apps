@@ -148,13 +148,15 @@ Each piece of advice appears only when your measurements call for it, and goes a
 
 | Looks for | How the saving is worked out |
 |---|---|
-| Starting Sleep earlier | How far the room cools at night, moved forward by one hour |
-| A lower Comfort temperature | Half a degree during the hours at that temperature |
+| Starting Sleep earlier | The heat model, with every evening an hour earlier |
+| A lower Comfort temperature | The heat model, with half a degree less during those hours |
 | Cooler heating water | How many degrees cooler the return would be, and what a condensing boiler typically gains from that. It goes in steps: after 60 °C comes 55, then 50. Not advised when the room doesn't always reach its temperature |
-| A lower night temperature | One degree, during the hours the heating kept the room at its night temperature |
-| Nights the heating stayed on | How much warmer the room was than on your other nights |
+| A lower night temperature | The heat model, with one degree less at night |
+| Nights the heating stayed on | The heat model, with those nights like your other nights |
 | Tap water kept hot | The gas of short burns for hot water between 1:00 and 5:00, taken over a whole day |
 | Heating in mild weather | The gas burned for heating while it was 16 °C or warmer outside |
+
+**The heat model** is a small calculation of your house: how fast it loses heat, how much the rooms, walls and floors hold, and the free heat from sun, people and appliances. Once a day the app fits it to the last two weeks, until it follows your measured room temperature. Then it runs your own schedule and the changed one in the same weather; the difference is the saving. This way it also counts that a house stays cooler for hours after a lower temperature. It needs at least five days in a row without gaps. When it can't follow your room temperature well enough, there is no advice about temperatures and times.
 
 The savings are estimates. The boiler's efficiency isn't measured: that would take a heat meter. Savings that overlap can't be added up exactly, so the total is rough as well.
 

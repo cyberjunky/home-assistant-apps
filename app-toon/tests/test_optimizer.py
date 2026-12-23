@@ -16,40 +16,46 @@ from src.stats import Stats
 from src.webui import WebUI
 from tests.test_wipe import FakeMqtt, config
 
-PER_DEGREE = 0.4
+KWH = 9.77 * 0.926
+LOSS, EXCHANGE, ROOMS, WALLS, FREE = 0.16, 0.6, 2.5, 18.0, 0.35
+PER_DEGREE = LOSS * 24 / KWH
 HOT_WATER = 0.3
 STEP = 300
 
 
+def usual(at):
+    return 21.0 if 7 <= at.hour < 22 else 16.0
+
+
 def simulate(
-    database, days, *, water=66.0, outside=5.0, swing=4.0, changed=None, factor=1.0, night_burns=False, seed=0
+    database, days, *, water=66.0, outside=5.0, swing=4.0, changed=None, factor=1.0, night_burns=False, schedule=usual
 ):
-    """A house at 21 °C from 7:00 to 22:00 and 16 °C asked at night. Gas follows the degrees exactly, apart
-    from a small daily wobble; from `changed` days ago it is multiplied by factor."""
+    """A house with rooms, walls and free heat, and a thermostat. Returns the heating gas used. From
+    `changed` days ago the gas is multiplied by factor."""
     midnight = datetime.combine(date.today(), datetime.min.time())
     begin = int((midnight - timedelta(days=days)).timestamp())
     now = int(time.time())
-    rows, gas, room = [], 1000.0, 19.0
+    rows, gas, used, room, wall, hours = [], 1000.0, 0.0, 19.0, 18.8, STEP / 3600
     for ts in range(begin, now, STEP):
         at = datetime.fromtimestamp(ts)
         day = (ts - begin) // 86400
-        out = outside + swing * math.sin(day * 0.9 + seed)
-        asked = 21.0 if 7 <= at.hour < 22 else 16.0
-        heating = asked == 21.0
-        warming = heating and room < 20.8
-        room = min(21.0, room + 0.15) if heating else room - (room - out) * STEP / 3600 / 60
-        burning = warming or (heating and at.minute % 30 < 15)
+        out = outside + swing * math.sin(day * 0.9) + 2 * math.sin((at.hour - 9) / 24 * 2 * math.pi)
+        asked = schedule(at)
+        warming = asked - room > 0.3
+        flow = EXCHANGE * (wall - room)
+        without = room + hours / ROOMS * (FREE + flow - LOSS * (room - out))
+        heat = min(9.0, max(0.0, (asked - without) * ROOMS / hours))
+        room, wall = without + hours / ROOMS * heat, wall - hours / WALLS * flow
+        burned = heat * hours / KWH * (factor if changed and ts >= now - changed * 86400 else 1)
+        gas += burned + HOT_WATER / 24 * hours
+        used += burned
+        burning = heat > 0
         supply = (water if warming else 48.0) if burning else 30.0
-        rate = PER_DEGREE * (20.4 - out) * (1 + 0.04 * math.sin(day * 2.3))
-        if changed and ts >= now - changed * 86400:
-            rate *= factor
-        # The day's gas falls while the heating is on
-        gas += (rate / 15 * STEP / 3600 if heating else 0) + (HOT_WATER / 24 * STEP / 3600)
         rows += [
             ("room_temperature", ts, round(room, 2)),
             ("setpoint", ts, asked),
-            ("outside_temperature", ts, out),
-            ("gas_total", ts, round(gas, 4)),
+            ("outside_temperature", ts, round(out, 1)),
+            ("gas_total", ts, round(gas, 3)),
             ("boiler_temperature", ts, supply),
             ("boiler_return_temperature", ts, supply - (15 if warming else 10) if burning else 29.0),
             ("modulation", ts, 80 if warming else 0),
@@ -60,6 +66,7 @@ def simulate(
             rows += [("burner_code", ts + 60, 2), ("burner_code", ts + 85, 0)]
     database.add_samples(rows)
     database.roll_up(begin)
+    return used
 
 
 @pytest.fixture
@@ -88,13 +95,11 @@ def test_the_house_and_its_advice(database):
     simulate(database, 20)
     report = optimizer(database, price=1.5).report()
     assert report["ready"]
-    assert report["per_degree"] == pytest.approx(PER_DEGREE, rel=0.1)
+    assert report["per_degree"] == pytest.approx(PER_DEGREE, rel=0.15)
     advice = by_kind(report)
     assert {"sleep", "comfort", "water"} <= set(advice)
-    # Half a degree for 15 of 24 hours
     comfort = advice["comfort"]
     assert comfort["from"] == 21.0 and comfort["hours"] == pytest.approx(15, abs=1)
-    assert comfort["m3_week"] == pytest.approx(PER_DEGREE * 0.5 * 15 / 24 * 7, rel=0.15)
     for item in advice.values():
         assert item["euro_week"] == pytest.approx(item["m3_week"] * 1.5, abs=0.01)
         assert item["m3_year"] is None and item["euro_year"] is None
@@ -103,7 +108,37 @@ def test_the_house_and_its_advice(database):
     assert set(report["watching"]) == {"night", "left_on", "keep_hot", "mild"}
     checks = {c["kind"]: c for c in report["checks"]}
     assert checks["return"]["ok"] and checks["reached"]["ok"] and checks["pressure"]["ok"]
-    assert report["house"]["cold"]["gas_0"] == pytest.approx(PER_DEGREE * 20.4 + HOT_WATER, rel=0.1)
+    assert report["house"]["cold"]["gas_0"] == pytest.approx(PER_DEGREE * (19.8 - FREE / LOSS) + HOT_WATER, rel=0.12)
+
+
+def comfort_down(at):
+    return 20.5 if usual(at) == 21.0 else 16.0
+
+
+def hour_earlier(at):
+    return 21.0 if 7 <= at.hour < 21 else 16.0
+
+
+@pytest.mark.parametrize(("kind", "changed"), [("comfort", comfort_down), ("sleep", hour_earlier)])
+def test_the_saving_is_what_the_change_really_saves(database, tmp_path, kind, changed):
+    """The same house in the same weather, once as it was and once with the advice followed."""
+    used = simulate(database, 21)
+    other = Database(tmp_path / "changed.db")
+    saved = (used - simulate(other, 21, schedule=changed)) / 21 * 7
+    other.close()
+    assert by_kind(optimizer(database).report())[kind]["m3_week"] == pytest.approx(saved, rel=0.25)
+
+
+def test_nights_left_on(database, tmp_path):
+    def some_warm(at):
+        return 19.5 if usual(at) == 16.0 and (at - timedelta(hours=7)).toordinal() % 3 == 0 else usual(at)
+
+    other = Database(tmp_path / "changed.db")
+    saved = (simulate(database, 21, schedule=some_warm) - simulate(other, 21)) / 21 * 7
+    other.close()
+    advice = by_kind(optimizer(database).report())["left_on"]
+    assert advice["asked"] == 19.5 and advice["usual"] == 16.0
+    assert advice["m3_week"] == pytest.approx(saved, rel=0.3)
 
 
 def test_no_price_gives_gas_only(database):
@@ -146,7 +181,7 @@ def test_too_few_days_or_no_outside_sensor(database):
 
 
 def day(degrees, gas):
-    return {"day": "", "gas": gas, "room": 20.0, "outside": 20.0 - degrees, "degrees": degrees}
+    return {"day": "", "gas": gas, "room": 20.0, "outside": 20.0 - degrees, "degrees": degrees - 2}
 
 
 def test_fit_needs_weather_to_differ():
@@ -154,7 +189,7 @@ def test_fit_needs_weather_to_differ():
     assert fit_days(same)["line"] is False
     spread = [day(8.0 + i % 10, 0.4 * (8 + i % 10) + 0.5) for i in range(20)]
     fit = fit_days(spread)
-    assert fit["line"] and fit["per_degree"] == pytest.approx(0.4) and fit["base"] == pytest.approx(0.5)
+    assert fit["line"] and fit["per_degree"] == pytest.approx(0.4) and fit["base"] == pytest.approx(0.5 + 2 * 0.4)
     assert fit_days(spread[:4]) is None
 
 
