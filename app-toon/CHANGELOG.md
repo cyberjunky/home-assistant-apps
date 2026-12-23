@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1
+
+**After updating:** nothing to do. The savings in the Optimizer change, most of them upwards.
+
+- **Savings in the Optimizer were too low:** the advice about Comfort, Sleep and the nights left out that a house stays cooler for hours after a lower temperature, and that sun, people and appliances heat it too. The app now fits a small heat model of your house to your own measurements, and runs your schedule and the changed one in the same weather. The difference is the saving.
+- **On a cold day** and **Gas for each degree** count the free heat too.
+- Advice about temperatures and times needs at least five days in a row without gaps in the measurements. The page says so when they aren't there yet.
+
 ## 0.6.0
 
 **After updating:** nothing to do. For all advice, set `outside_temperature` to a sensor in Home Assistant, and your gas price under `prices` to see the savings in euro.

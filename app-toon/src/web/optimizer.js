@@ -69,6 +69,9 @@ function optMissing(r) {
     if (missing(r.per_degree)) {
         return `The gas can be compared with the weather after ${r.min_days} complete heating days. There are ${r.heating_days} now.`;
     }
+    if (missing(r.model_error)) {
+        return `Advice about temperatures and times needs ${r.min_days} days in a row without gaps in the measurements, in which the room follows the heating. That isn’t there yet.`;
+    }
     return '';
 }
 const optNote = text => text ? `<div class="note" style="margin-bottom:14px">${text}</div>` : '';
@@ -80,14 +83,14 @@ function adviceText(a) {
     if (a.kind === 'sleep') {
         return {
             title: 'Start Sleep an hour earlier',
-            text: `An hour after the evening’s lower temperature began, the room was still ${optSpan(...a.after_hour, 1)} °C. Over a night it cools ${num(a.drop, 1)}° on average; an hour earlier moves that forward.`,
+            text: `An hour after the evening’s lower temperature began, the room was still ${optSpan(...a.after_hour, 1)} °C. Over a night it cools ${num(a.drop, 1)}° on average; an hour earlier makes the whole night cooler.`,
             buttons: ['program', 'test'],
         };
     }
     if (a.kind === 'comfort') {
         return {
             title: `Set Comfort to ${num(a.to, 1)} instead of ${num(a.from, 1)} °C`,
-            text: `This is half a degree during the ${num(a.hours, 1)} hours a day at ${num(a.from, 1)} °C. A whole degree less, all day long, would save about ${optPercent(a.degree_share)} of the gas for heating.`,
+            text: `This is half a degree during the ${num(a.hours, 1)} hours a day at ${num(a.from, 1)} °C; the house also stays a little cooler afterwards. A whole degree less, all day long, would save about ${optPercent(a.degree_share)} of the gas for heating.`,
             buttons: ['program', 'test'],
         };
     }
@@ -287,7 +290,7 @@ function drawScatter(h) {
     mountChart(el, () => {
         const xs = h.days.map(d => d.outside);
         const across = axis(Math.min(...xs) - 1, Math.max(...xs) + 1, 6);
-        const line = h.line && (t => h.line.base + h.line.per_degree * Math.max(0, h.line.room - t));
+        const line = h.line && (t => Math.max(0, h.line.base + h.line.per_degree * (h.line.room - t)));
         const {svg, plot, y} = chartFrame(el, 230, axis(0, Math.max(...h.days.map(d => d.gas), line ? line(across.lo) : 0), 4));
         const x = v => plot.x + (v - across.lo) / (across.hi - across.lo) * plot.w;
         across.values.forEach(v => {
