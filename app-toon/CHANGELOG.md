@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+**After updating:** nothing to do. For all advice, set `outside_temperature` to a sensor in Home Assistant, and your gas price under `prices` to see the savings in euro.
+
+- **New: Optimizer.** A page that looks at your own measurements of the last four weeks and says what you could change. It only gives advice: it changes nothing on the Toon or the boiler.
+- **Advice:** what a change would save, in m³ and in euro. Advice appears when your measurements call for it and goes away when there is nothing left to gain. It looks at Sleep and Comfort, the boiler's heating water, the night temperature, nights the heating stayed on, tap water kept hot and heating in mild weather. Next to it is what was checked: return temperature, short burns, water pressure and more.
+- **Your house:** gas against the outside temperature, how the room cools in the evening, what a cold day takes, and whether heating water of 50 °C is enough for a heat pump.
+- **Tests:** change one thing, and see after about three weeks whether it really helped, for the same weather.
+- **Delete all recorded data** on the Info page deletes the tests too.
+
 ## 0.5.17
 
 **After updating:** nothing to do.

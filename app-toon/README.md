@@ -71,6 +71,7 @@ The screenshots show a simulated house, not a real one.
 - ⚡ **Live** — The Toon pushes changes as they happen: power and meters about every 10 seconds
 - 🏠 **Two views of the heating system** — A simple diagram, or a drawn scene of the house with pipes that move
 - 📈 **History** — Up to 10 years of the Toon's own meter history is imported, and gaps from outages are filled in afterwards
+- 💡 **Optimizer** — Advice from your own measurements with the savings in m³ and euro, how your house holds its heat, and tests that show whether a change helped
 - 🩺 **The Toon's health** — Memory, uptime, WiFi signal, dropped packets and clock offset
 - 🕵️ **Why it went away** — Each outage is logged as a restart of the Toon or as a lost connection
 - 📨 **MQTT discovery** — The Toon appears in Home Assistant as a device with all its sensors

@@ -21,6 +21,7 @@
             <button type="button" class="tab" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</button>
             <button type="button" class="tab" data-tab="electricity" onclick="switchTab('electricity')">Electricity</button>
             <button type="button" class="tab" data-tab="gas" onclick="switchTab('gas')">Gas &amp; heating</button>
+            <button type="button" class="tab" data-tab="optimizer" onclick="switchTab('optimizer')">Optimizer</button>
             <button type="button" class="tab" data-tab="program" onclick="switchTab('program')">Program</button>
             <span class="tab-sep" aria-hidden="true"></span>
             <button type="button" class="tab" data-tab="info" onclick="switchTab('info')" title="Info"><span class="tab-label">Info</span><span class="tab-icon" aria-hidden="true">ⓘ</span></button>
@@ -156,6 +157,12 @@
                     </div>
                 </div>
 
+                <!-- Optimizer: advice from the measurements, how the house behaves, and tests of a change -->
+                <div id="tab-optimizer" class="tab-content">
+                    <div class="filters"><div class="tabs" role="group" aria-label="Part" id="opt-parts"></div><span id="opt-period" class="range-text"></span></div>
+                    <div id="opt-body"></div>
+                </div>
+
                 <!-- Program: the preset temperatures and the week program, changed as on the Toon itself -->
                 <div id="tab-program" class="tab-content">
                     <div id="program-body"></div>
@@ -187,7 +194,7 @@
                             <p class="panel-sub" style="margin-top:8px">A copy of all recorded values. Your options and passwords aren't in it.</p>
                             <div class="danger-zone">
                                 <div class="section-title">Danger zone</div>
-                                <p class="panel-sub">Deletes every recorded value, the hourly history and the list of connection outages, including those of your external sensors. Your options are not touched. The app fetches the Toon's own history again, and records from now. Download a backup first if you may want the data back.</p>
+                                <p class="panel-sub">Deletes every recorded value, the hourly history and the list of connection outages, including those of your external sensors, and your Optimizer tests. Your options are not touched. The app fetches the Toon's own history again, and records from now. Download a backup first if you may want the data back.</p>
                                 <button type="button" class="btn btn-danger" onclick="deleteAllData()">Delete all recorded data</button>
                             </div>
                         </div></div>
@@ -218,6 +225,7 @@
     <script src="static/schematic.js?v=__VERSION__"></script>
     <script src="static/dashboard.js?v=__VERSION__"></script>
     <script src="static/stats.js?v=__VERSION__"></script>
+    <script src="static/optimizer.js?v=__VERSION__"></script>
     <script src="static/program.js?v=__VERSION__"></script>
     <script src="static/info.js?v=__VERSION__"></script>
     <script src="static/main.js?v=__VERSION__"></script>
