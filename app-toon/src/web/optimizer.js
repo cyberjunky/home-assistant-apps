@@ -3,10 +3,11 @@
 
 const OPT_PARTS = [{key: 'advice', label: 'Advice'}, {key: 'house', label: 'Your house'}, {key: 'tests', label: 'Tests'}];
 const TEST_NAMES = {
-    sleep: 'Sleep an hour earlier', comfort: 'Comfort half a degree lower', water: 'Cooler heating water',
-    water50: 'Heating water at 50 °C', night: 'Night a degree lower', left_on: 'No warm nights', keep_hot: 'Hot water not kept ready',
-    mild: 'No heating in mild weather', other: '',
+    sleep: 'Sleep earlier', comfort: 'Comfort lower', water: 'Cooler heating water', water50: 'Heating water to 50 °C',
+    night: 'Night temperature lower', left_on: 'Heating down every night', keep_hot: 'Hot water not kept ready',
+    mild: 'Heating off in mild weather', other: 'Something else',
 };
+const testName = kinds => kinds.filter(k => k !== 'other').map(k => TEST_NAMES[k]).join(' + ');
 const opt = {part: 'advice', report: null, tests: null, draft: null, fresh: new Set(), loaded: 0};
 const optEl = id => document.getElementById(id);
 const optDays = n => `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -137,8 +138,12 @@ const WATCH_NAMES = {
 
 const OPT_BUTTONS = {program: 'Open Program', boiler: 'How to do this', test: 'Test this'};
 
+const runningTest = () => (opt.tests || []).find(t => !t.end_day);
+const isTested = (test, kind) => Boolean(test) && (test.kinds.includes(kind) || (kind === 'water' && test.kinds.includes('water50')));
+
 function adviceHtml(a) {
     const words = adviceText(a);
+    const running = runningTest(), tested = isTested(running, a.kind);
     const small = [`${num(a.m3_week, 2)} m³ a week`, `${optPercent(a.share)} of your gas`];
     let big = `${num(a.m3_week, 2)} m³`;
     if (!missing(a.euro_year)) {
@@ -150,9 +155,11 @@ function adviceHtml(a) {
     } else {
         small[0] = missing(a.m3_year) ? 'a week' : `a week, ${num(a.m3_year)} m³ a year`;
     }
-    const buttons = words.buttons.map((b, i) => `<button type="button" class="btn${i ? '' : ' btn-primary'}" data-do="${b}" data-kind="${a.kind}" data-to="${a.to || ''}">${OPT_BUTTONS[b]}</button>`).join('');
+    // One test at a time: while one runs, the others can't be started
+    const buttons = words.buttons.filter(b => b !== 'test' || !running).map((b, i) => `<button type="button" class="btn${i ? '' : ' btn-primary'}" data-do="${b}" data-kind="${a.kind}" data-to="${a.to || ''}">${OPT_BUTTONS[b]}</button>`).join('')
+        + (tested ? '<button type="button" class="btn" data-do="see">See the test</button>' : '');
     return `<div class="advice"><div class="advice-gain"><b>${big}</b>${small.map(s => `<span>${s}</span>`).join('')}</div>
-        <div><h3>${words.title}${opt.fresh.has(a.kind) ? ' <span class="badge">new</span>' : ''}</h3><p>${words.text}</p><div class="detail-actions">${buttons}</div></div></div>`;
+        <div><h3>${words.title}${opt.fresh.has(a.kind) ? ' <span class="badge">new</span>' : ''}${tested ? ` <span class="badge ok">testing since ${fmtIsoDate(running.day)}</span>` : ''}</h3><p>${words.text}</p><div class="detail-actions">${buttons}</div></div></div>`;
 }
 
 function checkText(c) {
@@ -165,6 +172,11 @@ function checkText(c) {
     case 'short_burns': return [c.ok ? 'Few short burns' : 'Many short burns', `${c.short} of ${c.of} took less than 10 minutes.${missing(c.lowest_power) || c.ok ? '' : ` While keeping warm the burner ran at its lowest power ${optPercent(c.lowest_power)} of the time.`}`];
     default: return [c.ok ? 'Water pressure is good' : c.lowest < PRESSURE_LOW ? 'Water pressure is low' : 'Water pressure is a little low', `Lowest ${num(c.lowest, 2)} bar in the last week.${c.ok ? '' : ' Check what your boiler’s manual asks for.'}`];
     }
+}
+
+function runningNote() {
+    const running = runningTest();
+    return running ? optNote(`A test is running: <b>${escapeHtml(running.name)}</b>, since ${fmtIsoDate(running.day)}. Leave other settings as they are until it ends: a change halfway counts in its result.`) : '';
 }
 
 function renderAdvice(r) {
@@ -180,7 +192,7 @@ function renderAdvice(r) {
             ${tile(w ? `Warming up to ${num(w.to, 1)} °C` : 'Warming up', w ? withUnit(w.shortest === w.longest ? num(w.shortest) : `${num(w.shortest)}–${num(w.longest)}`, 'min') : '–', w ? `from about ${num(w.from, 1)} °C, ${w.count}×` : 'not measured yet')}
             ${tile('First hour of the night', hours.length ? withUnit(num(hours.reduce((a, b) => a + b, 0) / hours.length, 1), '°C') : '–', hours.length ? `average of ${hours.length} evenings` : 'no evening measured yet')}
         </div>
-        ${optNote(optMissing(r))}
+        ${optNote(optMissing(r))}${runningNote()}
         <div class="opt-two">
             <div class="panel"><div class="panel-body">
                 <div class="chart-title"><span>Worth changing</span><span class="hint">estimates · ${together}</span></div>
@@ -204,17 +216,19 @@ function renderAdvice(r) {
 
 async function adviceAction(what, kind, to) {
     if (what === 'program') return switchTab('program');
+    if (what === 'see') return openOptimizerPart('tests');
     if (what === 'boiler') {
+        const running = runningTest();
         const yes = await confirmDialog({
             title: `Heating water at ${to} °C`,
             message: `<ol class="opt-steps"><li>Look up in your boiler’s manual how to set the highest temperature of the <b>heating</b> water, and write down what it is now.</li>
                 <li>Set it to ${escapeHtml(to)} °C.</li><li>Leave the <b>hot water</b> for taps and shower at 60 °C or higher. That is a separate setting, and it keeps legionella away.</li>
-                <li>Start a test here, to see what it does. Is the house no longer warm enough on a cold day? Then set it back.</li></ol>`,
-            confirmLabel: 'Start a test',
+                <li>${running ? '' : 'Start a test here, to see what it does. '}Is the house no longer warm enough on a cold day? Then set it back.</li></ol>`,
+            confirmLabel: running ? 'Close' : 'Start a test',
         });
-        if (!yes) return;
+        if (!yes || running) return;
     }
-    opt.draft = {kind, name: kind === 'water' ? `Heating water at ${to} °C` : TEST_NAMES[kind]};
+    opt.draft = {kinds: [kind]};
     openOptimizerPart('tests');
 }
 
@@ -281,7 +295,7 @@ function heatPumpHtml(p) {
                 : 'There was no day of 3 °C or colder in the last four weeks.';
     }
     return `<p>${stateLabel(...states[p.state])}</p><p class="opt-text">A heat pump works best with heating water of 50 °C or less. The question is whether that keeps your house warm in cold weather. ${text}</p>
-        ${p.state === 'unknown' ? '<p class="opt-text">Set your boiler’s heating water to 50 °C for a cold week, and this fills in by itself.</p><button type="button" class="btn" data-do="test">Prepare the 50 °C test</button>' : ''}`;
+        ${p.state === 'unknown' ? `<p class="opt-text">Set your boiler’s heating water to 50 °C for a cold week, and this fills in by itself.</p>${runningTest() ? '' : '<button type="button" class="btn" data-do="test">Prepare the 50 °C test</button>'}` : ''}`;
 }
 
 function drawScatter(h) {
@@ -298,7 +312,12 @@ function drawScatter(h) {
             label.textContent = `${tickLabel(v)}°`;
             svg.appendChild(label);
         });
-        if (line) svg.appendChild(svgEl('line', {class: 'marker', x1: x(across.lo), x2: x(across.hi), y1: y(line(across.lo)), y2: y(line(across.hi))}));
+        if (line) {
+            // Warmer than this the house needs no gas: the line stops there instead of bending
+            const none = h.line.room + h.line.base / h.line.per_degree;
+            const to = Math.max(across.lo, Math.min(across.hi, none));
+            svg.appendChild(svgEl('line', {class: 'marker', x1: x(across.lo), x2: x(to), y1: y(line(across.lo)), y2: y(line(to))}));
+        }
         h.days.forEach(d => {
             const dot = svgEl('circle', {class: 'opt-dot', cx: x(d.outside), cy: y(d.gas), r: h.days.length > 60 ? 3.5 : 5, tabindex: 0});
             const tip = () => {
@@ -335,13 +354,27 @@ function renderTests() {
         ${running ? testHtml(running) : testFormHtml()}
         ${opt.tests.filter(t => t.end_day).map(testHtml).join('')}`;
     if (!running) {
-        const kind = optEl('opt-kind'), name = optEl('opt-name');
-        kind.addEventListener('change', () => { name.value = TEST_NAMES[kind.value]; });
+        const name = optEl('opt-name'), boxes = [...optEl('opt-form').querySelectorAll('[name=kind]')];
+        const chosen = () => boxes.filter(b => b.checked).map(b => b.value);
+        // The name follows the choices until someone writes their own
+        let own = false;
+        name.addEventListener('input', () => { own = name.value.trim() !== ''; });
+        const follow = () => {
+            if (!own) name.value = testName(chosen());
+            optEl('opt-sum').innerHTML = expectedSum(chosen());
+        };
+        boxes.forEach(box => box.addEventListener('change', () => {
+            // One new temperature for the heating water
+            const twin = {water: 'water50', water50: 'water'}[box.value];
+            if (box.checked && twin) boxes.find(b => b.value === twin).checked = false;
+            follow();
+        }));
+        follow();
         optEl('opt-form').addEventListener('submit', (e) => {
             e.preventDefault();
-            changeTests({action: 'start', kind: kind.value, name: name.value, day: optEl('opt-day').value});
+            if (!chosen().length) return toast('Choose what you change');
+            changeTests({action: 'start', kinds: chosen(), name: name.value, day: optEl('opt-day').value});
         });
-        if (opt.draft) name.focus();
     }
     optEl('opt-body').querySelectorAll('[data-end]').forEach(b => b.addEventListener('click', () => changeTests({action: 'end', id: Number(b.dataset.id), outcome: b.dataset.end})));
     optEl('opt-body').querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', async () => {
@@ -350,6 +383,26 @@ function renderTests() {
             changeTests({action: 'delete', id: test.id});
         }
     }));
+}
+
+const adviceFor = kind => ((opt.report && opt.report.advice) || []).find(a => a.kind === kind);
+
+// What the chosen changes should save together. Only a sum: they overlap a little
+function expectedSum(kinds) {
+    const known = kinds.map(adviceFor).filter(Boolean);
+    if (!known.length) return '';
+    const total = key => known.reduce((all, a) => all + a[key], 0);
+    const euro = known.every(a => !missing(a.euro_week)) ? `, ${fmtEuro(total('euro_week'))}` : '';
+    return `Calculated to save${known.length > 1 ? ' together' : ''}: about ${optPercent(total('share'))}, ${num(total('m3_week'), 2)} m³${euro} a week.`;
+}
+
+function expectedHtml(t) {
+    const known = t.kinds.filter(k => !missing(t.expected[k]));
+    if (!known.length) return t.kinds.length > 1 ? `<div class="section-title opt-gap">Changes</div>${t.kinds.map(k => infoRow(TEST_NAMES[k], '')).join('')}` : '';
+    const total = known.reduce((all, k) => all + t.expected[k], 0);
+    return `<div class="section-title opt-gap">Calculated beforehand, not measured</div>
+        ${t.kinds.map(k => infoRow(TEST_NAMES[k], missing(t.expected[k]) ? 'not known' : `about ${optPercent(t.expected[k])} less gas`)).join('')}
+        ${known.length > 1 ? infoRow('Together', `about ${optPercent(total)} less gas`) : ''}`;
 }
 
 async function changeTests(body) {
@@ -367,14 +420,18 @@ async function changeTests(body) {
 }
 
 function testFormHtml() {
-    const draft = opt.draft || {kind: 'sleep', name: TEST_NAMES.sleep};
-    const labels = {sleep: 'Sleep earlier', comfort: 'Comfort lower', water: 'Cooler heating water', water50: 'Heating water to 50 °C', night: 'Night temperature lower', left_on: 'Heating down every night', keep_hot: 'Hot water not kept ready', mild: 'Heating off in mild weather', other: 'Something else'};
+    const draft = opt.draft || {kinds: []};
+    const choice = ([kind, label]) => {
+        const a = adviceFor(kind);
+        return `<label class="opt-choice"><input type="checkbox" name="kind" value="${kind}"${draft.kinds.includes(kind) ? ' checked' : ''}><span>${label}${a && a.to ? ` <b>to ${num(a.to, kind === 'water' ? 0 : 1)} °C</b>` : ''}</span><small>${a ? `about ${optPercent(a.share)}` : ''}</small></label>`;
+    };
     return `<div class="panel"><div class="panel-body">
         <div class="chart-title"><span>Start a test</span></div>
-        <p class="opt-text">Change one thing, and nothing else, for about three weeks. The app compares your gas with the three weeks before, corrected for the weather. Starting a test changes nothing on the Toon or the boiler: you do that yourself.</p>
+        <p class="opt-text">Make one or more changes, and nothing else, for about three weeks. The app compares your gas with the three weeks before, corrected for the weather. Starting a test changes nothing on the Toon or the boiler: you do that yourself. With several changes you get one result, for all of them together: one gas meter can’t tell them apart.</p>
         <form id="opt-form" class="opt-form">
-            <div class="form-field"><label for="opt-kind">What you change</label><select class="select input" id="opt-kind">${Object.entries(labels).map(([k, l]) => `<option value="${k}"${k === draft.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-            <div class="form-field"><label for="opt-name">Name</label><input class="input" id="opt-name" maxlength="80" required autocomplete="off" value="${escapeHtml(draft.name)}"></div>
+            <fieldset class="opt-choices"><legend>What you change</legend>${Object.entries(TEST_NAMES).map(choice).join('')}</fieldset>
+            <p class="opt-sum" id="opt-sum" aria-live="polite"></p>
+            <div class="form-field"><label for="opt-name">Name</label><input class="input" id="opt-name" maxlength="160" required autocomplete="off"></div>
             <div class="form-field"><label for="opt-day">Changed on</label><input class="input" id="opt-day" type="date" required value="${todayIso()}" min="${shiftDate(todayIso(), -60)}" max="${todayIso()}"></div>
             <button type="submit" class="btn btn-primary">Start the test</button>
         </form>
@@ -407,7 +464,8 @@ function testHtml(t) {
         <div class="opt-half"><div>
             ${g ? `<p class="panel-sub">Gas a day in the same weather · ${optDays(g.before_days)} before, ${optDays(g.after_days)} after</p>${bar('Before', g.expected_day, '')}${bar('After', g.used_day, g.used_day <= g.expected_day ? 'ok' : 'warn')}` : ''}
             ${testVerdict(r)}
-            <div class="detail-actions">${t.end_day ? `<button type="button" class="btn" data-delete="${t.id}">Delete</button>`
+            ${expectedHtml(t)}
+            <div class="detail-actions opt-gap">${t.end_day ? `<button type="button" class="btn" data-delete="${t.id}">Delete</button>`
         : `<button type="button" class="btn btn-primary" data-end="kept" data-id="${t.id}">End, I keep it</button><button type="button" class="btn" data-end="reverted" data-id="${t.id}">End, I put it back</button><button type="button" class="btn" data-delete="${t.id}">Delete</button>`}</div>
         </div><div>
             <div class="section-title">What else changed</div>

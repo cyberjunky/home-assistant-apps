@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS tests (
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL, end_day TEXT,
     outcome TEXT, result TEXT
 );
+CREATE TABLE IF NOT EXISTS test_expected (
+    test_id INTEGER NOT NULL, kind TEXT NOT NULL, share REAL NOT NULL, PRIMARY KEY (test_id, kind)
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS samples_ts ON samples (ts);
 """
 HOUR = 3600
@@ -215,7 +218,7 @@ class Database:
             "hourly": self._db.execute("SELECT COUNT(*) FROM hourly").fetchone()[0],
             "outages": self._db.execute("SELECT COUNT(*) FROM outages").fetchone()[0],
         }
-        for table in ("samples", "hourly", "outages", "import_progress", "tests"):
+        for table in ("samples", "hourly", "outages", "import_progress", "tests", "test_expected"):
             self._db.execute(f"DELETE FROM {table}")
         self._db.commit()
         self._db.execute("VACUUM")
@@ -262,13 +265,27 @@ class Database:
     # The Optimizer's tests: a change someone made, and what it did
 
     def tests(self) -> list[dict]:
-        """Newest first. result is JSON, kept when the test ended: its samples don't stay for good."""
+        """Newest first. A test has one or more changes, its kinds. expected is the share of the gas each was
+        calculated to save beforehand; result is JSON, kept when the test ended: its samples don't stay."""
         names = ("id", "kind", "name", "day", "end_day", "outcome", "result")
         rows = self._db.execute(f"SELECT {', '.join(names)} FROM tests ORDER BY day DESC, id DESC").fetchall()
-        return [dict(zip(names, row, strict=True)) for row in rows]
+        tests = [dict(zip(names, row, strict=True)) for row in rows]
+        for test in tests:
+            test["kinds"] = test.pop("kind").split(",")
+            test["expected"] = dict(
+                self._db.execute("SELECT kind, share FROM test_expected WHERE test_id = ?", (test["id"],))
+            )
+        return tests
 
-    def add_test(self, kind: str, name: str, day: str) -> None:
-        self._db.execute("INSERT INTO tests (kind, name, day) VALUES (?, ?, ?)", (kind, name, day))
+    def add_test(self, kinds: list[str], name: str, day: str, expected: dict[str, float]) -> None:
+        added = self._db.execute(
+            "INSERT INTO tests (kind, name, day) VALUES (?, ?, ?)", (",".join(kinds), name, day)
+        ).lastrowid
+        # An id can be used again after a delete
+        self._db.execute("DELETE FROM test_expected WHERE test_id = ?", (added,))
+        self._db.executemany(
+            "INSERT INTO test_expected VALUES (?, ?, ?)", [(added, kind, share) for kind, share in expected.items()]
+        )
         self._db.commit()
 
     def end_test(self, test_id: int, end_day: str, outcome: str, result: str) -> None:
@@ -280,6 +297,7 @@ class Database:
 
     def delete_test(self, test_id: int) -> None:
         self._db.execute("DELETE FROM tests WHERE id = ?", (test_id,))
+        self._db.execute("DELETE FROM test_expected WHERE test_id = ?", (test_id,))
         self._db.commit()
 
     # History import

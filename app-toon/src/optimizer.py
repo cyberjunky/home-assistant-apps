@@ -72,6 +72,8 @@ TEST_DAYS = 21
 TEST_MIN_DAYS = 7
 TEST_KINDS = ("sleep", "comfort", "water", "water50", "night", "left_on", "keep_hot", "mild", "other")
 OUTCOMES = ("kept", "reverted")
+# Of a change made longer ago the advice, and so what it was expected to save, may be gone already
+EXPECTED_DAYS = 2
 STATE_AGE = 1800
 SLOW_AGE = 2 * HOUR
 
@@ -918,8 +920,11 @@ class Optimizer:
 
 def parse_test(body: object, today: date) -> dict:
     """A new test as the page sends it. Raises ValueError with what is wrong with it."""
-    if not isinstance(body, dict) or body.get("kind") not in TEST_KINDS:
+    kinds = body.get("kinds") if isinstance(body, dict) else None
+    if not isinstance(kinds, list) or not kinds or any(kind not in TEST_KINDS for kind in kinds):
         raise ValueError("Choose what you changed")
+    if "water" in kinds and "water50" in kinds:
+        raise ValueError("The heating water can have only one new temperature")
     name = body.get("name")
     if not isinstance(name, str) or not name.strip():
         raise ValueError("Give the test a name")
@@ -929,7 +934,7 @@ def parse_test(body: object, today: date) -> dict:
         raise ValueError("Give the day of the change as a date") from e
     if day > today or day < today - timedelta(days=60):
         raise ValueError("The day of the change must be within the past 60 days")
-    return {"kind": body["kind"], "name": name.strip()[:80], "day": day.isoformat()}
+    return {"kinds": [kind for kind in TEST_KINDS if kind in kinds], "name": name.strip()[:160], "day": day.isoformat()}
 
 
 def load_result(text: str | None) -> dict | None:

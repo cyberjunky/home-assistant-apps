@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.2
+
+**After updating:** nothing to do. A test that is already running goes on.
+
+- **Several changes in one test:** tick one change or more. You get one measured result for all of them together, because one gas meter can't tell them apart. Next to it is what the app calculated beforehand for each change.
+- **A running test shows in the advice:** what you are testing is marked, with a button to the test. The other **Test this** buttons are away until it ends, because only one test can run at a time.
+- **Your house:** the line in "Gas against the outside temperature" could be drawn too high, above most of the dots. The numbers were right.
+- Screenshots of the Optimizer in the README.
+
 ## 0.6.1
 
 **After updating:** nothing to do. The savings in the Optimizer change, most of them upwards.
