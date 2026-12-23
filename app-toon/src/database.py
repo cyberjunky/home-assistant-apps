@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS import_progress (
     logger TEXT NOT NULL, rra TEXT NOT NULL, next_ts INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (logger, rra)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS tests (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL, end_day TEXT,
+    outcome TEXT, result TEXT
+);
 CREATE INDEX IF NOT EXISTS samples_ts ON samples (ts);
 """
 HOUR = 3600
@@ -211,7 +215,7 @@ class Database:
             "hourly": self._db.execute("SELECT COUNT(*) FROM hourly").fetchone()[0],
             "outages": self._db.execute("SELECT COUNT(*) FROM outages").fetchone()[0],
         }
-        for table in ("samples", "hourly", "outages", "import_progress"):
+        for table in ("samples", "hourly", "outages", "import_progress", "tests"):
             self._db.execute(f"DELETE FROM {table}")
         self._db.commit()
         self._db.execute("VACUUM")
@@ -254,6 +258,29 @@ class Database:
         ).fetchall()
         names = ("start_ts", "end_ts", "kind", "reason", "toon_uptime", "memory_free", "memory_gui")
         return [dict(zip(names, row, strict=True)) for row in rows]
+
+    # The Optimizer's tests: a change someone made, and what it did
+
+    def tests(self) -> list[dict]:
+        """Newest first. result is JSON, kept when the test ended: its samples don't stay for good."""
+        names = ("id", "kind", "name", "day", "end_day", "outcome", "result")
+        rows = self._db.execute(f"SELECT {', '.join(names)} FROM tests ORDER BY day DESC, id DESC").fetchall()
+        return [dict(zip(names, row, strict=True)) for row in rows]
+
+    def add_test(self, kind: str, name: str, day: str) -> None:
+        self._db.execute("INSERT INTO tests (kind, name, day) VALUES (?, ?, ?)", (kind, name, day))
+        self._db.commit()
+
+    def end_test(self, test_id: int, end_day: str, outcome: str, result: str) -> None:
+        self._db.execute(
+            "UPDATE tests SET end_day = ?, outcome = ?, result = ? WHERE id = ? AND end_day IS NULL",
+            (end_day, outcome, result, test_id),
+        )
+        self._db.commit()
+
+    def delete_test(self, test_id: int) -> None:
+        self._db.execute("DELETE FROM tests WHERE id = ?", (test_id,))
+        self._db.commit()
 
     # History import
 

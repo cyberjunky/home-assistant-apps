@@ -76,6 +76,8 @@ Both are shown exactly as the Toon gives them. 255 also appears while nothing is
 
 Burner starts, burner time and the temperatures while heating are worked out from what the app records, so they start at the first day it runs this version. A day with little data shows little. Use is worked out from meter readings: a meter reading that drops (a replaced or reset meter) and a gap of more than 3 days give no value for that interval, rather than one big jump. "Last top-up seen" is an estimate from the day's lowest pressure over several days.
 
+**Optimizer** says what your measurements mean and what you could change. See [Optimizer](#optimizer).
+
 **Info** shows the Toon's own health with its charts, the connection history, and the app's configuration without passwords. Change the configuration in the app's page in Home Assistant.
 
 The **Connection history** table shows each time the Toon could not be reached:
@@ -133,6 +135,43 @@ They are read once a minute and stored like the Toon's own values: every reading
 **Heat, estimated** is not measured. It assumes a typical condensing boiler: about 97% of that energy at a return temperature of 30 °C or lower, down to about 88% at 55 °C or higher. It doesn't know your boiler, or how much went to hot water. Return temperatures are only recorded from version 0.2.0 on, so over a longer period the estimate applies recent temperatures to older gas use.
 
 Measuring the heat itself takes the water's flow as well as its temperatures: heat is flow times the difference between supply and return. Sensors on the pipes give you the temperatures, which the Toon already reports for the boiler, but not the flow. For a real figure you need a flow meter or a heat meter.
+
+## Optimizer
+
+The Optimizer looks at the last four weeks and gives advice. It never changes anything by itself, and the app can't set your boiler: you do that on the boiler.
+
+It needs the outside temperature: set `outside_temperature` to a sensor in Home Assistant. Without it only the advice about the boiler's water can appear. With a gas price in [`prices`](#prices) you see the savings in euro as well as in m³. An amount per year needs a whole year of gas readings.
+
+### Advice
+
+Each piece of advice appears only when your measurements call for it, and goes away when there is nothing left to gain. While the page is open it looks again every ten minutes. Advice that wasn't there on your last visit is marked **new**.
+
+| Looks for | How the saving is worked out |
+|---|---|
+| Starting Sleep earlier | How far the room cools at night, moved forward by one hour |
+| A lower Comfort temperature | Half a degree during the hours at that temperature |
+| Cooler heating water | How many degrees cooler the return would be, and what a condensing boiler typically gains from that. It goes in steps: after 60 °C comes 55, then 50. Not advised when the room doesn't always reach its temperature |
+| A lower night temperature | One degree, during the hours the heating kept the room at its night temperature |
+| Nights the heating stayed on | How much warmer the room was than on your other nights |
+| Tap water kept hot | The gas of short burns for hot water between 1:00 and 5:00, taken over a whole day |
+| Heating in mild weather | The gas burned for heating while it was 16 °C or warmer outside |
+
+The savings are estimates. The boiler's efficiency isn't measured: that would take a heat meter. Savings that overlap can't be added up exactly, so the total is rough as well.
+
+**Checked** shows what is fine and what to watch: the return temperature, the difference between supply and return, whether the room reaches its temperature, failed burner starts, short burns and water pressure.
+
+### Your house
+
+- **Gas against the outside temperature:** one dot per day, from 7:00 to 7:00, with the line your house normally follows.
+- **Cooling in the evening:** the room in the first three hours after the temperature is set lower.
+- **On a cold day:** the gas and the heat your house needs at 0 and −10 °C. The colder the days that were measured, the better this gets.
+- **Ready for a heat pump?** Whether heating water of 50 °C keeps the house warm. It needs at least three days of 3 °C or colder with the boiler's water at 50 °C.
+
+### Tests
+
+A test shows whether a change really helped. Change one thing, start the test with the day you changed it, and leave it for about three weeks. The app compares your gas with the three weeks before, for the same weather, and says whether the difference is more than what your days normally differ. At least seven heating days before and after are needed.
+
+When you end a test, say whether you keep the change or put it back. The result is saved; the day of the change itself doesn't count. **Delete all recorded data** on the Info page deletes the tests too.
 
 ## Prices
 

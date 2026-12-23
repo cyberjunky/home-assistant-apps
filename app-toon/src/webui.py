@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import tempfile
@@ -21,6 +22,7 @@ from .history import ARCHIVES
 from .metrics import METRIC_BY_KEY, METRICS
 from .monitor import ToonMonitor, ToonNotConnected
 from .mqtt import MqttPublisher
+from .optimizer import OUTCOMES, Optimizer, load_result, parse_test
 from .stats import BUCKETS, Stats, buckets_csv
 
 logger = logging.getLogger(__name__)
@@ -80,6 +82,7 @@ class WebUI:
             stale.unlink(missing_ok=True)
         extra = tuple(sorted(external.keys)) if external else ()
         self.stats = Stats(database.path, monitor.config.gas_kwh_per_m3, extra, monitor.config.prices)
+        self.optimizer = Optimizer(self.stats)
         # The last "Fetch missing history" on request: running, or what it gave
         self.fill: dict = {}
         self._fill_task: asyncio.Task | None = None
@@ -92,6 +95,9 @@ class WebUI:
         self.app.router.add_get("/api/today", self._today)
         self.app.router.add_get("/api/stats", self._stats)
         self.app.router.add_get("/api/gas-hours", self._gas_hours)
+        self.app.router.add_get("/api/optimizer", self._optimizer)
+        self.app.router.add_get("/api/tests", self._tests)
+        self.app.router.add_post("/api/tests", self._change_tests)
         self.app.router.add_post("/api/control", self._control)
         self.app.router.add_get("/api/program", self._program)
         self.app.router.add_post("/api/program", self._save_program)
@@ -170,6 +176,59 @@ class WebUI:
         except ValueError as e:
             raise web.HTTPBadRequest(text="hours, start and end must be numbers") from e
         return web.json_response(self.database.history(metrics, start, end))
+
+    async def _optimizer(self, request: web.Request) -> web.Response:
+        self.database.flush()
+        return web.json_response(await asyncio.to_thread(self.optimizer.report))
+
+    def _all_tests(self) -> list[dict]:
+        return [{**test, "result": load_result(test["result"])} for test in self.database.tests()]
+
+    async def _tests(self, request: web.Request) -> web.Response:
+        self.database.flush()
+        tests = self._all_tests()
+        for test in tests:
+            test["result"] = await asyncio.to_thread(self.optimizer.test_result, test, tests)
+        return web.json_response({"tests": tests})
+
+    async def _change_tests(self, request: web.Request) -> web.Response:
+        """Start, end or delete a test. That only writes in the app's own database, never to the Toon."""
+        if os.environ.get("SUPERVISOR_TOKEN") and request.remote != INGRESS_ADDRESS:
+            return web.json_response({"error": "Use the sidebar"}, status=403)
+        if request.content_type != "application/json":
+            return web.json_response({"error": "Send JSON"}, status=415)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        body = body if isinstance(body, dict) else {}
+        tests = self._all_tests()
+        running = next((test for test in tests if not test["end_day"]), None)
+        today = date.today()
+        if body.get("action") == "start":
+            if running:
+                return web.json_response({"error": "Another test is still running: end that one first"}, status=409)
+            try:
+                test = parse_test(body, today)
+            except ValueError as e:
+                return web.json_response({"error": str(e)}, status=400)
+            if any(test["day"] < (other["end_day"] or "") for other in tests):
+                return web.json_response({"error": "Another test was still running on that day"}, status=400)
+            self.database.add_test(**test)
+        elif body.get("action") == "end":
+            if not running or running["id"] != body.get("id") or body.get("outcome") not in OUTCOMES:
+                return web.json_response({"error": "That test isn't running"}, status=400)
+            self.database.flush()
+            result = await asyncio.to_thread(self.optimizer.test_result, running, tests)
+            self.database.end_test(running["id"], today.isoformat(), body["outcome"], json.dumps(result))
+        elif body.get("action") == "delete":
+            if not any(test["id"] == body.get("id") for test in tests):
+                return web.json_response({"error": "That test doesn't exist"}, status=404)
+            self.database.delete_test(body["id"])
+        else:
+            return web.json_response({"error": "Unknown action"}, status=400)
+        self.optimizer.clear_cache()
+        return web.json_response({"ok": True})
 
     async def _control(self, request: web.Request) -> web.Response:
         """Change the thermostat, from the Dashboard's controls."""
@@ -251,6 +310,7 @@ class WebUI:
             values = await self.monitor.fill_missing()
             self.fill = {"running": False, "started": started, "ended": int(time.time()), "values": values}
             self.stats.clear_cache()
+            self.optimizer.clear_cache()
         except (ToonNotConnected, RuntimeError, OSError, TimeoutError, asyncssh.Error, BoxTalkError, ValueError) as e:
             logger.warning(f"Fetching missing history failed: {e!r}")
             self.fill = {"running": False, "started": started, "ended": int(time.time()), "error": str(e)}
@@ -276,6 +336,7 @@ class WebUI:
         self.database.flush()
         removed = self.database.wipe()
         self.stats.clear_cache()
+        self.optimizer.clear_cache()
         self.monitor.after_wipe()
         logger.warning(f"All recorded data was deleted: {removed}")
         return web.json_response({"ok": True, "removed": removed})
