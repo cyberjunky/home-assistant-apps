@@ -273,7 +273,7 @@ rpcauth=homeassistant:...paste the line for homeassistant...
 
 # The app's user may only call read-only methods
 rpcwhitelistdefault=0
-rpcwhitelist=homeassistant:getblockchaininfo,getmempoolinfo,getnetworkinfo,getpeerinfo,getnettotals,uptime,getmininginfo,getindexinfo,getchaintxstats,getblockstats,getblockhash,getblockheader,getbestblockhash,getblockcount,estimatesmartfee,getmemoryinfo,getdeploymentinfo,getrawmempool,getchaintips
+rpcwhitelist=homeassistant:getblockchaininfo,getmempoolinfo,getnetworkinfo,getpeerinfo,getnettotals,uptime,getmininginfo,getindexinfo,getchaintxstats,getblockstats,getblockhash,getblockheader,getbestblockhash,getblockcount,estimatesmartfee,getmemoryinfo,getdeploymentinfo,getrawmempool,getchaintips,getblock,getrawtransaction
 
 # ZMQ: raw feeds for LND on localhost
 zmqpubrawblock=tcp://127.0.0.1:28332
@@ -514,6 +514,26 @@ curl -sk -H "Grpc-Metadata-macaroon: MACAROON_HEX" https://192.168.1.50:8080/v1/
 Both must answer with JSON. A whitelisted user calling another method, such as `stop`, gets HTTP 403.
 
 In the Bitcoin Node app these go in its configuration: the RPC address, user and password under `bitcoin`, the LND address, macaroon and certificate under `lightning`. The certificate may be pasted on one line.
+
+### Let the Explorer read blocks
+
+The app's Explorer page needs `getblock` and `getrawtransaction`. A node set up with an earlier version of this guide doesn't allow them yet. On the node, open the configuration:
+
+```bash
+sudo -u bitcoin nano /data/bitcoin/bitcoin.conf
+```
+
+Add this to the end of the line that starts with `rpcwhitelist=homeassistant:`, without a space:
+
+```ini
+,getblock,getrawtransaction
+```
+
+Then restart Bitcoin Core, which reads the file only when it starts:
+
+```bash
+sudo systemctl restart bitcoind
+```
 
 ## Phone wallet (Zeus)
 

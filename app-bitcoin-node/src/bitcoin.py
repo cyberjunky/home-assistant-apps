@@ -11,11 +11,14 @@ import base64
 import json
 import logging
 import math
+import re
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 
 import aiohttp
 
+from . import explorer
 from .config import Config
 from .database import BLOCKS_KEPT, Database
 
@@ -59,6 +62,17 @@ MISSES_ALLOWED = 2
 
 class RpcError(Exception):
     """Bitcoin Core can't be reached, or refused a request."""
+
+
+class NotFound(Exception):
+    """What the Explorer was asked for is not on this node, said in words for the page."""
+
+
+# Blocks the Explorer read last, kept so paging through one does not ask the node again
+EXPLORED_KEPT = 3
+# Inputs and outputs of one transaction that the page lists, at most
+TX_LINES_MAX = 500
+HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 def subsidy_at(height: int) -> float:
@@ -183,6 +197,61 @@ def peer_view(peer: dict) -> dict:
     }
 
 
+def tx_view(tx: dict, tip: int | None) -> dict:
+    """A transaction from getrawtransaction (verbosity 2) as the Explorer shows it. Amounts in BTC."""
+    parsed = explorer.read_tx_hex(tx["hex"]) if tx.get("hex") else None
+    inputs = []
+    for vin in tx.get("vin") or []:
+        prevout = vin.get("prevout") or {}
+        script = prevout.get("scriptPubKey") or {}
+        inputs.append(
+            {
+                "coinbase": "coinbase" in vin,
+                "txid": vin.get("txid"),
+                "vout": vin.get("vout"),
+                "value": prevout.get("value"),
+                "address": script.get("address", ""),
+                "type": script.get("type", ""),
+            }
+        )
+    outputs = []
+    for vout in tx.get("vout") or []:
+        script = vout.get("scriptPubKey") or {}
+        text = explorer.op_return_text(bytes.fromhex(script.get("hex", ""))) if script.get("type") == "nulldata" else ""
+        outputs.append(
+            {
+                "n": vout.get("n"),
+                "value": vout.get("value"),
+                "address": script.get("address", ""),
+                "type": script.get("type", ""),
+                "text": text,
+            }
+        )
+    confirmations = tx.get("confirmations") or 0
+    vsize = tx.get("vsize") or 0
+    fee = tx.get("fee")
+    return {
+        "txid": tx.get("txid"),
+        "size": tx.get("size"),
+        "vsize": vsize,
+        "weight": tx.get("weight"),
+        "version": tx.get("version"),
+        "locktime": tx.get("locktime"),
+        "block": tx.get("blockhash"),
+        "height": tip - confirmations + 1 if confirmations and tip is not None else None,
+        "confirmations": confirmations,
+        "time": tx.get("blocktime"),
+        "fee": fee,
+        "fee_rate": round(fee * 1e8 / vsize, 2) if fee is not None and vsize else None,
+        "value": round(sum(o["value"] or 0 for o in outputs), 8),
+        "input_count": len(inputs),
+        "output_count": len(outputs),
+        "inputs": inputs[:TX_LINES_MAX],
+        "outputs": outputs[:TX_LINES_MAX],
+        "texts": [t for t in explorer.tx_texts(parsed) if t["kind"] == "outputs"] if parsed else [],
+    }
+
+
 class BitcoinClient:
     """Bitcoin Core's state, kept current by run()."""
 
@@ -218,6 +287,7 @@ class BitcoinClient:
         self._misses = 0
         # Bitcoin Core does not tell when the sync began: the app remembers when it first saw it
         self.sync_started: float | None = database.state("sync_started")
+        self._explored: OrderedDict[str, dict] = OrderedDict()
 
     # ------------------------------------------------------------------ RPC
     async def _post(self, payload) -> tuple[int, object]:
@@ -451,6 +521,102 @@ class BitcoinClient:
             except RpcError:
                 break
             await asyncio.sleep(0.05)
+
+    # ------------------------------------------------------------------ the Explorer
+    def _need_link(self) -> None:
+        if not self.connected:
+            raise NotFound(f"Bitcoin Core does not answer{': ' + self.error if self.error else ''}")
+
+    async def explore(self, query: str, page: int = 0) -> dict:
+        """A block by its height or hash, or a transaction by its id. Empty: the newest block."""
+        self._need_link()
+        query = query.strip()
+        digits = re.sub(r"[\s,._']", "", query)
+        if not query:
+            block_hash = self.chain.get("bestblockhash")
+        elif digits.isdecimal() and not HEX64.match(query):
+            height = int(digits)
+            if self.height is None or height > self.height:
+                raise NotFound(f"There is no block {height:,} yet: this node is at block {self.height or 0:,}")
+            block_hash = await self.call("getblockhash", height)
+        elif HEX64.match(query):
+            block_hash = query.lower()
+            if await self._header(block_hash) is None:
+                return {"kind": "tx", "tx": await self.transaction(block_hash, None)}
+        else:
+            raise NotFound("Type a block height, a block hash or a transaction id")
+        return {"kind": "block", "block": await self._block_view(block_hash, page)}
+
+    async def _header(self, block_hash: str) -> dict | None:
+        try:
+            return await self.call("getblockheader", block_hash)
+        except RpcError as e:
+            if "not allowed" in str(e):
+                raise
+            return None
+
+    async def _block_view(self, block_hash: str, page: int) -> dict:
+        header = await self._header(block_hash)
+        if header is None:
+            raise NotFound("This node does not know that block")
+        block = self._explored.get(block_hash)
+        if block is None:
+            try:
+                raw = await self.call("getblock", block_hash, 0)
+            except RpcError as e:
+                if "not allowed" in str(e):
+                    raise
+                raise NotFound(f"The node has no copy of this block (a pruned node keeps only the newest): {e}") from e
+            block = await asyncio.to_thread(lambda: explorer.read_block(bytes.fromhex(raw)))
+            stats = await self._try("getblockstats", block_hash, ["totalfee", "subsidy", "feerate_percentiles"])
+            block["fees"] = (stats or {}).get("totalfee")
+            block["subsidy"] = (stats or {}).get("subsidy")
+            block["fee_median"] = ((stats or {}).get("feerate_percentiles") or [None] * 5)[2]
+            self._explored[block_hash] = block
+            while len(self._explored) > EXPLORED_KEPT:
+                self._explored.popitem(last=False)
+        self._explored.move_to_end(block_hash)
+        txs, page, pages = explorer.page_of(block["txs"], page)
+        fees, subsidy = block["fees"], block["subsidy"]
+        return {
+            **{k: v for k, v in block.items() if k not in ("txs", "fees", "subsidy")},
+            "height": header.get("height"),
+            "confirmations": header.get("confirmations"),
+            "prev": header.get("previousblockhash") or block["prev"],
+            "next": header.get("nextblockhash"),
+            "median_time": header.get("mediantime"),
+            "difficulty": header.get("difficulty"),
+            "version_hex": header.get("versionHex") or f"{block['version']:08x}",
+            "tx_count": len(block["txs"]),
+            "fees": None if fees is None else fees / 1e8,
+            "subsidy": None if subsidy is None else subsidy / 1e8,
+            "reward": None if fees is None or subsidy is None else (fees + subsidy) / 1e8,
+            "page": page,
+            "pages": pages,
+            "per_page": explorer.TXS_PER_PAGE,
+            "tx_page": txs,
+        }
+
+    async def transaction(self, txid: str, block_hash: str | None) -> dict:
+        """One transaction with what it spends and pays. Without its block only a mempool transaction,
+        or any with txindex on, can be found."""
+        self._need_link()
+        if not HEX64.match(txid) or (block_hash and not HEX64.match(block_hash)):
+            raise NotFound("A transaction id is 64 hex characters")
+        try:
+            tx = await self.call("getrawtransaction", txid.lower(), 2, *([block_hash.lower()] if block_hash else []))
+        except RpcError as e:
+            if "not allowed" in str(e):
+                raise
+            if block_hash:
+                raise NotFound(f"The node can't read this transaction from its block: {e}") from e
+            hint = (
+                ""
+                if self.txindex
+                else " Bitcoin Core finds a mined transaction by its id only with txindex=1, and this node has it off: open its block instead."
+            )
+            raise NotFound(f"No block or transaction with this id on this node.{hint}") from e
+        return await asyncio.to_thread(tx_view, tx, self.height)
 
     # ------------------------------------------------------------------ what the pages get
     @property

@@ -18,11 +18,14 @@ import itertools
 import json
 import math
 import random
+import struct
 import sys
 import time
 from pathlib import Path
 
 from aiohttp import web
+
+from tools import mock_chain
 
 RPC_USER, RPC_PASSWORD, TOR_PASSWORD = "homeassistant", "secret", "torpass"
 STEP = 300
@@ -81,6 +84,8 @@ class MockNode:
         self.started = now - 23 * 86400 - 5 * 3600
         self.clock = now
         self._init_history(now)
+        self.real = mock_chain.real_blocks()
+        self.raw_blocks: dict[int, bytes] = {}
         self._init_blocks(now)
         self._init_peers(now)
         self._init_lightning(now)
@@ -162,7 +167,7 @@ class MockNode:
         high = round(median * rng.uniform(6, 40))
         return {
             "height": height,
-            "blockhash": "0" * 20 + self.hexs(44),
+            "blockhash": mock_chain.block_hash(mock_chain.header_of(height, int(t))),
             "time": int(t),
             "txs": int(weight / 4_000_000 * rng.uniform(2300, 4600)),
             "total_size": int(weight / rng.uniform(2.1, 2.9)),
@@ -488,7 +493,11 @@ class MockNode:
             )
             return {"feerate": round(max(0.2, s["fee_next"] * factor) / 1e5, 8), "blocks": blocks}
         if method == "getblockstats":
-            block = self.blocks.get(int(params[0]))
+            # By height or by hash, as Bitcoin Core takes it
+            height = int(params[0]) if str(params[0]).isdigit() else self._height_of(params[0])
+            if height in self.real:
+                return {"height": height, "totalfee": 0, "subsidy": 50 * 100_000_000 >> (height // 210_000)}
+            block = self.blocks.get(height)
             if block is None:
                 raise KeyError("Target block height after current tip")
             return block
@@ -499,9 +508,23 @@ class MockNode:
         if method == "getindexinfo":
             return {"txindex": {"synced": True, "best_block_height": self.tip}}
         if method == "getblockhash":
-            return f"epoch{int(params[0])}"
+            height = int(params[0])
+            if height in self.real:
+                return mock_chain.block_hash(self.real[height])
+            if height in self.blocks:
+                return self.blocks[height]["blockhash"]
+            return f"epoch{height}"
         if method == "getblockheader":
-            return {"hash": params[0], "time": self.epoch_time}
+            height = self._height_of(params[0])
+            if height is None:
+                if not str(params[0]).startswith("epoch"):
+                    raise KeyError("Block not found")
+                return {"hash": params[0], "time": self.epoch_time}
+            return self._header(height)
+        if method == "getblock":
+            return self._raw_block(self._height_of(params[0])).hex()
+        if method == "getrawtransaction":
+            return self._transaction(params[0], params[2] if len(params) > 2 else None)
         if method == "getrawmempool":
             entries = {}
             for lo, hi, megabytes in self.histogram():
@@ -511,6 +534,71 @@ class MockNode:
                     entries[f"{lo}-{n}"] = {"vsize": int(size), "fees": {"base": size * rate / 1e8}}
             return entries
         raise KeyError("Method not found")
+
+    # ------------------------------------------------------------------ the Explorer's blocks
+    def _height_of(self, block_hash: str) -> int | None:
+        for height, raw in self.real.items():
+            if mock_chain.block_hash(raw) == block_hash:
+                return height
+        for height, block in self.blocks.items():
+            if block["blockhash"] == block_hash:
+                return height
+        return None
+
+    def _raw_block(self, height: int | None) -> bytes:
+        if height in self.real:
+            return self.real[height]
+        if height not in self.blocks:
+            raise KeyError("Block not available (pruned data)")
+        if height not in self.raw_blocks:
+            block = self.blocks[height]
+            self.raw_blocks[height] = mock_chain.made_up_block(height, block["time"], block["txs"])
+            for old in sorted(self.raw_blocks)[:-6]:
+                del self.raw_blocks[old]
+        return self.raw_blocks[height]
+
+    def _hash_at(self, height: int) -> str | None:
+        if height in self.real:
+            return mock_chain.block_hash(self.real[height])
+        return self.blocks[height]["blockhash"] if height in self.blocks else None
+
+    def _header(self, height: int) -> dict:
+        raw = (
+            self._raw_block(height)
+            if height in self.real
+            else mock_chain.header_of(height, self.blocks[height]["time"])
+        )
+        version, _, merkle, timestamp, bits, nonce = struct.unpack("<i32s32sIII", raw[:80])
+        answer = {
+            "hash": mock_chain.block_hash(raw),
+            "confirmations": self.tip - height + 1,
+            "height": height,
+            "version": version,
+            "versionHex": f"{version:08x}",
+            "merkleroot": merkle[::-1].hex(),
+            "time": timestamp,
+            "mediantime": timestamp - 3000,
+            "nonce": nonce,
+            "bits": f"{bits:08x}",
+            "difficulty": 1.0 if height < 32_256 else 1.4627e14 if height > 800_000 else 1_310_000.0,
+        }
+        for key, other in (("previousblockhash", height - 1), ("nextblockhash", height + 1)):
+            other_hash = self._hash_at(other)
+            if other_hash:
+                answer[key] = other_hash
+        return answer
+
+    def _transaction(self, txid: str, block_hash: str | None) -> dict:
+        heights = [self._height_of(block_hash)] if block_hash else [*self.real, *sorted(self.raw_blocks)]
+        for height in heights:
+            if height is None:
+                continue
+            raw = self._raw_block(height)
+            for tx, raw_tx in mock_chain.all_txs(raw):
+                if tx["txid"] == txid:
+                    timestamp = struct.unpack("<I", raw[68:72])[0]
+                    return mock_chain.verbose_tx(tx, raw_tx, mock_chain.block_hash(raw), height, self.tip, timestamp)
+        raise KeyError("No such mempool or blockchain transaction. Use gettransaction for wallet transactions.")
 
     # ------------------------------------------------------------------ LND's REST API
     def lnd(self, path: str, body: dict) -> dict:

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from .bitcoin import NotFound, RpcError
 from .config import APP_VERSION, DATA_DIR
 from .database import Database
 from .donate import DonatePrompt
@@ -42,6 +43,8 @@ class WebUI:
         self.app.router.add_get("/api/status", self._status)
         self.app.router.add_get("/api/history", self._history)
         self.app.router.add_get("/api/blocks", self._blocks)
+        self.app.router.add_get("/api/explore", self._explore)
+        self.app.router.add_get("/api/tx", self._tx)
         self.app.router.add_get("/api/peers", self._peers)
         self.app.router.add_get("/api/lightning", self._lightning)
         self.app.router.add_get("/api/tor", self._tor)
@@ -86,6 +89,27 @@ class WebUI:
 
     async def _blocks(self, request: web.Request) -> web.Response:
         return web.json_response({"blocks": self.node.bitcoin.blocks_view()})
+
+    async def _explore(self, request: web.Request) -> web.Response:
+        try:
+            page = int(request.query.get("page", "0"))
+        except ValueError:
+            page = 0
+        return await self._explorer_answer(self.node.bitcoin.explore(request.query.get("q", "")[:200], page))
+
+    async def _tx(self, request: web.Request) -> web.Response:
+        txid, block = request.query.get("txid", ""), request.query.get("block") or None
+        return await self._explorer_answer(self.node.bitcoin.transaction(txid, block), wrap="tx")
+
+    @staticmethod
+    async def _explorer_answer(work, wrap: str | None = None) -> web.Response:
+        try:
+            result = await work
+        except NotFound as e:
+            return web.json_response({"error": str(e)}, status=404)
+        except RpcError as e:
+            return web.json_response({"error": str(e)}, status=502)
+        return web.json_response({"kind": wrap, wrap: result} if wrap else result)
 
     async def _peers(self, request: web.Request) -> web.Response:
         return web.json_response({"peers": self.node.bitcoin.peers})

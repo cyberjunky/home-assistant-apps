@@ -203,7 +203,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', app
 // Views. Each page gives a function that draws it; it runs when the page
 // opens and again after every poll while the page is open
 // =====================================================================
-const TABS = ['overview', 'node', 'mempool', 'peers', 'lightning', 'tor', 'pool', 'info'];
+const TABS = ['overview', 'node', 'explorer', 'mempool', 'peers', 'lightning', 'tor', 'pool', 'info'];
 const pageHooks = {};
 let activeTab = null;
 

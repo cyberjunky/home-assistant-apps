@@ -73,7 +73,7 @@ rpcallowip=192.168.1.10
 rpcauth=homeassistant:...the line rpcauth.py printed...
 
 rpcwhitelistdefault=0
-rpcwhitelist=homeassistant:getblockchaininfo,getnetworkinfo,getmempoolinfo,getnettotals,uptime,getpeerinfo,estimatesmartfee,getblockstats,getmininginfo,getchaintxstats,getindexinfo,getblockhash,getblockheader,getrawmempool
+rpcwhitelist=homeassistant:getblockchaininfo,getnetworkinfo,getmempoolinfo,getnettotals,uptime,getpeerinfo,estimatesmartfee,getblockstats,getmininginfo,getchaintxstats,getindexinfo,getblockhash,getblockheader,getrawmempool,getblock,getrawtransaction
 ```
 
 `rpcwhitelist` is what makes the user read-only: it can call nothing else, so it cannot stop the node or reach a wallet. `rpcwhitelistdefault=0` keeps your other RPC users (LND's, for one) as they were. Restart Bitcoin Core after changing the file, and open port 8332 in the node's firewall for Home Assistant only.
@@ -159,6 +159,7 @@ Nothing is sent to the node but questions. The browser only talks to the app: th
 
 - **Overview** — block height, mempool, the fee for the next block, peers, hashrate and your Lightning balance; the latest blocks with the next one as the mempool would fill it; fees and mempool over time; a health list; what happened; liquidity; traffic.
 - **Blockchain** — time between blocks, transactions, fees and the median fee rate per block for the last 48; the difficulty adjustment with the change it is heading for; the halving; the supply; the latest 15 blocks; the node itself.
+- **Explorer** — any block, by its height or hash: when it was mined and by whom, the reward, its details and its transactions, with what each spends and pays. It also shows the text people wrote into the block: the headline in block 0, messages in OP_RETURN outputs, and older text written straight into outputs, such as the ASCII art tribute in block 138,725. A row of blocks with a story, such as the first payment, the pizza and the halvings, gives you somewhere to start. Everything is read from your own node. The node's RPC user needs `getblock` and `getrawtransaction` in its `rpcwhitelist` for this page. Looking up a mined transaction by its id alone needs `txindex=1`; opening it from its block does not.
 - **Mempool** — transactions and size, how many blocks it would take to clear, what waits per fee rate, what to pay for a payment to confirm within one block up to a day, and size, count and fees over time.
 - **Peers** — inbound and outbound, ping, traffic and the number of peers over time, the software the peers run, which networks the node uses, and every peer.
 - **Lightning** — funds, what you can send and receive, every channel with its balance as a bar and a warning when it can hardly send or receive, your fee, volume and uptime per channel, payments forwarded and fees earned per day, the balance over time, where the funds are, recent payments, and the channel backup.
@@ -273,4 +274,6 @@ The app keeps a sample of the node's numbers every two minutes for `history_days
 - A new block shows up at the next poll, not the moment it arrives.
 - The charts start when the app is installed.
 - A pruned node gives block statistics only for the blocks it still has.
+- A pruned node can show only the blocks it still has in the Explorer.
+- The Explorer does not read inscriptions (text and pictures stored in witness data).
 - One node. Amounts are in satoshis and bitcoin; nothing is converted to euros or dollars, because that would need a price from outside.
