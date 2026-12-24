@@ -7,11 +7,15 @@ let devDate = todayIso();
 let devTimer = null;
 
 const DEV_REASONS = {
-    few: d => d.moments ? `switched ${d.moments} time${d.moments === 1 ? '' : 's'} so far, needs ${dev.min_moments}` : 'not switched yet',
+    few: d => d.moments ? `${devMoves(d)} ${d.moments} time${d.moments === 1 ? '' : 's'} so far, needs ${dev.min_moments}` : isTracker(d) ? 'nothing usable yet' : 'not switched yet',
     small: () => 'too little to see',
     varies: () => 'the steps differ too much',
 };
 const devPower = d => d.manual_w || d.watts;
+const isRun = d => d.key.startsWith('run:');
+const isTracker = d => d.key.startsWith('device_tracker.');
+const devMoves = d => isTracker(d) ? 'came or went' : 'switched';
+const devFull = d => d.full ? '<br><small>at full brightness</small>' : '';
 
 async function loadDevices() {
     try {
@@ -30,6 +34,7 @@ async function loadDevFlow() {
         if (day !== devDate) return;  // the user moved on
         devFlow = flow;
         drawDevSankey();
+        renderRooms();
     } catch (e) {
         document.getElementById('dev-sankey').innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`;
     }
@@ -77,7 +82,7 @@ function renderDevices() {
     if (!dev.available) {
         text = 'This works only when the app runs in Home Assistant, which knows your lights and switches.';
     } else if (!dev.learning) {
-        text = `<b>See what each device uses, without a power sensor on it.</b><br>Every time something is switched, the power of your house steps up or down. The app compares those steps with your lights, switches, fans and media players in Home Assistant, and suggests what each of them draws. You approve what counts. Everything stays on your own system.`;
+        text = `<b>See what each device uses, without a power sensor on it.</b><br>Every time something is switched, the power of your house steps up or down. The app compares those steps with your lights, switches, fans, media players and trackers (home or away) in Home Assistant, and suggests what each of them draws. You approve what counts. Everything stays on your own system.`;
         button = `<button type="button" class="btn btn-primary" onclick="devPost({learning: true})">Start learning</button>`;
     } else {
         text = dev.busy ? `${escapeHtml(dev.busy)}…`
@@ -95,22 +100,24 @@ function renderDevices() {
         suggested.map(d => {
             const id = devRef(d);
             return `<tr><td>${devNameHtml(d)}</td>
-                <td class="n">${d.sensor ? 'measured' : `${fmtW(d.watts)}<br><small>± ${num(d.margin)} W</small>`}</td>
-                <td class="wide"><small>${d.sensor ? `its own sensor, ${escapeHtml(d.sensor)}` : `${d.moments} times switched${d.entities.length > 1 ? ', always together' : ''}`}</small></td>
+                <td class="n">${d.sensor ? 'measured' : `${fmtW(d.watts)}<br><small>± ${num(d.margin)} W</small>${devFull(d)}`}</td>
+                <td class="wide"><small>${d.sensor ? `its own sensor, ${escapeHtml(d.sensor)}` : `${devMoves(d)} ${d.moments} times${d.entities.length > 1 ? ', always together' : ''}`}</small></td>
                 <td class="act"><button type="button" class="btn btn-small btn-primary" onclick="devApprove('${id}')">Approve</button><button type="button" class="btn btn-small" onclick="devEdit('${id}')">Change</button><button type="button" class="btn btn-small" onclick="devIgnore('${id}')">Ignore</button></td></tr>`;
         })) : '<div class="empty-state" style="padding:20px">Nothing stands out yet. A device needs to be switched a number of times first.</div>';
 
-    show('dev-approved-panel', approved.length > 0);
+    show('dev-approved-panel', approved.length > 0 || (dev.available && dev.learning));
+    document.getElementById('dev-add').innerHTML = dev.available ? '<button type="button" class="btn btn-small" onclick="devAdd()">Add a device with a power sensor</button><button type="button" class="btn btn-small" onclick="markOpen()">Mark an appliance without a switch</button>' : '';
     const total = approved.reduce((a, d) => a + (d.now || 0), 0);
-    document.getElementById('dev-approved-hint').textContent = `${fmtW(total)} now, of ${fmtW(app.data.load_ptotal)} in the house`;
-    document.getElementById('dev-approved').innerHTML = devTable(
+    document.getElementById('dev-approved-hint').textContent = !approved.length ? '' : `${fmtW(total)} now, of ${fmtW(app.data.load_ptotal)} in the house`;
+    renderRooms();
+    document.getElementById('dev-approved').innerHTML = !approved.length ? '<div class="empty-state" style="padding:20px">Nothing approved yet</div>' : devTable(
         '<th>Device</th><th class="n">Now</th><th class="n">Today</th><th class="n wide">On today</th><th class="n wide">Draws</th><th></th>',
         approved.sort((a, b) => ((b.today || {}).kwh || 0) - ((a.today || {}).kwh || 0) || a.name.localeCompare(b.name)).map(d => {
             const id = devRef(d), t = d.today || {};
             return `<tr><td>${devNameHtml(d)}</td>
                 <td class="n">${missing(d.now) ? '–' : d.now > 0 ? fmtW(d.now) : 'off'}</td>
                 <td class="n">${fmtKwh(t.kwh)}</td><td class="n wide">${missing(t.hours) ? '–' : `${num(t.hours, 1)} h`}</td>
-                <td class="n wide">${d.sensor ? 'measured' : `${fmtW(devPower(d))}<br><small>${d.manual_w ? 'given by you' : `± ${num(d.margin)} W`}</small>`}</td>
+                <td class="n wide">${d.sensor ? 'measured' : `${fmtW(devPower(d))}<br><small>${d.manual_w ? 'given by you' : `± ${num(d.margin)} W`}</small>${devFull(d)}`}</td>
                 <td class="act"><button type="button" class="btn btn-small" onclick="devEdit('${id}')">Change</button><button type="button" class="btn btn-small" onclick="devIgnore('${id}')">Ignore</button></td></tr>`;
         }));
 
@@ -120,6 +127,22 @@ function renderDevices() {
     document.getElementById('dev-ignored-title').textContent = `Ignored (${ignored.length})`;
     document.getElementById('dev-ignored').innerHTML = devTable('<th>Device</th><th></th>', ignored.map(d =>
         `<tr><td>${devNameHtml(d)}</td><td class="act"><button type="button" class="btn btn-small" onclick="devRestore('${devRef(d)}')">Bring back</button></td></tr>`));
+}
+
+// The day on screen per room; for today also what the room draws now
+function renderRooms() {
+    const rooms = devFlow && devFlow.rooms || [];
+    document.getElementById('dev-rooms-panel').hidden = !rooms.length;
+    if (!rooms.length) return;
+    const today = devDate === todayIso(), now = {};
+    if (today && dev) dev.devices.filter(d => d.status === 'approved').forEach(d => { const room = d.area || 'No room'; now[room] = (now[room] || 0) + (d.now || 0); });
+    const most = Math.max(...rooms.map(r => r.kwh));
+    document.getElementById('dev-rooms-hint').textContent = 'your devices only, without always on and not known';
+    document.getElementById('dev-rooms').innerHTML = devTable(
+        `<th>Room</th>${today ? '<th class="n">Now</th>' : ''}<th class="n">Energy</th><th class="bar wide"></th>`,
+        rooms.map(r => `<tr><td>${escapeHtml(r.name)}<br><small>${r.devices} device${r.devices === 1 ? '' : 's'}</small></td>
+            ${today ? `<td class="n">${missing(now[r.name]) ? '–' : fmtW(now[r.name])}</td>` : ''}<td class="n">${fmtKwh(r.kwh, 2)}</td>
+            <td class="bar wide"><i style="width:${most ? r.kwh / most * 100 : 0}%"></i></td></tr>`));
 }
 
 function renderUnsure() {
@@ -143,24 +166,72 @@ const devRestore = id => devPost({key: devIndex[id].key, status: 'suggested'});
 // Name and power. A power given here is used as it is and no longer learned.
 function devEdit(id) {
     const d = devIndex[id], isNew = !d.status, suggested = d.status === 'suggested';
-    const learned = !d.sensor && d.watts && d.reason === undefined;
+    const learned = d.watts && d.reason === undefined, own = d.key.startsWith('sensor.'), run = isRun(d);
     const overlay = openModal({
         title: d.name,
         bodyHTML: `<div class="form-field"><label for="dev-name">Name</label><input class="input" id="dev-name" maxlength="60" value="${escapeHtml(d.name).replace(/"/g, '&quot;')}"></div>
-            ${d.sensor ? `<p class="panel-sub">Its power is read from ${escapeHtml(d.sensor)}.</p>` : `
-            <div class="form-field"><label for="dev-watts">Power while on, in watts</label><input class="input" id="dev-watts" type="number" min="1" max="20000" step="any" inputmode="decimal" value="${d.manual_w || ''}" placeholder="${learned ? `learned: ${num(d.watts)}` : ''}"></div>
-            <p class="panel-sub">Fill this in if you measured it or know it, for example from its label. The app then uses your number${learned ? '. Leave it empty to use what the app learned.' : '.'}</p>`}
+            ${run ? `<div class="form-field"><label for="dev-area">Room</label><input class="input" id="dev-area" maxlength="60" value="${escapeHtml(d.area).replace(/"/g, '&quot;')}"></div><p class="panel-sub">It is recognised in the power of the house by the runs you marked. If it's wrong too often, ignore it and mark it again with more runs.</p>` : own ? `<p class="panel-sub">Its power is read from ${escapeHtml(d.sensor)}.</p>` : `
+            ${devSensorField('Its own power sensor, if it has one', d.sensor || '')}
+            <div id="dev-by-watts"><div class="form-field"><label for="dev-watts">${d.dimmable ? 'Power at full brightness, in watts' : isTracker(d) ? 'Power while home, in watts' : 'Power while on, in watts'}</label><input class="input" id="dev-watts" type="number" min="1" max="20000" step="any" inputmode="decimal" value="${d.manual_w || ''}" placeholder="${learned ? `learned: ${num(d.watts)}` : ''}"></div>
+            <p class="panel-sub">Fill this in if you measured it or know it, for example from its label. The app then uses your number${learned ? '. Leave it empty to use what the app learned.' : '.'}</p></div>`}
             ${(d.entities || d.key.split(',')).length > 1 ? `<p class="panel-sub">These are always switched together, so this is their power together: ${(d.entities || d.key.split(',')).map(escapeHtml).join(', ')}</p>` : ''}`,
         footHTML: `<button type="button" class="btn" data-close>Cancel</button>
             <button type="button" class="btn btn-primary" data-save>${isNew || suggested ? 'Approve' : 'Save'}</button>`,
     });
-    const watts = overlay.querySelector('#dev-watts');
+    const watts = overlay.querySelector('#dev-watts'), sensor = overlay.querySelector('#dev-sensor');
+    if (sensor) {
+        const showWatts = () => { overlay.querySelector('#dev-by-watts').hidden = !!sensor.value.trim(); };
+        sensor.addEventListener('input', showWatts);
+        showWatts();
+        devSensorList(overlay);
+    }
     overlay.querySelector('[data-save]').addEventListener('click', () => {
-        if (watts && !watts.value && !learned) { toast('Fill in the power', 'error'); return; }
+        const chosen = sensor ? sensor.value.trim() : '';
+        if (watts && !chosen && !watts.value && !learned) { toast('Fill in the power, or choose a sensor', 'error'); return; }
         const body = {key: d.key, status: 'approved', name: overlay.querySelector('#dev-name').value};
-        if (watts) body.watts = watts.value;
-        closeModal();
-        devPost(body, 'Saved');
+        if (sensor && chosen !== (d.sensor || '')) body.sensor = chosen;
+        if (run) body.area = overlay.querySelector('#dev-area').value;
+        if (watts && !chosen) body.watts = watts.value;
+        devSave(body);
+    });
+}
+
+// The dialog stays open when the app doesn't accept it, so nothing typed is lost
+async function devSave(body) {
+    try {
+        dev = await api('devices', {method: 'POST', body});
+    } catch (e) { toast(e.message, 'error'); return; }
+    closeModal();
+    renderDevices();
+    toast('Saved', 'success');
+    setTimeout(() => { if (activeTab === 'devices') { loadDevices(); loadDevFlow(); } }, 4000);
+}
+
+const devSensorField = (label, value) => `<div class="form-field"><label for="dev-sensor">${label}</label>
+    <input class="input" id="dev-sensor" list="dev-sensors" autocomplete="off" spellcheck="false" placeholder="sensor.bitaxe_power" value="${escapeHtml(value)}"><datalist id="dev-sensors"></datalist></div>`;
+
+async function devSensorList(overlay) {
+    try {
+        const data = await api('devices/power-sensors');
+        overlay.querySelector('#dev-sensors').innerHTML = data.sensors.map(s =>
+            `<option value="${s.id}">${escapeHtml(s.name)}${s.area ? `, ${escapeHtml(s.area)}` : ''}</option>`).join('');
+    } catch (e) { /* typing its name works too */ }
+}
+
+// Something with a power sensor but no switch the app could find it by, such as a miner
+function devAdd() {
+    const overlay = openModal({
+        title: 'Add a device with a power sensor',
+        bodyHTML: `${devSensorField('Power sensor', '')}
+            <div class="form-field"><label for="dev-name">Name</label><input class="input" id="dev-name" maxlength="60" placeholder="the name of the sensor"></div>
+            <p class="panel-sub">The app reads this sensor, so a power that changes all the time is followed. A miner that is in the app's options is counted already.</p>`,
+        footHTML: `<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn btn-primary" data-save>Add</button>`,
+    });
+    devSensorList(overlay);
+    overlay.querySelector('[data-save]').addEventListener('click', () => {
+        const sensor = overlay.querySelector('#dev-sensor').value.trim();
+        if (!sensor) { toast('Choose a sensor', 'error'); return; }
+        devSave({add_sensor: sensor, name: overlay.querySelector('#dev-name').value});
     });
 }
 
@@ -175,7 +246,7 @@ function drawDevSankey() {
     if (!devFlow || W < 50) return;
     const L = devFlow.links, small = W < 640;
     const kinds = {
-        measured: {name: 'Measured', color: cssVar('--series-3')}, learned: {name: 'Learned or given by you', color: cssVar('--load')},
+        measured: {name: 'Measured', color: cssVar('--series-3')}, marked: {name: 'Recognised from your marks', color: cssVar('--solar')}, learned: {name: 'Learned or given by you', color: cssVar('--load')},
         miner: {name: 'Miners', color: cssVar('--miners')}, always: {name: 'Always on', color: cssVar('--soc')}, other: {name: 'Not known', color: cssVar('--idle')},
     };
     const colors = {solar: cssVar('--solar'), battery: cssVar('--bat-dis'), grid: cssVar('--grid-imp'), home: cssVar('--load'), batt: cssVar('--bat-chg'), export: cssVar('--grid-exp')};

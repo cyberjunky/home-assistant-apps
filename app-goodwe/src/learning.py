@@ -8,6 +8,10 @@ what it draws, and how far those steps lie apart says how sure that is.
   median just after it minus the median just before it. Nothing else may be switched in those windows.
 - Devices that are always switched together can't be told apart: they are learned as one group.
 - A moment with several devices counts for one of them once the draw of the others is known.
+- A dimmed light steps by less than it draws at full brightness. Where the brightness is known the step
+  is scaled up to full; the brighter the light was, the more that moment counts.
+- Something on the network (a device tracker) is seen late: it is home some seconds after it was switched
+  on, and away only minutes after it was switched off. Its moments leave that time out.
 """
 
 from bisect import bisect_left, bisect_right
@@ -22,6 +26,11 @@ GROUP_SECONDS = 45
 WINDOW_SECONDS = 120
 SKIP_BEFORE, SKIP_AFTER = 15, 25
 MIN_READINGS = 2
+# How long before a tracker says so the thing can have come on, or gone off: most integrations wait three
+# to five minutes before they call something away
+TRACKER_ON_LAG, TRACKER_OFF_LAG = 60, 360
+# A light dimmed below this says too little about its power at full brightness
+MIN_LEVEL = 0.25
 
 # What it takes to suggest a device
 MIN_MOMENTS = 8
@@ -29,6 +38,9 @@ MIN_EACH_WAY = 3
 MIN_WATTS = 10
 MIN_CERTAINTY = 4.0  # the draw against the error of its median
 MIN_AGREE = 0.8  # the share of the steps in the right direction
+# A power sensor may tell of a step this long before or after the inverter does
+SENSOR_LAG = 25
+MIN_LAG_STEP = 30
 # From here on a draw is known well enough to be taken out of a shared moment
 MIN_KNOWN = 5
 # Switched together this often: one group
@@ -42,6 +54,7 @@ class Moment:
     ts: int
     changes: dict[str, int]  # entity: 1 switched on, -1 switched off
     delta: float  # W
+    levels: dict[str, float] = field(default_factory=dict)  # dimmable lights: how bright (0 to 1), if known
 
 
 @dataclass
@@ -53,6 +66,7 @@ class Learned:
     watts: float | None = None
     margin: float | None = None  # +- W, about 95%
     reason: str = ""  # why it isn't suggested: few, small, varies
+    full: bool = False  # watts is at full brightness, not at how bright it usually was
     steps: list[float] = field(default_factory=list, repr=False)
 
     @property
@@ -60,8 +74,15 @@ class Learned:
         return ",".join(self.entities)
 
 
-def find_moments(changes: list[tuple[int, str, int]], times: list[int], watts: list[float]) -> list[Moment]:
-    """The usable moments. changes: (time, entity, 1 or -1); times and watts: the house's power."""
+def is_tracker(entity: str) -> bool:
+    return entity.startswith("device_tracker.")
+
+
+def find_moments(
+    changes: list[tuple[int, str, int]], times: list[int], watts: list[float], trackers: bool = False
+) -> list[Moment]:
+    """The usable moments. changes: (time, entity, 1 or -1); times and watts: the house's power.
+    `trackers`: only the moments at which nothing but trackers changed, with their late reports left out."""
     clusters: list[list[tuple[int, str, int]]] = []
     for change in sorted(changes):
         if clusters and change[0] - clusters[-1][-1][0] <= GROUP_SECONDS:
@@ -71,12 +92,17 @@ def find_moments(changes: list[tuple[int, str, int]], times: list[int], watts: l
     out = []
     for i, cluster in enumerate(clusters):
         first, last = cluster[0][0], cluster[-1][0]
-        start, end = first - SKIP_BEFORE - WINDOW_SECONDS, last + SKIP_AFTER + WINDOW_SECONDS
+        skip = SKIP_BEFORE
+        if trackers:
+            if not all(is_tracker(entity) for _, entity, _ in cluster):
+                continue
+            skip += TRACKER_OFF_LAG if any(way < 0 for _, _, way in cluster) else TRACKER_ON_LAG
+        start, end = first - skip - WINDOW_SECONDS, last + SKIP_AFTER + WINDOW_SECONDS
         if i:
             start = max(start, clusters[i - 1][-1][0] + SKIP_AFTER)
         if i + 1 < len(clusters):
             end = min(end, clusters[i + 1][0][0] - SKIP_BEFORE)
-        before = watts[bisect_left(times, start) : bisect_right(times, first - SKIP_BEFORE)]
+        before = watts[bisect_left(times, start) : bisect_right(times, first - skip)]
         after = watts[bisect_left(times, last + SKIP_AFTER) : bisect_right(times, end)]
         if len(before) < MIN_READINGS or len(after) < MIN_READINGS:
             continue
@@ -118,46 +144,92 @@ def find_groups(moments: list[Moment], fixed: list[tuple[str, ...]]) -> list[tup
     return [*fixed, *(tuple(g) for g in groups.values())]
 
 
-def _estimate(steps: list[float]) -> tuple[float, float]:
+def _median(values: list[float], weights: list[float]) -> float:
+    if len(set(weights)) == 1:
+        return median(values)
+    half, total = sum(weights) / 2, 0.0
+    for value, weight in sorted(zip(values, weights, strict=True)):
+        total += weight
+        if total >= half:
+            return value
+    return max(values)
+
+
+def _estimate(steps: list[float], weights: list[float]) -> tuple[float, float]:
     """The median of the steps and the standard error of it."""
-    middle = median(steps)
-    spread = 1.4826 * median(abs(s - middle) for s in steps)
-    return middle, max(1.2533 * spread / len(steps) ** 0.5, 0.5)
+    middle = _median(steps, weights)
+    spread = 1.4826 * _median([abs(s - middle) for s in steps], weights)
+    count = sum(weights) ** 2 / sum(w * w for w in weights)
+    return middle, max(1.2533 * spread / count**0.5, 0.5)
 
 
 def learn(
     moments: list[Moment],
     fixed: list[tuple[str, ...]] | None = None,
     given: dict[tuple[str, ...], float] | None = None,
+    dimmable: set[str] | None = None,
 ) -> list[Learned]:
     """What each device, or group, draws. `given`: the power the user gave some of the fixed ones,
-    which is taken as known for the others."""
+    which is taken as known for the others. `dimmable`: the lights that can be dimmed. With enough moments
+    of known brightness such a light is learned at full brightness, from those moments only."""
+    dimmable = dimmable or set()
     groups = find_groups(moments, fixed or [])
     group_of = {entity: i for i, group in enumerate(groups) for entity in group}
     # Per moment: which part of each group switched, and which way (half a group counts for half)
     parts: list[tuple[dict[int, float], float]] = []
+    # The same with the brightness of the lights in it, for the groups of which that is known
+    loads: list[dict[int, float]] = []
     for m in moments:
         share: dict[int, float] = {}
+        load: dict[int, float] = {}
+        unknown = set()
         for entity, way in m.changes.items():
             i = group_of[entity]
             share[i] = share.get(i, 0) + way / len(groups[i])
+            if entity in dimmable and entity not in m.levels:
+                unknown.add(i)
+            load[i] = load.get(i, 0) + way * m.levels.get(entity, 1.0) / len(groups[i])
         parts.append(({i: s for i, s in share.items() if s}, m.delta))
+        loads.append({i: s for i, s in load.items() if i not in unknown})
     mine: list[list[int]] = [[] for _ in groups]
     for n, (share, _) in enumerate(parts):
         for i in share:
             mine[i].append(n)
 
-    def steps_of(i: int, known: dict[int, float]) -> list[tuple[int, float]]:
+    sure = {i: given[g] for i, g in enumerate(groups) if given and g in given}
+
+    def bright(i: int, n: int) -> bool:
+        return abs(parts[n][0][i]) >= 0.5 and abs(loads[n].get(i, 0)) >= MIN_LEVEL
+
+    # The groups with a dimmable light that are learned at full brightness
+    full = set()
+    for i, group in enumerate(groups):
+        if dimmable.intersection(group):
+            ways = [parts[n][0][i] > 0 for n in mine[i] if bright(i, n)]
+            if i in sure or (len(ways) >= MIN_MOMENTS and MIN_EACH_WAY <= sum(ways) <= len(ways) - MIN_EACH_WAY):
+                full.add(i)
+
+    def load_of(i: int, n: int) -> float | None:
+        """How much of the group's power switched at a moment, None when that isn't known."""
+        if i not in full:
+            return parts[n][0][i]
+        return loads[n].get(i, parts[n][0][i] if i in sure else None)
+
+    def steps_of(i: int, known: dict[int, float]) -> list[tuple[int, float, float]]:
+        """(way, W, weight) of every moment that says something about this group."""
         out = []
         for n in mine[i]:
             share, delta = parts[n]
-            if abs(share[i]) < 0.5 or any(j != i and j not in known for j in share):
+            load = load_of(i, n)
+            if abs(share[i]) < 0.5 or load is None or (i in full and not bright(i, n)):
                 continue
-            rest = delta - sum(s * known[j] for j, s in share.items() if j != i)
-            out.append((1 if share[i] > 0 else -1, rest / share[i]))
+            others = {j: load_of(j, n) for j in share if j != i}
+            if any(j not in known or part is None for j, part in others.items()):
+                continue
+            rest = delta - sum(part * known[j] for j, part in others.items())
+            out.append((1 if share[i] > 0 else -1, rest / load, abs(load)))
         return out
 
-    sure = {i: given[g] for i, g in enumerate(groups) if given and g in given}
     known = dict(sure)
     for _ in range(PASSES):
         found = dict(sure)
@@ -166,7 +238,7 @@ def learn(
                 continue
             steps = steps_of(i, known)
             if len(steps) >= MIN_KNOWN:
-                found[i] = max(_estimate([s for _, s in steps])[0], 0.0)
+                found[i] = max(_estimate([s for _, s, _ in steps], [w for _, _, w in steps])[0], 0.0)
         settled = found.keys() == known.keys() and all(abs(found[i] - known[i]) < 1 for i in found)
         known = found
         if settled:
@@ -175,14 +247,14 @@ def learn(
     out = []
     for i, group in enumerate(groups):
         steps = steps_of(i, known)
-        result = Learned(tuple(group), moments=len(steps), steps=[s for _, s in steps])
+        result = Learned(tuple(group), moments=len(steps), steps=[s for _, s, _ in steps], full=i in full)
         out.append(result)
-        on = [s for way, s in steps if way > 0]
-        off = [s for way, s in steps if way < 0]
+        on = [s for way, s, _ in steps if way > 0]
+        off = [s for way, s, _ in steps if way < 0]
         if len(steps) < MIN_MOMENTS or min(len(on), len(off)) < MIN_EACH_WAY:
             result.reason = "few"
             continue
-        watts, error = _estimate(result.steps)
+        watts, error = _estimate(result.steps, [w for _, _, w in steps])
         result.watts, result.margin = round(watts, 1), round(2 * error, 1)
         agree = sum(s > 0 for s in result.steps) / len(steps)
         if watts < MIN_WATTS:
@@ -236,6 +308,31 @@ def power_line(changes: list[tuple[int, bool]], watts: float) -> list[tuple[int,
     return [(ts, watts if on else 0.0) for ts, on in changes]
 
 
+def level_at(levels: list[tuple[int, float]], ts: int) -> float | None:
+    """How bright a light was set at a moment, None before the first time that was noted."""
+    i = bisect_right(levels, (ts, 2.0))
+    return levels[i - 1][1] if i else None
+
+
+def dimmed_line(
+    changes: list[tuple[int, bool]], levels: list[tuple[int, float]], watts: float
+) -> list[tuple[int, float]]:
+    """On and off as power, by how bright the light was. Before its brightness was noted: as bright as
+    it usually is."""
+    usual = sum(level for _, level in levels) / len(levels) if levels else 1.0
+    if not changes:
+        return []
+    out = []
+    i, on = 0, False
+    for ts in sorted({ts for ts, _ in changes} | {ts for ts, _ in levels if ts > changes[0][0]}):
+        while i < len(changes) and changes[i][0] <= ts:
+            on = changes[i][1]
+            i += 1
+        level = level_at(levels, ts)
+        out.append((ts, watts * (usual if level is None else level) if on else 0.0))
+    return out
+
+
 def add_lines(lines: list[list[tuple[int, float]]]) -> list[tuple[int, float]]:
     """Several power lines as one."""
     if len(lines) == 1:
@@ -251,15 +348,26 @@ def add_lines(lines: list[list[tuple[int, float]]]) -> list[tuple[int, float]]:
 
 
 def subtract(times: list[int], watts: list[float], lines: list[list[tuple[int, float]]]) -> list[float]:
-    """The house's power without the devices that are measured."""
-    out = list(watts)
-    for line in lines:
-        i = 0
-        for n, ts in enumerate(times):
-            while i < len(line) and line[i][0] <= ts:
-                i += 1
-            if i:
-                out[n] -= line[i - 1][1]
+    """The house's power without the devices that are measured.
+
+    A power sensor and the inverter don't tell of the same step at the same moment. Taking one from the other
+    would then leave a spike as high as that step. Where it does, the value the sensor had shortly before or
+    after is used instead, if the power goes on as it was with that one."""
+    total = add_lines([line for line in lines if line]) if any(lines) else []
+    out: list[float] = []
+    starts = [ts for ts, _ in total]
+    for n, (ts, w) in enumerate(zip(times, watts, strict=True)):
+        i = bisect_right(starts, ts) - 1
+        value = w - (total[i][1] if i >= 0 else 0.0)
+        near = total[max(bisect_right(starts, ts - SENSOR_LAG) - 1, 0) : bisect_right(starts, ts + SENSOR_LAG)]
+        if len(near) > 1 and n and ts - times[n - 1] <= WINDOW_SECONDS:
+            sizes = [size for _, size in near]
+            step = max(sizes) - min(sizes)
+            if step >= MIN_LAG_STEP and abs(value - out[-1]) > step / 2:
+                other = min((w - size for size in sizes), key=lambda v: abs(v - out[-1]))
+                if abs(other - out[-1]) < step / 4:
+                    value = other
+        out.append(value)
     return out
 
 

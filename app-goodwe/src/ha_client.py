@@ -4,6 +4,8 @@ import asyncio
 import json
 import logging
 import os
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +15,12 @@ logger = logging.getLogger(__name__)
 
 SUPERVISOR_URL = "http://supervisor"
 CORE_API_URL = f"{SUPERVISOR_URL}/core/api"
+WEBSOCKET_URL = f"{SUPERVISOR_URL}/core/websocket"
+
+
+def _changed_at(state: dict) -> int:
+    """When: Home Assistant leaves out the time of the last update when it is that of the last change."""
+    return int(state.get("lu") or state.get("lc") or time.time())
 
 
 def _history(text: str) -> dict[str, list[tuple[int, str]]]:
@@ -114,6 +122,41 @@ class HAClient:
                 if resp.status != 200:
                     raise HAClientError(f"HTTP {resp.status} for the history: {text[:200].strip()}")
             return await asyncio.to_thread(_history, text)
+        except HAClientError:
+            raise
+        except Exception as e:
+            raise HAClientError(f"{type(e).__name__}: {e}") from e
+
+    async def watch(self, entities: list[str], changed: Callable[[str, str, dict, int], None]) -> None:
+        """Follow just these entities: changed(entity, state, attributes, time) for how each is now, and at
+        every change. Goes on until the connection ends; raises HAClientError when that is by a fault."""
+        states: dict[str, dict] = {}
+        try:
+            session = await self._get_session()
+            async with session.ws_connect(WEBSOCKET_URL, heartbeat=30, max_msg_size=0) as ws:
+                await ws.receive_json(timeout=10)  # auth_required
+                await ws.send_json({"type": "auth", "access_token": self._token})
+                if (await ws.receive_json(timeout=10)).get("type") != "auth_ok":
+                    raise HAClientError("Home Assistant refused the connection")
+                await ws.send_json({"id": 1, "type": "subscribe_entities", "entity_ids": entities})
+                async for message in ws:
+                    if message.type != aiohttp.WSMsgType.TEXT:
+                        break
+                    data = json.loads(message.data)
+                    if data.get("type") == "result" and not data.get("success"):
+                        raise HAClientError(str((data.get("error") or {}).get("message") or "not allowed"))
+                    event = data.get("event") or {}
+                    for entity, state in (event.get("a") or {}).items():
+                        states[entity] = {"s": state.get("s"), "a": dict(state.get("a") or {})}
+                        changed(entity, str(state.get("s")), states[entity]["a"], _changed_at(state))
+                    for entity, change in (event.get("c") or {}).items():
+                        state = states.setdefault(entity, {"s": None, "a": {}})
+                        new = change.get("+") or {}
+                        state["s"] = new.get("s", state["s"])
+                        for name in (change.get("-") or {}).get("a") or []:
+                            state["a"].pop(name, None)
+                        state["a"].update(new.get("a") or {})
+                        changed(entity, str(state["s"]), state["a"], _changed_at(new))
         except HAClientError:
             raise
         except Exception as e:
