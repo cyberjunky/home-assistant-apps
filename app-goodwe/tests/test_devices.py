@@ -283,3 +283,33 @@ def test_never_more_than_the_house_uses():
 
 def test_lines_add_up():
     assert add_lines([[(0, 1.0), (5, 0.0)], [(5, 2.0)]]) == [(0, 1.0), (5, 2.0)]
+
+
+async def test_ignore_a_device_that_is_not_known_yet_and_bring_it_back(house):
+    def unsure():
+        return {u["key"]: u["reason"] for u in house.unsure}
+
+    before = unsure()
+    for key in ("switch.nothing", "switch.never"):
+        house.decide(key, {"status": "ignored"})
+        assert key not in unsure() and by_key(house)[key]["status"] == "ignored"
+    await house._learn()
+    assert not {"switch.nothing", "switch.never"} & unsure().keys()
+    for key in ("switch.nothing", "switch.never"):
+        house.decide(key, {"status": "suggested"})
+        assert key in unsure() and key not in by_key(house)
+    assert house.looked_at == 0
+    await house._learn()
+    assert unsure() == before
+
+
+async def test_ignore_an_approved_device_and_bring_it_back(house):
+    house.decide("switch.pump", {"status": "approved"})
+    await house._account()
+    day = date.today().isoformat()
+    house.decide("switch.pump", {"status": "ignored"})
+    assert "Pond pump" not in {p["name"] for p in house.day_flow(day)["devices"]}
+    house.decide("switch.pump", {"status": "suggested"})
+    await house._learn()
+    pump = by_key(house)["switch.pump"]
+    assert pump["status"] == "suggested" and pump["watts"] == pytest.approx(140, abs=12)

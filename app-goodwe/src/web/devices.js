@@ -111,7 +111,7 @@ function renderDevices() {
                 <td class="n">${missing(d.now) ? '–' : d.now > 0 ? fmtW(d.now) : 'off'}</td>
                 <td class="n">${fmtKwh(t.kwh)}</td><td class="n wide">${missing(t.hours) ? '–' : `${num(t.hours, 1)} h`}</td>
                 <td class="n wide">${d.sensor ? 'measured' : `${fmtW(devPower(d))}<br><small>${d.manual_w ? 'given by you' : `± ${num(d.margin)} W`}</small>`}</td>
-                <td class="act"><button type="button" class="btn btn-small" onclick="devEdit('${id}')">Change</button></td></tr>`;
+                <td class="act"><button type="button" class="btn btn-small" onclick="devEdit('${id}')">Change</button><button type="button" class="btn btn-small" onclick="devIgnore('${id}')">Ignore</button></td></tr>`;
         }));
 
     show('dev-unsure-panel', dev.unsure.length > 0);
@@ -119,7 +119,7 @@ function renderDevices() {
     show('dev-ignored-panel', ignored.length > 0);
     document.getElementById('dev-ignored-title').textContent = `Ignored (${ignored.length})`;
     document.getElementById('dev-ignored').innerHTML = devTable('<th>Device</th><th></th>', ignored.map(d =>
-        `<tr><td>${devNameHtml(d)}</td><td class="act"><button type="button" class="btn btn-small" onclick="devRestore('${devRef(d)}')">Back to suggestions</button></td></tr>`));
+        `<tr><td>${devNameHtml(d)}</td><td class="act"><button type="button" class="btn btn-small" onclick="devRestore('${devRef(d)}')">Bring back</button></td></tr>`));
 }
 
 function renderUnsure() {
@@ -127,8 +127,11 @@ function renderUnsure() {
     const rows = dev.unsure.filter(d => !wanted || `${d.name} ${d.area} ${d.key}`.toLowerCase().includes(wanted));
     document.getElementById('dev-unsure').innerHTML = rows.length ? devTable(
         '<th>Device</th><th>Why not</th><th></th>',
-        rows.slice(0, 50).map(d => `<tr><td>${devNameHtml(d)}</td><td><small>${DEV_REASONS[d.reason](d)}</small></td>
-            <td class="act"><button type="button" class="btn btn-small" onclick="devEdit('${devRef(d)}')">Give its power</button></td></tr>`))
+        rows.slice(0, 50).map(d => {
+            const id = devRef(d);
+            return `<tr><td>${devNameHtml(d)}</td><td><small>${DEV_REASONS[d.reason](d)}</small></td>
+                <td class="act"><button type="button" class="btn btn-small" onclick="devEdit('${id}')">Give its power</button><button type="button" class="btn btn-small" onclick="devIgnore('${id}')">Ignore</button></td></tr>`;
+        }))
         + (rows.length > 50 ? `<p class="panel-sub" style="margin-top:8px">And ${rows.length - 50} more: search to find one.</p>` : '')
         : '<div class="empty-state" style="padding:20px">No device with that name</div>';
 }
@@ -148,7 +151,7 @@ function devEdit(id) {
             <div class="form-field"><label for="dev-watts">Power while on, in watts</label><input class="input" id="dev-watts" type="number" min="1" max="20000" step="any" inputmode="decimal" value="${d.manual_w || ''}" placeholder="${learned ? `learned: ${num(d.watts)}` : ''}"></div>
             <p class="panel-sub">Fill this in if you measured it or know it, for example from its label. The app then uses your number${learned ? '. Leave it empty to use what the app learned.' : '.'}</p>`}
             ${(d.entities || d.key.split(',')).length > 1 ? `<p class="panel-sub">These are always switched together, so this is their power together: ${(d.entities || d.key.split(',')).map(escapeHtml).join(', ')}</p>` : ''}`,
-        footHTML: `${d.status === 'approved' ? '<button type="button" class="btn" data-remove style="margin-right:auto">Remove</button>' : ''}<button type="button" class="btn" data-close>Cancel</button>
+        footHTML: `<button type="button" class="btn" data-close>Cancel</button>
             <button type="button" class="btn btn-primary" data-save>${isNew || suggested ? 'Approve' : 'Save'}</button>`,
     });
     const watts = overlay.querySelector('#dev-watts');
@@ -159,8 +162,6 @@ function devEdit(id) {
         closeModal();
         devPost(body, 'Saved');
     });
-    const remove = overlay.querySelector('[data-remove]');
-    if (remove) remove.addEventListener('click', () => { closeModal(); devPost({key: d.key, status: 'ignored'}); });
 }
 
 // ---------------------------------------------------------------------
