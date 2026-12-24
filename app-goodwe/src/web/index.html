@@ -21,6 +21,7 @@
         <nav class="tabs" aria-label="Views">
             <button type="button" class="tab" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</button>
             <button type="button" class="tab" data-tab="stats" onclick="switchTab('stats')">Stats</button>
+            <button type="button" class="tab" data-tab="devices" onclick="switchTab('devices')">Devices</button>
             <span class="tab-sep" aria-hidden="true"></span>
             <button type="button" class="tab" data-tab="settings" onclick="switchTab('settings')" title="Battery control, inverter, forecast, MQTT, events, debug"><span class="tab-label">Settings</span><span class="tab-icon" aria-hidden="true">⚙</span></button>
         </nav>
@@ -103,6 +104,32 @@
                     </div>
                 </div>
 
+                <!-- Devices: what each one draws, learned from the house's power -->
+                <div id="tab-devices" class="tab-content">
+                    <div id="dev-intro"></div>
+                    <div class="panel" id="dev-flow-panel" hidden><div class="panel-body">
+                        <div class="chart-title"><span>Where the energy went</span><span class="date-nav" id="dev-nav"></span></div>
+                        <div id="dev-sankey" class="sankey thin"></div>
+                        <div class="legend" id="dev-legend"></div>
+                    </div></div>
+                    <div class="panel" id="dev-suggested-panel" hidden><div class="panel-body">
+                        <div class="chart-title"><span>Suggestions</span><span class="hint">nothing counts until you approve it</span></div>
+                        <div id="dev-suggested"></div>
+                    </div></div>
+                    <div class="panel" id="dev-approved-panel" hidden><div class="panel-body">
+                        <div class="chart-title"><span>Your devices</span><span class="hint" id="dev-approved-hint"></span></div>
+                        <div id="dev-approved"></div>
+                    </div></div>
+                    <div class="panel" id="dev-unsure-panel" hidden><div class="panel-body">
+                        <div class="chart-title"><span>Not known yet</span><span class="hint">give one its power if you know it</span></div>
+                        <input class="input" id="dev-search" placeholder="Search a device or room" aria-label="Search a device or room" oninput="renderUnsure()">
+                        <div id="dev-unsure"></div>
+                    </div></div>
+                    <div class="panel" id="dev-ignored-panel" hidden><div class="panel-body">
+                        <details class="advanced"><summary id="dev-ignored-title"></summary><div id="dev-ignored"></div></details>
+                    </div></div>
+                </div>
+
                 <!-- Settings: control and configuration -->
                 <div id="tab-settings" class="tab-content">
                     <div class="settings-grid">
@@ -122,7 +149,7 @@
                             </div>
                             <div class="danger-zone">
                                 <div class="section-title">Danger zone</div>
-                                <p class="panel-sub">Deletes every recorded day, snapshot, event and forecast comparison. Your options and the inverter are not touched, and recording starts again from now. Download a backup first if you may want the data back.</p>
+                                <p class="panel-sub">Deletes every recorded day, snapshot, event and forecast comparison, and what was learned about your devices. Your options and the inverter are not touched, and recording starts again from now. Download a backup first if you may want the data back.</p>
                                 <button type="button" class="btn btn-danger" onclick="deleteAllData()">Delete all recorded data</button>
                             </div>
                         </div></div>
@@ -161,6 +188,7 @@
     <script src="__BASE__/web/scene.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/dashboard.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/stats.js?v=__ADDON_VERSION__"></script>
+    <script src="__BASE__/web/devices.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/control.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/settings.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/main.js?v=__ADDON_VERSION__"></script>

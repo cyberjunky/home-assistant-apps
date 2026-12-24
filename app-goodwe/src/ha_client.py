@@ -1,7 +1,10 @@
 """Home Assistant and Supervisor REST API client."""
 
+import asyncio
+import json
 import logging
 import os
+from datetime import UTC, datetime
 from typing import Any
 
 import aiohttp
@@ -10,6 +13,17 @@ logger = logging.getLogger(__name__)
 
 SUPERVISOR_URL = "http://supervisor"
 CORE_API_URL = f"{SUPERVISOR_URL}/core/api"
+
+
+def _history(text: str) -> dict[str, list[tuple[int, str]]]:
+    out: dict[str, list[tuple[int, str]]] = {}
+    for states in json.loads(text):
+        # Only the first of each entity carries its id
+        if states and states[0].get("entity_id"):
+            out[states[0]["entity_id"]] = [
+                (int(datetime.fromisoformat(s["last_changed"]).timestamp()), str(s.get("state"))) for s in states
+            ]
+    return out
 
 
 class HAClientError(Exception):
@@ -66,6 +80,44 @@ class HAClient:
         if not isinstance(body, dict):
             raise HAClientError(f"Unexpected answer for {entity_id}")
         return body
+
+    async def render_template(self, template: str) -> Any:
+        """The JSON a template of Home Assistant gives; raises HAClientError."""
+        try:
+            session = await self._get_session()
+            async with session.post(f"{CORE_API_URL}/template", json={"template": template}) as resp:
+                text = await resp.text()
+                if resp.status != 200:
+                    raise HAClientError(f"HTTP {resp.status} for a template: {text[:200].strip()}")
+                return json.loads(text)
+        except HAClientError:
+            raise
+        except Exception as e:
+            raise HAClientError(f"{type(e).__name__}: {e}") from e
+
+    async def get_history(self, entities: list[str], start: int, end: int) -> dict[str, list[tuple[int, str]]]:
+        """The recorded states of these entities as (time, state), with the one at `start` first; raises
+        HAClientError."""
+        times = [datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%dT%H:%M:%SZ") for ts in (start, end)]
+        params = {
+            "end_time": times[1],
+            "filter_entity_id": ",".join(entities),
+            "minimal_response": "1",
+            "no_attributes": "1",
+            "significant_changes_only": "0",
+        }
+        try:
+            session = await self._get_session()
+            url = f"{CORE_API_URL}/history/period/{times[0]}"
+            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=120)) as resp:
+                text = await resp.text()
+                if resp.status != 200:
+                    raise HAClientError(f"HTTP {resp.status} for the history: {text[:200].strip()}")
+            return await asyncio.to_thread(_history, text)
+        except HAClientError:
+            raise
+        except Exception as e:
+            raise HAClientError(f"{type(e).__name__}: {e}") from e
 
     async def call_service(self, domain: str, service: str, entity_id: str) -> None:
         """Call a service on one entity (switch.turn_on, ...); raises HAClientError."""

@@ -193,7 +193,7 @@ function renderDataSettings() {
 async function deleteAllData() {
     const ok = await confirmDialog({
         title: 'Delete all recorded data?',
-        message: 'Every recorded day, snapshot, event and forecast comparison is removed. <b>This cannot be undone.</b><br><br>Your options and the inverter are not touched, and recording starts again from now.',
+        message: 'Every recorded day, snapshot, event and forecast comparison is removed, and what was learned about your devices, with your approvals. <b>This cannot be undone.</b><br><br>Your options and the inverter are not touched, and recording starts again from now.',
         confirmLabel: 'Delete all recorded data', danger: true, typeToConfirm: 'DELETE',
     });
     if (!ok) return;

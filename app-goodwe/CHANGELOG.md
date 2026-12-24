@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+**After updating:** nothing changes until you open the new **Devices** tab and press **Start learning**.
+
+- **What each device uses, without a power sensor on it:** when something is switched, the power of the house steps up or down. The app compares those steps with the lights, switches, fans, humidifiers and media players in Home Assistant and suggests what each of them draws. It starts with the history Home Assistant still has and looks again every day.
+- **You decide:** nothing counts until you approve it. You can change the name or the power, or ignore a device.
+- **Known power:** if you measured a device or know its power, fill it in once. The app uses your number, also to learn the others.
+- **Devices with their own power sensor**, such as a smart plug, are read from that sensor.
+- **A Sankey down to the devices:** from solar, battery and grid to the home, and on to each approved device, the miners, what is always on, and what isn't known. For any day since you approved them, and up to nine days before.
+- **Delete all recorded data** in Settings also removes your devices and what was learned about them.
+
 ## 0.3.19
 
 **After updating:** nothing to do.

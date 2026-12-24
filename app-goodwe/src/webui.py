@@ -17,6 +17,7 @@ from goodwe import InverterError
 from .config import ADDON_VERSION, DATA_DIR, Config
 from .controller import BatteryController
 from .database import TOTAL_KEYS, Database
+from .devices import Devices
 from .donate import DonatePrompt
 from .events import EVENT_TYPES, EventBus
 from .forecast import Forecast
@@ -88,6 +89,7 @@ class WebUI:
         self.forecast = forecast
         self.mqtt = mqtt
         self.events = events
+        self.devices: Devices | None = None  # set by __main__
         self.ingress_only = bool(os.environ.get("SUPERVISOR_TOKEN"))
         self.app = web.Application(middlewares=[self._ingress_only])
         self._runner: web.AppRunner | None = None
@@ -112,6 +114,9 @@ class WebUI:
         post("/api/control/dod", self._handle_control_dod)
         post("/api/miners/auto", self._handle_miner_auto)
         post("/api/miners/switch", self._handle_miner_switch)
+        get("/api/devices", self._handle_devices)
+        post("/api/devices", self._handle_devices_update)
+        get("/api/devices/flow", self._handle_devices_flow)
         get("/api/inverter/settings", self._handle_inverter_settings)
         post("/api/inverter/write", self._handle_inverter_write)
         get("/api/events", self._handle_events)
@@ -335,6 +340,30 @@ class WebUI:
         except ValueError as e:
             return _error(str(e))
 
+    # ------------------------------------------------------------------
+    # Devices
+    # ------------------------------------------------------------------
+    async def _handle_devices(self, request: web.Request) -> web.Response:
+        return _json(await self.devices.view())
+
+    async def _handle_devices_update(self, request: web.Request) -> web.Response:
+        """Learning on or off, look now, or a decision about one device."""
+        body = await _json_body(request)
+        try:
+            if "learning" in body:
+                self.devices.set_learning(bool(body["learning"]))
+            elif body.get("look"):
+                self.devices.look_now()
+            else:
+                self.devices.decide(str(body.get("key") or ""), body)
+        except ValueError as e:
+            return _error(str(e))
+        return _json(await self.devices.view())
+
+    async def _handle_devices_flow(self, request: web.Request) -> web.Response:
+        day = _date(request.query.get("date"), date.today()).isoformat()
+        return _json(await asyncio.to_thread(self.devices.day_flow, day))
+
     async def _handle_inverter_settings(self, request: web.Request) -> web.Response:
         if request.query.get("cached") == "1":
             # Never a request to the inverter: pages that merely show the values use this
@@ -389,6 +418,8 @@ class WebUI:
         if body.get("confirm") != "DELETE":
             return _json({"error": "Type DELETE to confirm"}, 400)
         removed = self.database.wipe()
+        if self.devices is not None:
+            self.devices.forget()
         logger.warning(f"All recorded data was deleted: {removed}")
         return _json({"ok": True, "removed": removed})
 

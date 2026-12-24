@@ -160,6 +160,29 @@ class Database:
                 data    TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
+            CREATE TABLE IF NOT EXISTS devices (
+                key      TEXT PRIMARY KEY,  -- its entities, separated by commas
+                name     TEXT NOT NULL,
+                area     TEXT NOT NULL DEFAULT '',
+                sensor   TEXT NOT NULL DEFAULT '',  -- its own power sensor, when it has one
+                status   TEXT NOT NULL,     -- suggested, approved, ignored
+                watts    REAL,
+                margin   REAL,
+                moments  INTEGER DEFAULT 0,
+                manual_w REAL               -- the power the user gave it
+            );
+            CREATE TABLE IF NOT EXISTS device_moments (
+                ts      INTEGER PRIMARY KEY,
+                changes TEXT NOT NULL,
+                delta   REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS device_days (
+                date  TEXT NOT NULL,
+                key   TEXT NOT NULL,        -- a device, or '' for what is always on
+                hours REAL DEFAULT 0,
+                kwh   REAL DEFAULT 0,
+                PRIMARY KEY (date, key)
+            );
             """
         )
         columns = {row[1] for row in self.con.execute("PRAGMA table_info(daily_summary)")}
@@ -663,6 +686,59 @@ class Database:
         return out
 
     # ------------------------------------------------------------------
+    # Devices: what they draw, learned from the house's power
+    # ------------------------------------------------------------------
+    def house_power(self, start: int, end: int) -> list[tuple[int, float, float]]:
+        """(time, W of the house, W of the miners) of every snapshot in [start, end)."""
+        out = []
+        for row in self.con.execute(
+            "SELECT ts, data FROM snapshots WHERE ts >= ? AND ts < ? ORDER BY ts", (start, end)
+        ).fetchall():
+            d = json.loads(row["data"])
+            if d.get("load_ptotal") is not None:
+                out.append((row["ts"], max(float(d["load_ptotal"]), 0.0), max(float(d.get("miners_w") or 0), 0.0)))
+        return out
+
+    def devices(self) -> list[dict]:
+        return [dict(r) for r in self.con.execute("SELECT * FROM devices ORDER BY name COLLATE NOCASE, key")]
+
+    def save_device(self, device: dict) -> None:
+        columns = ("key", "name", "area", "sensor", "status", "watts", "margin", "moments", "manual_w")
+        self.con.execute(
+            f"INSERT OR REPLACE INTO devices ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
+            [device.get(c) for c in columns],
+        )
+        self.con.commit()
+
+    def drop_devices(self, keys: list[str]) -> None:
+        self.con.executemany("DELETE FROM devices WHERE key = ?", [(k,) for k in keys])
+        self.con.commit()
+
+    def add_moments(self, moments: list[tuple[int, dict, float]], keep_days: int) -> None:
+        self.con.executemany(
+            "INSERT OR REPLACE INTO device_moments (ts, changes, delta) VALUES (?, ?, ?)",
+            [(ts, json.dumps(changes), delta) for ts, changes, delta in moments],
+        )
+        self.con.execute("DELETE FROM device_moments WHERE ts < ?", (int(time.time()) - keep_days * 86400,))
+        self.con.commit()
+
+    def moments(self) -> list[tuple[int, dict, float]]:
+        rows = self.con.execute("SELECT ts, changes, delta FROM device_moments ORDER BY ts").fetchall()
+        return [(r["ts"], json.loads(r["changes"]), r["delta"]) for r in rows]
+
+    def save_device_day(self, day: str, totals: dict[str, tuple[float, float]]) -> None:
+        """What each device used on a day: {key: (Wh, seconds)}."""
+        self.con.executemany(
+            "INSERT OR REPLACE INTO device_days (date, key, hours, kwh) VALUES (?, ?, ?, ?)",
+            [(day, key, round(seconds / 3600, 2), round(wh / 1000, 4)) for key, (wh, seconds) in totals.items()],
+        )
+        self.con.commit()
+
+    def device_day(self, day: str) -> dict[str, dict]:
+        rows = self.con.execute("SELECT key, hours, kwh FROM device_days WHERE date = ?", (day,)).fetchall()
+        return {r["key"]: {"hours": r["hours"], "kwh": r["kwh"]} for r in rows}
+
+    # ------------------------------------------------------------------
     # Housekeeping
     # ------------------------------------------------------------------
     def counts(self) -> dict:
@@ -675,7 +751,16 @@ class Database:
         """Empty every table: the Settings danger zone. Returns what was there. The file stays, and the
         space is given back. The options and the inverter are not touched."""
         removed = self.counts()
-        for table in ("events", "forecast_log", "miner_days", "daily_summary", "snapshots"):
+        for table in (
+            "events",
+            "forecast_log",
+            "miner_days",
+            "device_days",
+            "device_moments",
+            "devices",
+            "daily_summary",
+            "snapshots",
+        ):
             self.con.execute(f"DELETE FROM {table}")
         self.con.commit()
         self.con.execute("VACUUM")

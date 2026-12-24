@@ -9,6 +9,7 @@ import sys
 from .config import ADDON_VERSION, DATA_DIR, WEB_PORT, Config
 from .controller import BatteryController
 from .database import Database
+from .devices import Devices
 from .events import EventBus
 from .forecast import Forecast
 from .ha_client import HAClient
@@ -48,6 +49,7 @@ async def main() -> int:
     recorder = Recorder(database, link, forecast, events)
     mqtt = MqttPublisher(config, ha_client, link, controller, forecast, events)
     webui = WebUI(WEB_PORT, config, database, link, controller, forecast, mqtt, events)
+    webui.devices = devices = Devices(config, ha_client, database, DATA_DIR)
 
     await forecast.resolve_location()
     logger.info(
@@ -68,6 +70,7 @@ async def main() -> int:
         asyncio.create_task(controller.run(), name="controller"),
         asyncio.create_task(forever(controller.miners.run()), name="miners"),
         asyncio.create_task(forever(mqtt.run()), name="mqtt"),
+        asyncio.create_task(forever(devices.run()), name="devices"),
     ]
 
     stop = asyncio.Event()
