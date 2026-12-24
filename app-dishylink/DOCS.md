@@ -36,8 +36,8 @@ All options are optional; the defaults work for a standard Starlink setup.
 | `detect_host_identity` | `true`  | Ask the Supervisor for the host's primary LAN address and MAC. The router sees this app's polling as traffic from the Home Assistant host, so Dishylink needs these to find "this device" in the client list.                                 |
 | `host_lan_ip`          | unset   | Host address on the Starlink LAN, for example `192.168.1.45`. Overrides the detected value. Several addresses may be comma-separated.                                                                                                        |
 | `host_mac`             | unset   | Host MAC address on the Starlink LAN, for example `aa:bb:cc:dd:ee:ff`. Overrides the detected value.                                                                                                                                         |
-| `dish_url`             | unset   | Override for the dish's grpc-web endpoint. Default is `http://192.168.100.1:9201`.                                                                                                                                                             |
-| `router_url`           | unset   | Fixed address for the Starlink router API, for example `http://192.168.1.1`. Leave empty to use the default, which can also be changed from the dashboard under **Settings → Router**.                                                        |
+| `dish_url`             | unset   | Fixed address for the dish's grpc-web endpoint. Default is `http://192.168.100.1:9201`, which can also be changed from the dashboard under **Settings → Dish IP address**.                                                                     |
+| `router_url`           | unset   | Fixed address for the Starlink router API, for example `http://192.168.1.1`. Leave empty to let Dishylink find the router, also when the Starlink app moved it to another subnet; it can also be set from the dashboard under **Settings → Router IP address**. |
 
 Why the host identity matters: Dishylink refuses to pause the device it is
 running on, because that pause could not be undone from the dashboard, and it
@@ -78,7 +78,7 @@ Starlink, and is removed when you disconnect the account.
 ## Data and backups
 
 The recorder's append-only history, the pasted session, the chosen self
-device and the router address all live in `/data/historian`. That folder is
+device and the dish and router addresses all live in `/data/historian`. That folder is
 part of the app's data and therefore included in Home Assistant backups.
 Uninstalling the app deletes it.
 
@@ -105,9 +105,13 @@ router's client poll rate.
 - **"Searching" forever, or no data**: from the Home Assistant host, check that
   `192.168.100.1` answers (`ping 192.168.100.1` from the SSH app). If it does
   not, your network lacks a route to the dish; see Requirements.
-- **Router section empty**: the router is only reachable at `192.168.1.1` when
-  it is the Starlink router and not in bypass mode. Set its real address under
-  **Settings → Router** or with `router_url`.
+- **Router section empty**: Dishylink looks for the Starlink router on the
+  host's own subnet, which finds it when the Starlink app moved it off
+  `192.168.1.1`. In bypass mode behind a third-party router it is not found:
+  set its address under **Settings → Router IP address** or with `router_url`.
+- **Dish behind another router** (for example a Starlink Mini wired in behind
+  your own router): set the dish's address under **Settings → Dish IP address**
+  or with `dish_url`.
 - **Pausing refused with "self device unknown"**: set the host identity, or pick
   this device under **Settings → App**.
 - **Account controls say "No Starlink account connected"**: connect the account

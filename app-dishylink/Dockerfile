@@ -6,7 +6,7 @@
 # Stage 1 builds the dashboard from a pinned upstream tag; stage 2 runs it on
 # the Home Assistant base image behind an nginx ingress proxy.
 ARG BUILD_FROM=ghcr.io/home-assistant/base:3.23
-ARG DISHYLINK_VERSION=v1.2.0
+ARG DISHYLINK_VERSION=v1.4.0
 
 # ---------------------------------------------------------------------------
 # Stage 1: build the Dishylink web dashboard

@@ -1,4 +1,19 @@
 <!-- https://developers.home-assistant.io/docs/apps/presentation#keeping-a-changelog -->
+## 1.1.0
+
+Dishylink v1.4.0 (was v1.2.0). See [its release notes](https://github.com/DaveyHert/Dishylink/releases/tag/v1.4.0); new in the dashboard:
+
+- **WiFi networks** managed from the dashboard: name and password, split 2.4 / 5 GHz, hidden networks, guest mode and subnets.
+- **Uptime**: outages, mean time between outages and to recover, and a 12-month calendar of daily connection quality.
+- **Pausing** every device at once, and on a schedule. The device the app runs on (your Home Assistant host) is never paused.
+- **Router found automatically** when the Starlink app moved it off 192.168.1.1. For that, the host's address now goes to Dishylink with its subnet (for example `192.168.1.20/24`).
+- **Dish address** can be set under Settings, for a dish wired in behind another router (Starlink Mini).
+- Dashboard in English, German, Spanish, French and Portuguese.
+
+In this app:
+
+- The recorder now holds its data folder with a socket file in it. AppArmor allows that socket, and it is left out of the copy to disk.
+
 ## 1.0.5
 
 - No longer marked experimental.
