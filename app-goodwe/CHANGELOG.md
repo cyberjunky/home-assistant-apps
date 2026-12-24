@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+**After updating:** nothing to do.
+
+- **Ignore on every device:** also under *Not known yet*, for switches that aren't appliances. An ignored device is gone from the lists and the Sankey, and stays away when the app looks again.
+- **Bring back:** *Ignored*, at the bottom of the Devices tab, opens the list of ignored devices. One you bring back goes to the suggestions or to *Not known yet*.
+- For an approved device, **Ignore** in the list replaces *Remove* under *Change*.
+
 ## 0.4.0
 
 **After updating:** nothing changes until you open the new **Devices** tab and press **Start learning**.

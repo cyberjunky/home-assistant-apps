@@ -168,7 +168,10 @@ them. It's off until you press **Start learning**.
   clearly. It looks at up to 10 days that Home Assistant still remembers, then again every day. The app
   keeps the moments itself for 90 days, so it goes on learning about things you rarely switch.
 - **Suggestions.** Nothing counts until you approve it. The ± says how sure the number is. **Change**
-  lets you correct the name or the power first, and **Ignore** puts a device away.
+  lets you correct the name or the power first.
+- **Ignore.** Every device has this button, also under *Not known yet*, for switches that aren't
+  appliances. An ignored device is gone from the lists and the Sankey. **Ignored**, at the bottom of the
+  page, opens the list to bring one back.
 - **Known power.** If you measured a device or know its power, fill it in once with **Change** or, under
   *Not known yet*, with **Give its power**. The app then uses your number, and it helps to learn the others.
 - **Its own power sensor.** A device with one, such as a smart plug, isn't learned: the app reads the sensor.

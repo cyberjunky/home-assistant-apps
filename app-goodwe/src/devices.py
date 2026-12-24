@@ -171,7 +171,10 @@ class Devices:
             unsure = next((u for u in self.unsure if u["key"] == key), None)
             if unsure is None:
                 raise ValueError("This device is no longer in the list")
-            if not body.get("watts"):
+            if body.get("status") == "ignored":
+                # What was seen of it wasn't good enough to use, so that isn't kept as its power
+                unsure = {**unsure, "watts": None, "margin": None}
+            elif not body.get("watts"):
                 raise ValueError("Give the device its power")
             device = {**unsure, "sensor": "", "status": "approved", "manual_w": None}
         status = body.get("status", device["status"])
@@ -191,7 +194,19 @@ class Devices:
                 if not 0 < watts <= MAX_WATTS:
                     raise ValueError(f"The power must be between 0 and {MAX_WATTS} W")
                 device["manual_w"] = watts
+        if status == "suggested" and device["status"] == "ignored":
+            # Back from the ignored ones: look again whether it is a suggestion or not known yet
+            self.looked_at = 0
+            self.busy = LOOKING if self.learning else ""
         device.update(name=name, status=status)
+        if status == "suggested" and not device["sensor"] and not device["watts"]:
+            self.database.drop_devices([key])
+            self.unsure.append(
+                {k: device[k] for k in ("key", "name", "area", "watts", "margin", "moments")} | {"reason": "few"}
+            )
+            self._save()
+            self._wake.set()
+            return
         self.database.save_device(device)
         if any(u["key"] == key for u in self.unsure):
             self.unsure = [u for u in self.unsure if u["key"] != key]
