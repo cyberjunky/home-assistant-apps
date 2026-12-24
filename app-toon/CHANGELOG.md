@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.3
+
+**After updating:** nothing to do.
+
+- **"Hot water off" while the hot water was running:** in Away and Sleep the Toon can report hot water as not enabled, while the boiler still makes it. The Dashboard took that as "off". Both heating views and the Thermostat block now always show the hot water temperature that is set.
+- The *Hot water enabled* sensor in Home Assistant still passes on what the Toon reports. The documentation explains it.
+
 ## 0.6.2
 
 **After updating:** nothing to do. A test that is already running goes on.

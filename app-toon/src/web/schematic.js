@@ -135,7 +135,7 @@ class HeatingFlow {
         this.setNode('gas', on, c.flame, missing(v.gasFlow) ? '–' : `${num(v.gasFlow, 2)}`, on ? `${v.gasUnit || ''}` : (missing(v.gasToday) ? '' : `${num(v.gasToday, 2)} m³ today`));
         this.setNode('boiler', on, c.flame, on ? `${num(modulation)}%` : 'Off', `set ${fmtTemp(v.boilerSetpoint, 0)}`);
         this.setNode('rooms', heating, c.supply, fmtTemp(v.room), `set ${fmtTemp(v.setpoint)}`);
-        this.setNode('water', hotWater, c.dhw, fmtTemp(v.dhwSetpoint, 0), v.dhwEnabled === 0 ? 'off' : hotWater ? 'running' : 'setpoint');
+        this.setNode('water', hotWater, c.dhw, fmtTemp(v.dhwSetpoint, 0), hotWater ? 'running' : 'setpoint');
 
         const b = FLOW_NODES.boiler;
         this.svg.querySelector('#flow-flame').style.transform = `translate(${b.x}px, ${b.y - 12}px) scale(${flameSize(on, modulation)}) translateY(${-FLAME_BASE_Y}px)`;
@@ -228,7 +228,6 @@ function renderHeating() {
         room: value('room_temperature'),
         setpoint: value('setpoint'),
         dhwSetpoint: value('dhw_setpoint'),
-        dhwEnabled: value('dhw_enabled'),
         pressure: value('boiler_pressure'),
         gasFlow: value('gas_flow'),
         gasUnit: metric.unit,

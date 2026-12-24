@@ -176,6 +176,7 @@ class HeatingScene {
         this.q('radiator').classList.toggle('on', heating);
         this.q('waves').classList.toggle('on', heating);
         this.q('tap').classList.toggle('on', water);
-        this.text('water', v.dhwEnabled === 0 ? 'hot water off' : `hot water ${fmtTemp(v.dhwSetpoint, 0)}`);
+        // Not dhw_enabled: a Toon says 0 in Sleep and Away, and the boiler still makes hot water then
+        this.text('water', `hot water ${fmtTemp(v.dhwSetpoint, 0)}`);
     }
 }
