@@ -256,7 +256,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal
 // =====================================================================
 // Views
 // =====================================================================
-const TABS = ['dashboard', 'stats', 'settings'];
+const TABS = ['dashboard', 'stats', 'devices', 'settings'];
 const tabHooks = {};
 let activeTab = null;
 

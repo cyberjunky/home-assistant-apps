@@ -148,11 +148,40 @@ overrides that).
   solar surplus, curtailment and the miners' energy and hours, self-sufficiency and self-consumption; a day detail with
   the battery's state and that day's energy flow as a Sankey diagram (any recorded day);
   the solar forecast for the next days, its accuracy, yields per month and per year; records.
+- **Devices** — What each device in the house draws, and a Sankey of the day down to those devices. See *Devices* below.
 - **Settings** — The battery control; inverter details; the inverter's settings as read
   (work mode with *Back to General*, export limit, DoD, battery capacity and charge
   parameters); the forecast and MQTT configuration in use; data counts and exports; the
   event log; and a **Debug** section with the raw inverter data and settings, the
   controller's internals, and a form to send one of the dedicated commands by hand.
+
+## Devices
+
+The **Devices** view works out what your lights and appliances use without a power sensor on each of
+them. It's off until you press **Start learning**.
+
+- **How it learns.** Every time something is switched, the power of the house steps up or down. The
+  app compares the two minutes before with the two minutes after, for every light, switch, fan,
+  humidifier and media player in Home Assistant. One step says little, because the fridge may start in
+  the same minute. Over many steps the device's own power stands out.
+- **What it needs.** A device is suggested after at least 8 usable moments, if its power stands out
+  clearly. It looks at up to 10 days that Home Assistant still remembers, then again every day. The app
+  keeps the moments itself for 90 days, so it goes on learning about things you rarely switch.
+- **Suggestions.** Nothing counts until you approve it. The ± says how sure the number is. **Change**
+  lets you correct the name or the power first, and **Ignore** puts a device away.
+- **Known power.** If you measured a device or know its power, fill it in once with **Change** or, under
+  *Not known yet*, with **Give its power**. The app then uses your number, and it helps to learn the others.
+- **Its own power sensor.** A device with one, such as a smart plug, isn't learned: the app reads the sensor.
+- **Switched together.** Devices that always go on and off together can't be told apart, so they are
+  one line with their power together.
+- **The Sankey.** Home is split into your approved devices, the miners, **Always on** (the level the
+  rest of the house hardly ever goes under) and **Not known** (the rest). Today's numbers are worked
+  out every five minutes. When you approve a device, the last nine full days are worked out too, as far as Home
+  Assistant still has their history.
+
+What to expect: the power is an average while the device is on. For a dimmed light or a washing machine
+the energy is an estimate. Below about 20 W a device often disappears in the noise of the house, and a
+device Home Assistant can't see being switched, like a fridge, ends up in *Always on* or *Not known*.
 
 ## Configuration
 
@@ -275,15 +304,16 @@ analytics and no telemetry.
 | Forecast.Solar (`api.forecast.solar`) | The hourly production estimate for your location and panels, every 30 minutes | The forecast, auto-hold and the surplus estimate (`forecast.enabled`) |
 | Open-Meteo (`api.open-meteo.com`) | Hourly irradiance for your location, only when Forecast.Solar fails | The same, as a fallback |
 | Home Assistant | Your home location (when the options leave it at 0), time zone, and the MQTT broker's address and login | The forecast, local days, publishing entities |
+| Home Assistant | With learning on, once a day: the names, rooms and on/off history of your lights, switches, fans, humidifiers and media players, and the power sensors on them. For the devices you approved: their history every five minutes, and their state while you look at the Devices view | The Devices view |
 
 ### What it stores
 
 Everything is in the app's private storage (`/data`), part of Home Assistant backups of
-the app: `goodwe.db` (snapshots, kept for good and averaged per minute after 14 days, daily energies, the forecast log and the
-events), `control.json` (the battery control settings and state) and
+the app: `goodwe.db` (snapshots, kept for good and averaged per minute after 14 days, daily energies, the forecast log, the
+events, and your devices with what was learned about them), `devices.json` (whether learning is on, and where it is), `control.json` (the battery control settings and state) and
 `forecast_cache.json`.
 
-**Settings → Data** has a **Database backup** download, and a **Danger zone** that deletes everything recorded (days, snapshots, events and forecast comparisons) after you type DELETE. Your options, the battery control settings and the inverter are not touched, and recording starts again from now.
+**Settings → Data** has a **Database backup** download, and a **Danger zone** that deletes everything recorded (days, snapshots, events, forecast comparisons, and your devices with what was learned about them) after you type DELETE. Your options, the battery control settings and the inverter are not touched, and recording starts again from now.
 
 ### What it sends
 

@@ -67,6 +67,7 @@ async def call(ui: WebUI, body):
 
 async def test_the_endpoint_needs_the_word_delete(tmp_path):
     ui = WebUI.__new__(WebUI)
+    ui.devices = None
     ui.database = filled(tmp_path)
     for body in ({}, {"confirm": "delete"}, {"confirm": True}, {"confirm": "no"}):
         response = await call(ui, body)

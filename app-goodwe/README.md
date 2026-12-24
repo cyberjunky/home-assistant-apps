@@ -37,6 +37,10 @@ of surplus solar myself (miners, boiler, car) instead of giving it to the grid.
 
 <img src="https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/scene-light.webp" alt="The energy flow as a scene: solar panels feeding the house, the miners and the battery (light theme)" width="560">
 
+**What each device uses** — learned from the house's own power, without a sensor on every device (simulated house)
+
+![Devices: the day's energy as a Sankey, from solar, battery and grid down to each device (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/devices-light.webp)
+
 <details>
 <summary>More screenshots (dark theme)</summary>
 
@@ -58,6 +62,7 @@ The scenes show sample values.
 - 🚫 **Zero export** — Keeps the grid export limit at 0 W with the limit enforced, re-checked when the grid power says otherwise
 - 🌞 **Solar surplus signal** — A binary sensor that turns on when the battery is full and solar is going spare, with a margin you set, for a boiler or a car charger, and the app switches your miners itself, one by one with hysteresis; each miner's status, hours and energy show on the dashboard and in the stats
 - 📊 **Statistics** — Energies per day, week or month, grid import and export, battery throughput and cycles, surplus hours and curtailed solar, self-sufficiency and self-consumption, a Sankey of each day, the solar forecast and its accuracy, yields and records
+- 💡 **What each device uses** — Learns the power of your lights and appliances from the steps in the house's power when they are switched, suggests them for your approval, and shows a Sankey of the day down to each device. You can also fill in a power you know
 - 📨 **MQTT discovery** — The inverter becomes a device in Home Assistant with sensors, binary sensors and an *Events* entity for your own automations (a Telegram message on a hold, a violation, a surplus...)
 - 🔧 **The right commands** — Every write uses the dedicated command that actually sticks on ES/EM/BP inverters (depth of discharge, export limit and switch, back to General mode); nothing is written on a loop
 - 💾 **Your data** — Everything stays in the app; export the daily energies as CSV or download the database
