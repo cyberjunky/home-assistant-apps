@@ -31,13 +31,15 @@ configuration:
     name: Adres van de schotel
     description: >-
       Waar de grpc-web-API van de schotel bereikbaar is. Laat leeg voor de
-      standaard http://192.168.100.1:9201. Wijzig alleen als je netwerk de
-      schotel op een ander adres bereikt.
+      standaard http://192.168.100.1:9201, die je ook in de instellingen van het
+      dashboard kunt wijzigen. Wijzig alleen als je netwerk de schotel op een
+      ander adres bereikt.
   router_url:
     name: Adres van de router
     description: >-
       Vast adres voor de API van de Starlink-router, bijvoorbeeld
-      http://192.168.1.1. Laat leeg voor de standaard, die je ook in de
-      instellingen van het dashboard kunt wijzigen.
+      http://192.168.1.1. Laat leeg om Dishylink de router te laten zoeken, ook
+      op een ander subnet; je kunt hem ook in de instellingen van het dashboard
+      instellen.
 network:
   8080/tcp: Direct naar het dashboard zonder ingress (optioneel, bijvoorbeeld vanaf een telefoon op het LAN)

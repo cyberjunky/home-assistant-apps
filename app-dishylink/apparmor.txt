@@ -55,6 +55,9 @@ profile app-dishylink flags=(attach_disconnected,mediate_deleted) {
     network inet dgram,
     network inet6 dgram,
     network netlink raw,
+    # The recorder holds its data folder by listening on a Unix socket in it
+    # (collector.sock, or /tmp/dishylink-collector-*.sock).
+    unix,
 
     /usr/bin/node mr,
     # Node's OpenSSL reads its config and CA bundle; ssl_certs covers only the

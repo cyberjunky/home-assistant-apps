@@ -30,13 +30,13 @@ configuration:
     name: Dish address
     description: >-
       Where the dish's grpc-web API is reached. Leave empty for the default
-      http://192.168.100.1:9201. Only change this if your network reaches the dish
-      on another address.
+      http://192.168.100.1:9201, which can also be changed from the dashboard's
+      settings. Only change this if your network reaches the dish on another address.
   router_url:
     name: Router address
     description: >-
       Fixed address for the Starlink router's API, for example http://192.168.1.1.
-      Leave empty to use the default, which can also be changed from the
-      dashboard's settings.
+      Leave empty to let Dishylink find the router, also on another subnet; it
+      can also be set from the dashboard's settings.
 network:
   8080/tcp: Direct access to the dashboard without ingress (optional, e.g. from a phone on the LAN)
