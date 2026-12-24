@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+**After updating:** reload the GoodWe page once. If you gave a dimmable light its power yourself, check it: that number now means its power at full brightness.
+
+All in the **Devices** tab:
+
+- **Mark an appliance without a switch:** for something Home Assistant can't see being switched, such as a kettle, an oven or a fridge. Drag across a few of its runs in the graph of the house's power; the app shows which other runs it finds with that, and you add it if they are right. It suits what is simply on or off and draws about 50 W or more. A washing machine, whose power goes up and down during its program, is refused.
+- **Dimmed lights:** a light at 20% now counts for a fifth of its power. Home Assistant doesn't keep brightness in its history, so the app notes it itself from now on, for your dimmable lights only. Until it has seen a light being switched often enough, that light keeps its average.
+- **Choose a power sensor:** *Change* lets you pick a device's own power sensor, so a power that changes all the time is followed. *Add a device with a power sensor* is for something without a switch, such as a Bitaxe. Miners in the app's options are counted already, so their sensors are refused.
+- **Trackers:** things on the network without a switch, such as a computer, can be learned from their device tracker: home is on, away is off. Phones show up under *Not known yet*; ignore them there.
+- **Per room:** the energy of your devices per Home Assistant area, for the day on screen, and what each room draws now. A device you move to another area moves along.
+- **Fixed:** a power sensor that reports a step some seconds before or after the inverter no longer leaves a false spike, which got in the way of learning the other devices.
+
 ## 0.4.1
 
 **After updating:** nothing to do.

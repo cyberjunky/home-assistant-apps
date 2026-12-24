@@ -176,6 +176,16 @@ class Database:
                 changes TEXT NOT NULL,
                 delta   REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS device_levels (
+                entity TEXT NOT NULL,       -- a dimmable light
+                ts     INTEGER NOT NULL,
+                level  REAL NOT NULL,       -- how bright from then on while it is on, 0 to 1
+                PRIMARY KEY (entity, ts)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS device_signatures (
+                key  TEXT PRIMARY KEY,      -- an appliance the user marked (see appliances.py)
+                data TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS device_days (
                 date  TEXT NOT NULL,
                 key   TEXT NOT NULL,        -- a device, or '' for what is always on
@@ -726,6 +736,28 @@ class Database:
         rows = self.con.execute("SELECT ts, changes, delta FROM device_moments ORDER BY ts").fetchall()
         return [(r["ts"], json.loads(r["changes"]), r["delta"]) for r in rows]
 
+    def save_signature(self, key: str, data: dict) -> None:
+        self.con.execute("INSERT OR REPLACE INTO device_signatures VALUES (?, ?)", (key, json.dumps(data)))
+        self.con.commit()
+
+    def signatures(self) -> dict[str, dict]:
+        return {r["key"]: json.loads(r["data"]) for r in self.con.execute("SELECT * FROM device_signatures").fetchall()}
+
+    def add_level(self, entity: str, ts: int, level: float) -> None:
+        self.con.execute("INSERT OR REPLACE INTO device_levels VALUES (?, ?, ?)", (entity, ts, level))
+        self.con.commit()
+
+    def drop_levels(self, keep_days: int) -> None:
+        self.con.execute("DELETE FROM device_levels WHERE ts < ?", (int(time.time()) - keep_days * 86400,))
+        self.con.commit()
+
+    def levels(self) -> dict[str, list[tuple[int, float]]]:
+        """How bright each dimmable light was set, and when."""
+        out: dict[str, list[tuple[int, float]]] = {}
+        for r in self.con.execute("SELECT entity, ts, level FROM device_levels ORDER BY entity, ts").fetchall():
+            out.setdefault(r["entity"], []).append((r["ts"], r["level"]))
+        return out
+
     def save_device_day(self, day: str, totals: dict[str, tuple[float, float]]) -> None:
         """What each device used on a day: {key: (Wh, seconds)}."""
         self.con.executemany(
@@ -757,6 +789,8 @@ class Database:
             "miner_days",
             "device_days",
             "device_moments",
+            "device_levels",
+            "device_signatures",
             "devices",
             "daily_summary",
             "snapshots",

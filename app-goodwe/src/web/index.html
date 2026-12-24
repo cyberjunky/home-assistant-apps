@@ -112,6 +112,10 @@
                         <div id="dev-sankey" class="sankey thin"></div>
                         <div class="legend" id="dev-legend"></div>
                     </div></div>
+                    <div class="panel" id="dev-rooms-panel" hidden><div class="panel-body">
+                        <div class="chart-title"><span>Per room</span><span class="hint" id="dev-rooms-hint"></span></div>
+                        <div id="dev-rooms"></div>
+                    </div></div>
                     <div class="panel" id="dev-suggested-panel" hidden><div class="panel-body">
                         <div class="chart-title"><span>Suggestions</span><span class="hint">nothing counts until you approve it</span></div>
                         <div id="dev-suggested"></div>
@@ -119,6 +123,18 @@
                     <div class="panel" id="dev-approved-panel" hidden><div class="panel-body">
                         <div class="chart-title"><span>Your devices</span><span class="hint" id="dev-approved-hint"></span></div>
                         <div id="dev-approved"></div>
+                        <div class="detail-actions" id="dev-add" style="margin-top:10px"></div>
+                    </div></div>
+                    <div class="panel" id="mark-panel" hidden><div class="panel-body">
+                        <div class="chart-title"><span>Mark an appliance</span><span class="date-nav" id="mark-nav"></span></div>
+                        <p class="panel-sub">For something Home Assistant can't see being switched, such as a kettle, an oven or a fridge. Click in the graph to zoom in on that moment, then drag across a run, from where the power rises to where it falls. Mark at least two runs; they may be on different days.</p>
+                        <div class="mark-tools"><div class="tabs" role="group" aria-label="Zoom" id="mark-zoom"></div>
+                            <button type="button" class="btn btn-small" onclick="markMove(-1)" aria-label="Earlier">‹</button><button type="button" class="btn btn-small" onclick="markMove(1)" aria-label="Later">›</button><span class="panel-sub" id="mark-hint"></span></div>
+                        <div id="mark-chart" class="mark-chart"></div>
+                        <div class="legend" id="mark-legend"></div>
+                        <div id="mark-list" class="mark-list"></div>
+                        <div id="mark-result"></div>
+                        <div class="detail-actions" id="mark-actions"></div>
                     </div></div>
                     <div class="panel" id="dev-unsure-panel" hidden><div class="panel-body">
                         <div class="chart-title"><span>Not known yet</span><span class="hint">give one its power if you know it</span></div>
@@ -189,6 +205,7 @@
     <script src="__BASE__/web/dashboard.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/stats.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/devices.js?v=__ADDON_VERSION__"></script>
+    <script src="__BASE__/web/appliances.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/control.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/settings.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/main.js?v=__ADDON_VERSION__"></script>

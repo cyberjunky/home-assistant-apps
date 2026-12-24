@@ -109,7 +109,7 @@ class FakeHA:
                 }
                 for e, (name, area, watts) in HOUSE.items()
             ]
-        return {e: line[-1][1] for e, line in self.history.items() if f"'{e}'" in template}
+        return {e: [line[-1][1], None] for e, line in self.history.items() if f"'{e}'" in template}
 
     async def get_history(self, entities, start, end):
         self.asked |= set(entities)

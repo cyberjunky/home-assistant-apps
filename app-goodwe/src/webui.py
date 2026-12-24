@@ -21,6 +21,7 @@ from .devices import Devices
 from .donate import DonatePrompt
 from .events import EVENT_TYPES, EventBus
 from .forecast import Forecast
+from .ha_client import HAClientError
 from .inverter import WRITABLE, InverterLink
 from .mqtt import MqttPublisher
 
@@ -116,6 +117,9 @@ class WebUI:
         post("/api/miners/switch", self._handle_miner_switch)
         get("/api/devices", self._handle_devices)
         post("/api/devices", self._handle_devices_update)
+        get("/api/devices/power-sensors", self._handle_power_sensors)
+        get("/api/devices/power", self._handle_devices_power)
+        post("/api/devices/appliance", self._handle_appliance)
         get("/api/devices/flow", self._handle_devices_flow)
         get("/api/inverter/settings", self._handle_inverter_settings)
         post("/api/inverter/write", self._handle_inverter_write)
@@ -354,11 +358,44 @@ class WebUI:
                 self.devices.set_learning(bool(body["learning"]))
             elif body.get("look"):
                 self.devices.look_now()
+            elif "add_sensor" in body:
+                await self.devices.add_measured(str(body["add_sensor"]).strip(), str(body.get("name") or ""))
             else:
-                self.devices.decide(str(body.get("key") or ""), body)
+                key = str(body.get("key") or "")
+                if body.get("sensor"):
+                    body["sensor"] = str(body["sensor"]).strip()
+                    await self.devices.check_sensor(key, body["sensor"])
+                self.devices.decide(key, body)
         except ValueError as e:
             return _error(str(e))
         return _json(await self.devices.view())
+
+    async def _handle_power_sensors(self, request: web.Request) -> web.Response:
+        """Home Assistant's power sensors, asked for when the user is about to choose one."""
+        try:
+            return _json({"sensors": await self.devices.power_sensors()})
+        except HAClientError as e:
+            return _error(f"Home Assistant's sensors could not be read: {e}", 502)
+
+    async def _handle_devices_power(self, request: web.Request) -> web.Response:
+        day = _date(request.query.get("date"), date.today()).isoformat()
+        try:
+            return _json(await self.devices.power_of_day(day))
+        except HAClientError as e:
+            return _error(f"Home Assistant: {e}", 502)
+
+    async def _handle_appliance(self, request: web.Request) -> web.Response:
+        """The runs the user marked: what the app makes of them, and with save the appliance is added."""
+        body = await _json_body(request)
+        marks = body.get("marks") if isinstance(body.get("marks"), list) else []
+        try:
+            return _json(
+                await self.devices.mark(
+                    marks, str(body.get("name") or ""), str(body.get("area") or ""), bool(body.get("save"))
+                )
+            )
+        except ValueError as e:
+            return _error(str(e))
 
     async def _handle_devices_flow(self, request: web.Request) -> web.Response:
         day = _date(request.query.get("date"), date.today()).isoformat()
