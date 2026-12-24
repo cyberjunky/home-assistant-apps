@@ -145,17 +145,32 @@ function renderRooms() {
             <td class="bar wide"><i style="width:${most ? r.kwh / most * 100 : 0}%"></i></td></tr>`));
 }
 
+const DEV_PAGE = 25;
+let devPage = 0;
+
+function devTurn(way) {
+    devPage += way;
+    renderUnsure();
+    document.getElementById('dev-unsure-panel').scrollIntoView({block: 'start'});
+}
+
 function renderUnsure() {
     const wanted = document.getElementById('dev-search').value.trim().toLowerCase();
     const rows = dev.unsure.filter(d => !wanted || `${d.name} ${d.area} ${d.key}`.toLowerCase().includes(wanted));
+    // The list gets shorter when one is approved or ignored
+    const pages = Math.max(1, Math.ceil(rows.length / DEV_PAGE));
+    devPage = Math.max(0, Math.min(devPage, pages - 1));
+    const first = devPage * DEV_PAGE;
     document.getElementById('dev-unsure').innerHTML = rows.length ? devTable(
         '<th>Device</th><th>Why not</th><th></th>',
-        rows.slice(0, 50).map(d => {
+        rows.slice(first, first + DEV_PAGE).map(d => {
             const id = devRef(d);
             return `<tr><td>${devNameHtml(d)}</td><td><small>${DEV_REASONS[d.reason](d)}</small></td>
                 <td class="act"><button type="button" class="btn btn-small" onclick="devEdit('${id}')">Give its power</button><button type="button" class="btn btn-small" onclick="devIgnore('${id}')">Ignore</button></td></tr>`;
         }))
-        + (rows.length > 50 ? `<p class="panel-sub" style="margin-top:8px">And ${rows.length - 50} more: search to find one.</p>` : '')
+        + (pages > 1 ? `<div class="dev-pager"><button type="button" class="btn btn-small" onclick="devTurn(-1)"${devPage ? '' : ' disabled'}>‹ Previous</button>
+            <span>${first + 1}–${Math.min(first + DEV_PAGE, rows.length)} of ${rows.length}</span>
+            <button type="button" class="btn btn-small" onclick="devTurn(1)"${devPage < pages - 1 ? '' : ' disabled'}>Next ›</button></div>` : '')
         : '<div class="empty-state" style="padding:20px">No device with that name</div>';
 }
 

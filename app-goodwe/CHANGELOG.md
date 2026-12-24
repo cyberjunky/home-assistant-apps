@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+**After updating:** reload the GoodWe page once.
+
+- **Devices:** *Not known yet* has pages of 25 devices, with *Previous* and *Next*, instead of only the first 50 and "search to find one". Searching still looks through all of them.
+
 ## 0.5.0
 
 **After updating:** reload the GoodWe page once. If you gave a dimmable light its power yourself, check it: that number now means its power at full brightness.
