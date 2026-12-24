@@ -47,6 +47,8 @@ Toon: message bus (1337) ──SSH──▶ monitor ──▶ SQLite ──▶ d
 
 **Pump and flame.** The Toon calls the burner "heating" for as long as the boiler is in heating mode, also between two burns. The boiler's own status flags tell more: whether there really is a flame, and whether the boiler is in heating mode with the water going round. The app uses them for the flame and the pump in both views, the *Flame* and *Heating water circulating* entities, the pump and flame timeline of the last 24 hours and of any recorded day, and the burner times and starts in the statistics. OpenTherm has no pump status, so "pump on" means the boiler is in heating mode and not making hot water. After heating ends the pump counts as running for one more minute. That is how long it was on the boiler this was measured on, by its temperatures; yours may differ. The timeline leaves that minute out. The supply and return temperatures stay visible with the pump off: they are of the water standing in the boiler. A boiler that doesn't report the flags shows no pump status, and its burner state decides about the flame.
 
+**Hot water enabled**, a sensor in Home Assistant, is what the Toon reports. It can be off in Sleep and Away while the tap still gives hot water, so the pages of the app don't use it.
+
 A notice appears when something needs attention: the Toon can't be reached, its clock is more than 2 minutes off (its week program then runs late or early as well), or the water pressure is under 1 bar. Usual is 1 to 2 bar, but go by your boiler's manual.
 
 When the boiler reports a fault, a red **Boiler fault** banner shows two codes and the water pressure:

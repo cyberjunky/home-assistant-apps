@@ -200,7 +200,7 @@ function drawModes() {
                 fact('Preset', escapeHtml(PRESETS[active] || '–')),
                 fact('Program', canChange ? programControl() : escapeHtml(PROGRAMS[value('program_state')] || '–')),
                 fact('Next change', nextText),
-                fact('Hot water', value('dhw_enabled') === 0 ? 'off' : fmtTemp(value('dhw_setpoint'), 0)),
+                fact('Hot water', fmtTemp(value('dhw_setpoint'), 0)),
             ])}</div>
             <div class="presets" style="margin-top:8px">${presets.map(([state, key]) => canChange
                 ? `<button type="button" class="preset ${active === state ? 'active' : ''}" data-control="preset-${state}" aria-pressed="${active === state}" onclick="choosePreset(${state}, ${value(key) ?? 'null'})">${PRESETS[state]}<b>${fmtTemp(value(key))}</b></button>`
