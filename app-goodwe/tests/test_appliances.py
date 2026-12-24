@@ -205,6 +205,10 @@ async def test_the_graph_to_mark_in(app):
 
 async def test_wrong_marks(app):
     now = int(time.time())
-    for marks, why in (([], "at least"), (["x"], "Mark the runs"), ([[now - 40 * DAY, now - 40 * DAY + 300]] * 2, "last 10")):
+    for marks, why in (
+        ([], "at least"),
+        (["x"], "Mark the runs"),
+        ([[now - 40 * DAY, now - 40 * DAY + 300]] * 2, "last 10"),
+    ):
         with pytest.raises(ValueError, match=why):
             await app.mark(marks)

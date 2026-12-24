@@ -52,7 +52,15 @@ def simulate(seed=1):
                 (rnd.randint(10, 50), rnd.randint(180, 330)), "home", "not_home")  # fmt: skip
         for phone in PHONES:
             for hour in (6, 10, 15, 20):
-                use(phone, base + (hour + 2 * rnd.random()) * 3600, rnd.uniform(1500, 6000), 0, (20, 200), "home", "Work")
+                use(
+                    phone,
+                    base + (hour + 2 * rnd.random()) * 3600,
+                    rnd.uniform(1500, 6000),
+                    0,
+                    (20, 200),
+                    "home",
+                    "Work",
+                )
     draws.sort()
     snapshots, fridge, until = [], False, start
     for ts in range(start, now, 20):
@@ -336,7 +344,11 @@ async def test_following_home_assistant(monkeypatch):
         await client.watch([DIM], lambda e, s, a, ts: seen.append((e, s, dict(a), ts)))
         await client.close()
     assert asked == [{"id": 1, "type": "subscribe_entities", "entity_ids": [DIM]}]
-    assert seen == [(DIM, "on", {"brightness": 100}, 1000), (DIM, "on", {"brightness": 200}, 1010), (DIM, "off", {}, 1020)]
+    assert seen == [
+        (DIM, "on", {"brightness": 100}, 1000),
+        (DIM, "on", {"brightness": 200}, 1010),
+        (DIM, "off", {}, 1020),
+    ]
     monkeypatch.setattr(ha_module, "WEBSOCKET_URL", "http://127.0.0.1:1/ws")
     client = HAClient()
     with pytest.raises(HAClientError):
