@@ -171,7 +171,7 @@ class BatteryController:
         self.overload = ""
         self._surplus_pending: bool | None = None
         self._surplus_pending_since = 0.0
-        self.prices = Prices(data_dir)
+        self.prices = Prices()  # set by __main__, from the options
         self.money: dict | None = None  # what today cost and saved so far
         self.writing = asyncio.Lock()  # one sequence of commands at a time
         self._profile: list[float] = []  # the house's average W per quarter of the day

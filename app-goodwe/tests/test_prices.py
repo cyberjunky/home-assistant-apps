@@ -5,12 +5,13 @@ from datetime import date, datetime
 
 import pytest
 
+from src.config import Config
 from src.database import Database
 from src.plan import Battery, expect, spare_kwh, sun_at
-from src.prices import Prices, clean_contract, rates
+from src.prices import Prices, clean_contract, parse_prices, rates
 
-FLAT = {"from": "2026-01-01", "buy": 0.30, "sell": 0.08}
-TWO = {"from": "2026-01-01", "two_rates": True, "buy": 0.30, "buy_low": 0.20, "sell": 0.05, "low_from": 23, "low_to": 7}
+FLAT = {"start": "2026-01-01", "electricity_normal": 0.30, "return_normal": 0.08}
+TWO = {"start": "2026-01-01", "electricity_normal": 0.30, "electricity_low": 0.20, "low_from": 23, "low_to": 7}
 WED, SAT = date(2026, 6, 3), date(2026, 6, 6)
 
 
@@ -28,45 +29,57 @@ def test_two_rates_by_hour_and_weekend():
     assert rates({**c, "low_weekend": False}, SAT, 12)[0] == 0.30
 
 
-def test_net_metering_and_feed_in_cost():
-    c = clean_contract({**TWO, "net_metering": True, "sell_cost": 0.06})
+def test_no_return_price_is_net_metering_and_the_cost_comes_off():
+    c = clean_contract({**TWO, "return_cost": 0.06})
     assert rates(c, WED, 12) == (0.30, pytest.approx(0.24))
     assert rates(c, WED, 2) == (0.20, pytest.approx(0.14))
-    assert rates(clean_contract({**FLAT, "sell_cost": 0.10}), WED, 12)[1] == pytest.approx(-0.02)
+    assert rates(clean_contract({**FLAT, "return_cost": 0.10}), WED, 12)[1] == pytest.approx(-0.02)
+
+
+def test_return_price_per_tariff():
+    c = clean_contract({**TWO, "return_normal": 0.08, "return_low": 0.05})
+    assert (rates(c, WED, 12)[1], rates(c, WED, 2)[1]) == (0.08, 0.05)
+    assert rates(clean_contract({**TWO, "return_normal": 0.08}), WED, 2)[1] == 0.08
+    assert rates(clean_contract({**TWO, "return_normal": 0}), WED, 12)[1] == 0  # zero is a price, not empty
 
 
 @pytest.mark.parametrize(
     "bad",
     [
-        {"buy": 0.3},
-        {"from": "2026-01-01"},
-        {"from": "2026-01-01", "buy": "x"},
-        {"from": "2026-01-01", "buy": 29.6},
-        {"from": "2026-01-01", "buy": "nan"},
-        {"from": "2026-01-01", "buy": 0.3, "two_rates": True},
-        {"from": "2026-01-01", "buy": 0.3, "low_from": 24},
+        {"electricity_normal": 0.3},
+        {"start": "2026-01-01"},
+        {"start": "1-1-2026", "electricity_normal": 0.3},
+        {"start": "2026-01-01", "electricity_normal": "x"},
+        {"start": "2026-01-01", "electricity_normal": 29.6},
+        {"start": "2026-01-01", "electricity_normal": "nan"},
+        {"start": "2026-01-01", "electricity_normal": 0.3, "low_from": 24},
     ],
 )
-def test_a_contract_that_is_not_right_is_refused(bad):
-    with pytest.raises(ValueError):
-        clean_contract(bad)
+def test_an_entry_that_is_not_right_is_refused(bad):
+    with pytest.raises(ValueError, match="prices: "):
+        parse_prices([bad])
 
 
-def test_the_contract_of_a_day_is_the_last_one_started(tmp_path):
-    p = Prices(tmp_path)
-    p.replace("EUR", [{**FLAT, "from": "2027-02-01", "buy": 0.4}, FLAT])
+def test_the_contract_of_a_day_is_the_last_one_started():
+    p = Prices(parse_prices([{**FLAT, "start": "2027-02-01", "electricity_normal": 0.4}, FLAT]))
     assert p.contract(date(2025, 12, 31)) is None
     assert p.at(datetime(2027, 1, 31, 23))[0] == 0.30
     assert p.at(datetime(2027, 2, 1, 0))[0] == 0.40
-    assert Prices(tmp_path).contracts == p.contracts
-    with pytest.raises(ValueError):
-        p.replace("EUR", [FLAT, FLAT])
-    assert len(p.contracts) == 2
+    with pytest.raises(ValueError, match="same day"):
+        parse_prices([FLAT, FLAT])
 
 
-def test_paid_and_saved_add_up_to_a_house_without_either(tmp_path):
-    p = Prices(tmp_path)
-    p.replace("EUR", [FLAT])
+def test_the_prices_come_from_the_options(tmp_path):
+    options = tmp_path / "options.json"
+    options.write_text(json.dumps({"inverter": {"host": "x"}, "prices": [FLAT], "currency": "GBP"}))
+    config = Config.from_options_file(options)
+    assert config.prices[0]["electricity_normal"] == 0.30 and config.currency == "GBP"
+    options.write_text(json.dumps({"inverter": {"host": "x"}}))
+    assert Config.from_options_file(options).prices == []
+
+
+def test_paid_and_saved_add_up_to_a_house_without_either():
+    p = Prices(parse_prices([FLAT]))
     flows = hours(
         h12={"solar_load": 1.0, "solar_batt": 2.0, "solar_grid": 0.5},
         h19={"batt_load": 1.8, "grid_load": 0.2},
@@ -78,9 +91,8 @@ def test_paid_and_saved_add_up_to_a_house_without_either(tmp_path):
     assert m["without"] == pytest.approx(3.0 * 0.30)  # the house used 3 kWh
 
 
-def test_solar_that_could_not_be_fed_back_costs_the_battery_nothing(tmp_path):
-    p = Prices(tmp_path)
-    p.replace("EUR", [FLAT])
+def test_solar_that_could_not_be_fed_back_costs_the_battery_nothing():
+    p = Prices(parse_prices([FLAT]))
     m = p.day_money(
         "2026-06-03", hours(h12={"solar_batt": 2.0, "batt_free": 2.0, "curtailed": 1.0}, h19={"batt_load": 1.8})
     )
@@ -89,17 +101,15 @@ def test_solar_that_could_not_be_fed_back_costs_the_battery_nothing(tmp_path):
     assert m["without"] == pytest.approx(1.8 * 0.30)
 
 
-def test_charging_from_the_grid_counts_against_the_battery(tmp_path):
-    p = Prices(tmp_path)
-    p.replace("EUR", [FLAT])
+def test_charging_from_the_grid_counts_against_the_battery():
+    p = Prices(parse_prices([FLAT]))
     m = p.day_money("2026-06-03", hours(h11={"grid_batt": 4.0}, h19={"batt_load": 3.4}))
     assert m["paid"] == pytest.approx(1.2) and m["saved_battery"] == pytest.approx((3.4 - 4.0) * 0.30)
 
 
-def test_days_without_price_or_flows_are_left_out(tmp_path):
-    p = Prices(tmp_path)
-    assert p.total([{"date": "2026-06-03", "flows_by_hour": hours(h1={"grid_load": 1})}]) is None
-    p.replace("EUR", [FLAT])
+def test_days_without_price_or_flows_are_left_out():
+    assert Prices().total([{"date": "2026-06-03", "flows_by_hour": hours(h1={"grid_load": 1})}]) is None
+    p = Prices(parse_prices([FLAT]))
     rows = [
         {"date": "2025-06-03", "flows_by_hour": hours(h1={"grid_load": 1})},
         {"date": "2026-06-03", "flows_by_hour": None},
@@ -153,6 +163,8 @@ def test_the_sun_fills_the_battery_and_the_rest_is_left():
 def test_a_held_battery_stays_and_an_empty_one_stops_at_its_floor():
     held = expect(NOW, 60, Battery(5.0, 20), [500.0] * 96, [], lambda when, soc: True)
     assert {r["state"] for r in held} == {"hold"} and held[-1]["soc"] == 60
+    empty = expect(NOW, 20, Battery(5.0, 20), [500.0] * 96, [], lambda when, soc: True)
+    assert {r["state"] for r in empty} == {"idle"}
     free = expect(NOW, 60, Battery(5.0, 20), [500.0] * 96, [], lambda when, soc: False)
     assert free[-1]["soc"] == pytest.approx(20, abs=0.1) and free[-1]["state"] == "idle"
 
@@ -174,4 +186,23 @@ def test_import_and_export_of_today_are_not_swapped(tmp_path):
     db.insert_snapshot({"ppv": 0, "e_day_imp": 5.0, "e_day_exp": 0.4, "battery_soc": 20})
     row = db.day_row(date.today().isoformat())
     assert (row["e_day_imp"], row["e_day_exp"]) == (5.0, 0.4)
+    db.close()
+
+
+def test_charging_from_the_grid_does_not_lower_self_sufficiency(tmp_path):
+    db = Database(tmp_path / "g.db")
+    day = {"ppv": 0, "battery_soc": 50}
+    at = lambda h, m=0: int(datetime(2026, 6, 3, h, m).timestamp())  # noqa: E731
+    rows = [(at(10) + i, {**day, "ppv": 1000, "pgrid": 0, "load_ptotal": 1000}) for i in range(0, 3601, 60)]
+    rows += [(at(12) + i, {**day, "pgrid": 3000, "load_ptotal": 1000}) for i in range(0, 3601, 60)]
+    db.con.executemany("INSERT INTO snapshots (ts, data) VALUES (?, ?)", [(t, json.dumps(d)) for t, d in rows])
+    db.update_derived("2026-06-03", True)
+    row = db.periods("day", "2026-06-03", "2026-06-04")[0]
+    assert row["e_grid_bat_day"] == pytest.approx(2, abs=0.05)
+    assert row["self_sufficiency"] == pytest.approx(50, abs=1)  # half the house on solar, half on the grid
+    # In the evening the battery runs the house: on energy from the grid, so that is no gain
+    more = [(at(20) + i, {**day, "pgrid": 0, "load_ptotal": 1000}) for i in range(0, 3601, 60)]
+    db.con.executemany("INSERT INTO snapshots (ts, data) VALUES (?, ?)", [(t, json.dumps(d)) for t, d in more])
+    db.update_derived("2026-06-03", True)
+    assert db.summary("2026-06-03", "2026-06-04")["self_sufficiency"] == pytest.approx(33.3, abs=1)
     db.close()

@@ -34,6 +34,48 @@ configuration:
       zodra het huis van het net haalt of de accu leegtrekt. Te zien op het
       dashboard, in de statistieken en als MQTT-sensoren; zet een miner op het
       dashboard op handmatig om hem erbuiten te houden.
+  prices:
+    name: Energieprijzen
+    description: >-
+      Je contractprijzen, voor wat je betaalde en wat de zonnepanelen en de accu
+      bespaarden, en voor de accuregeling op prijs. Voeg een nieuwe regel toe als
+      de prijzen veranderen: elke geldt vanaf de begindatum tot de volgende.
+      Prijzen per kWh, inclusief btw en energiebelasting. Herstart de app na een
+      wijziging.
+    fields:
+      start:
+        name: Vanaf
+        description: De eerste dag van deze prijzen, bijvoorbeeld 2026-01-01.
+      name:
+        name: Naam
+        description: Een naam voor dit contract. Optioneel.
+      electricity_low:
+        name: Stroom, daltarief (per kWh)
+        description: Wat een kWh van het net kost in het daltarief. Leeg bij één prijs voor de hele dag.
+      electricity_normal:
+        name: Stroom, normaal tarief (per kWh)
+        description: Wat een kWh van het net kost in het normale tarief, of de enkele prijs.
+      return_low:
+        name: Teruglevering, daltarief (per kWh)
+        description: Wat een kWh naar het net oplevert in het daltarief. Leeg is gelijk aan het normale tarief.
+      return_normal:
+        name: Teruglevering, normaal tarief (per kWh)
+        description: Wat een kWh naar het net oplevert. Leeg is gelijk aan de prijs van het net (salderen).
+      return_cost:
+        name: Terugleverkosten per kWh
+        description: Wat de leverancier rekent voor een kWh naar het net. Leeg als die er niet zijn, of al van de prijs hierboven af zijn.
+      low_from:
+        name: Daltarief vanaf (uur)
+        description: Het uur waarop het daltarief begint. 23 als het leeg is.
+      low_to:
+        name: Daltarief tot (uur)
+        description: Het uur waarop het daltarief eindigt. 7 als het leeg is.
+      low_weekend:
+        name: Daltarief het hele weekend
+        description: Aan als het niet is ingesteld.
+  currency:
+    name: Valuta
+    description: De valuta van de prijzen. EUR als het leeg is.
   log_level:
     name: Logniveau
     description: Hoeveel detail de app naar het log schrijft.

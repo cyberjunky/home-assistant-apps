@@ -16,6 +16,7 @@ from .ha_client import HAClient
 from .inverter import InverterLink
 from .miners import Miners
 from .mqtt import MqttPublisher
+from .prices import Prices
 from .recorder import Recorder
 from .webui import WebUI
 
@@ -48,6 +49,7 @@ async def main() -> int:
     controller.miners.controller = controller
     recorder = Recorder(database, link, forecast, events)
     recorder.controller = controller
+    controller.prices = Prices(config.prices, config.currency)
     mqtt = MqttPublisher(config, ha_client, link, controller, forecast, events)
     webui = WebUI(WEB_PORT, config, database, link, controller, forecast, mqtt, events)
     webui.devices = devices = Devices(config, ha_client, database, DATA_DIR)

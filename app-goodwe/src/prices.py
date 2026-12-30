@@ -1,7 +1,8 @@
 """What electricity costs and what the solar panels and the battery save.
 
-The user enters contracts: from which day, the price of a kWh bought (one price, or a normal and a
-low one with their hours), and what a kWh fed back brings in after the feed-in costs. Every hour of
+The contracts are in the app's options (`prices`): from which day, the price of a kWh bought (one
+price, or a normal and a low one with their hours), and what a kWh fed back brings in after the
+feed-in costs; without a return price it is worth the price of one bought (net metering). Every hour of
 a day is priced by the contract of that day, from the energy flows the database keeps per hour, so
 a corrected price also corrects the past. Fixed costs are left out: they are the same whatever the
 battery does.
@@ -17,16 +18,11 @@ would have thrown away costs the battery nothing. Charging counts when it happen
 mostly charges the battery is below zero, and the days after it make up for that.
 """
 
-import json
-import logging
 from datetime import date, datetime, timedelta
-from pathlib import Path
-
-logger = logging.getLogger(__name__)
 
 FLOWS = ("solar_load", "solar_batt", "solar_grid", "batt_load", "grid_load", "grid_batt")
 MONEY_KEYS = ("paid", "saved_solar", "saved_battery", "missed", "without")
-PRICE_FIELDS = ("buy", "buy_low", "sell", "sell_cost")
+PRICE_FIELDS = ("electricity_normal", "electricity_low", "return_normal", "return_low", "return_cost")
 PRICE_LIMIT = 5.0
 CURRENCIES = ("EUR", "GBP", "USD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "AUD", "ZAR", "BRL")
 
@@ -42,84 +38,70 @@ def _hour(value, name: str) -> int:
 
 
 def clean_contract(raw: dict) -> dict:
-    """A contract as entered, checked. Raises ValueError with what is wrong."""
+    """An entry of `prices` in the options, checked. Raises ValueError with what is wrong."""
+    start = str(raw.get("start") or "").strip()
     try:
-        start = date.fromisoformat(str(raw.get("from") or "")).isoformat()
+        out: dict = {"start": date.fromisoformat(start).isoformat(), "name": str(raw.get("name") or "").strip()[:60]}
     except ValueError as e:
-        raise ValueError("Fill in the day the contract starts") from e
-    out: dict = {"from": start, "name": str(raw.get("name") or "").strip()[:60]}
-    out["two_rates"] = bool(raw.get("two_rates"))
-    out["net_metering"] = bool(raw.get("net_metering"))
-    labels = {
-        "buy": "The price",
-        "buy_low": "The low price",
-        "sell": "The feed-in price",
-        "sell_cost": "The feed-in cost",
-    }
+        raise ValueError(f"start {start!r} isn't a date like 2026-01-01") from e
     for key in PRICE_FIELDS:
         value = raw.get(key)
-        needed = key == "buy" or (key == "buy_low" and out["two_rates"])
         if value in (None, ""):
-            if needed:
-                raise ValueError(f"{labels[key]} is missing")
-            value = 0
+            out[key] = None
+            continue
         try:
             number = float(value)
         except (TypeError, ValueError) as e:
-            raise ValueError(f"{labels[key]} must be a number") from e
+            raise ValueError(f"{key} must be a number") from e
         if not -PRICE_LIMIT <= number <= PRICE_LIMIT:
-            raise ValueError(f"{labels[key]} must be a price per kWh, such as 0.29")
+            raise ValueError(f"{key} must be a price per kWh, such as 0.29")
         out[key] = round(number, 5)
-    out["low_from"] = _hour(raw.get("low_from", 23), "The start of the low hours")
-    out["low_to"] = _hour(raw.get("low_to", 7), "The end of the low hours")
+    if out["electricity_normal"] is None:
+        raise ValueError("electricity_normal is missing")
+    out["return_cost"] = out["return_cost"] or 0.0
+    out["low_from"] = _hour(raw.get("low_from", 23), "low_from")
+    out["low_to"] = _hour(raw.get("low_to", 7), "low_to")
     out["low_weekend"] = bool(raw.get("low_weekend", True))
     return out
 
 
+def parse_prices(items) -> list[dict]:
+    """The contracts from the options, oldest first."""
+    try:
+        contracts = [clean_contract(c) for c in items or [] if isinstance(c, dict)]
+        if len({c["start"] for c in contracts}) != len(contracts):
+            raise ValueError("two entries start on the same day")
+    except ValueError as e:
+        raise ValueError(f"prices: {e}") from e
+    return sorted(contracts, key=lambda c: c["start"])
+
+
 def rates(contract: dict, day: date, hour: int) -> tuple[float, float]:
     """(price of a kWh bought, what a kWh fed back is worth) in one hour."""
-    low = False
-    if contract["two_rates"]:
-        start, end = contract["low_from"], contract["low_to"]
-        low = start <= hour < end if start < end else hour >= start or hour < end
-        low = low or (contract["low_weekend"] and day.weekday() >= 5)
-    buy = contract["buy_low"] if low else contract["buy"]
-    sell = (buy if contract["net_metering"] else contract["sell"]) - contract["sell_cost"]
-    return buy, sell
+    start, end = contract["low_from"], contract["low_to"]
+    low = start <= hour < end if start < end else hour >= start or hour < end
+    low = low or (contract["low_weekend"] and day.weekday() >= 5)
+
+    def rate(kind: str) -> float | None:
+        value = contract[f"{kind}_low"] if low else None
+        return contract[f"{kind}_normal"] if value is None else value
+
+    buy, sell = rate("electricity"), rate("return")
+    return buy, (buy if sell is None else sell) - contract["return_cost"]
 
 
 class Prices:
-    """The contracts, kept in the app's data folder."""
+    """The contracts, as parse_prices gives them."""
 
-    def __init__(self, data_dir: Path):
-        self.file = data_dir / "prices.json"
-        self.currency = "EUR"
-        self.contracts: list[dict] = []
-        try:
-            data = json.loads(self.file.read_text())
-            self.currency = data.get("currency") if data.get("currency") in CURRENCIES else "EUR"
-            self.contracts = sorted((clean_contract(c) for c in data.get("contracts") or []), key=lambda c: c["from"])
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError, AttributeError, TypeError) as e:
-            logger.warning(f"The energy prices could not be read: {e}")
-
-    def replace(self, currency: str, contracts: list[dict]) -> None:
-        if currency not in CURRENCIES:
-            raise ValueError("Unknown currency")
-        cleaned = sorted((clean_contract(c) for c in contracts), key=lambda c: c["from"])
-        starts = [c["from"] for c in cleaned]
-        if len(set(starts)) != len(starts):
-            raise ValueError("Two contracts start on the same day")
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        self.file.write_text(json.dumps({"currency": currency, "contracts": cleaned}, indent=2))
-        self.currency, self.contracts = currency, cleaned
+    def __init__(self, contracts: list[dict] | None = None, currency: str = "EUR"):
+        self.contracts = contracts or []
+        self.currency = currency
 
     def contract(self, day: date) -> dict | None:
         """The contract of a day: the last one that had started."""
         found = None
         for c in self.contracts:
-            if c["from"] <= day.isoformat():
+            if c["start"] <= day.isoformat():
                 found = c
         return found
 
@@ -166,9 +148,8 @@ class Prices:
         current = self.at(now)
         return {
             "currency": self.currency,
-            "currencies": list(CURRENCIES),
             "contracts": self.contracts,
-            "active_from": (self.contract(now.date()) or {}).get("from"),
+            "active_from": (self.contract(now.date()) or {}).get("start"),
             "buy": round(current[0], 5) if current else None,
             "sell": round(current[1], 5) if current else None,
         }

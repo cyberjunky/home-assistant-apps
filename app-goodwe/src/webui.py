@@ -116,7 +116,6 @@ class WebUI:
         post("/api/control/dod", self._handle_control_dod)
         post("/api/control/full-charge", self._handle_full_charge)
         get("/api/plan", self._handle_plan)
-        post("/api/prices", self._handle_prices)
         post("/api/miners/auto", self._handle_miner_auto)
         post("/api/miners/switch", self._handle_miner_switch)
         get("/api/devices", self._handle_devices)
@@ -358,23 +357,6 @@ class WebUI:
             if row["state"] == "charge" and row["battery"] - max(row["solar"] - row["load"], 0) > 100:
                 row["state"] = "charge_grid"
         return _json({"date": day["date"], "past": day["series"], "expected": self.controller.expected()})
-
-    async def _handle_prices(self, request: web.Request) -> web.Response:
-        """The contracts, all of them at once."""
-        body = await _json_body(request)
-        contracts = body.get("contracts")
-        if not isinstance(contracts, list) or not all(isinstance(c, dict) for c in contracts):
-            return _error("contracts must be a list")
-        try:
-            self.controller.prices.replace(str(body.get("currency") or "EUR"), contracts)
-        except ValueError as e:
-            return _error(str(e))
-        today = date.today()
-        self.controller.money = self.controller.prices.total(
-            self.database.daily_rows(today.isoformat(), (today + timedelta(days=1)).isoformat())
-        )
-        self.controller.export_verified = False
-        return _json(self.controller.state())
 
     async def _handle_miner_auto(self, request: web.Request) -> web.Response:
         """A miner on auto (the app switches it with the surplus) or manual (left alone)."""

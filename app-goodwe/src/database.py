@@ -51,8 +51,9 @@ SNAPSHOT_KEYS = (
 DAY_KEYS = ("e_day", "e_day_imp", "e_day_exp", "e_load_day", "e_bat_charge_day", "e_bat_discharge_day")
 # Daily statistics that only exist as derived from the snapshots: hours the surplus signal was on,
 # solar energy that went to the home meanwhile (the loads switched on for it), and the estimated
-# solar lost to curtailment under zero export, and the hours and energy of the miners (surplus loads)
-DERIVED_KEYS = ("surplus_hours", "e_surplus_day", "e_curtailed_day", "miners_hours", "e_miners_day")
+# solar lost to curtailment under zero export, the hours and energy of the miners (surplus loads), and
+# what the battery took from the grid
+DERIVED_KEYS = ("surplus_hours", "e_surplus_day", "e_curtailed_day", "miners_hours", "e_miners_day", "e_grid_bat_day")
 # Everything that is summed per period
 TOTAL_KEYS = (*DAY_KEYS, *DERIVED_KEYS)
 # A gap between snapshots longer than this is not integrated (the app or inverter was down)
@@ -212,6 +213,12 @@ class Database:
         for column in DERIVED_KEYS:
             if column not in columns:
                 self.con.execute(f"ALTER TABLE daily_summary ADD COLUMN {column} REAL DEFAULT 0")
+        if "e_grid_bat_day" not in columns and "flows_by_hour" in columns:
+            for row in self.con.execute(
+                "SELECT date, flows_by_hour FROM daily_summary WHERE flows_by_hour > ''"
+            ).fetchall():
+                kwh = sum(float(h.get("grid_batt") or 0) for h in json.loads(row[1]) or [])
+                self.con.execute("UPDATE daily_summary SET e_grid_bat_day = ? WHERE date = ?", (round(kwh, 3), row[0]))
         if "flows_by_hour" not in columns:
             self.con.execute("ALTER TABLE daily_summary ADD COLUMN flows_by_hour TEXT")
         self.con.commit()
@@ -454,7 +461,8 @@ class Database:
                 e_surplus_day       = MAX(COALESCE(e_surplus_day, 0), ?),
                 e_curtailed_day     = MAX(COALESCE(e_curtailed_day, 0), ?),
                 miners_hours        = MAX(COALESCE(miners_hours, 0), ?),
-                e_miners_day        = MAX(COALESCE(e_miners_day, 0), ?)
+                e_miners_day        = MAX(COALESCE(e_miners_day, 0), ?),
+                e_grid_bat_day      = ?
             WHERE date = ?
             """,
             (
@@ -470,6 +478,7 @@ class Database:
                 round(extra["curtailed_wh"] / 1000, 3),
                 round(extra["miners_s"] / 3600, 2),
                 round(extra["miners_wh"] / 1000, 3),
+                kwh("grid_batt"),
                 day,
             ),
         )
@@ -872,11 +881,18 @@ class Database:
 
 
 def _self_sufficiency(b: dict) -> float | None:
-    """Share of the house's energy that did not come from the grid."""
-    load = float(b.get("e_load_day") or 0)
+    """Share of the house's energy that did not come from the grid.
+
+    What the battery took from the grid is not used by the house yet; it counts when it comes out,
+    as the same share of what the battery delivers as it was of what went in."""
+    load, imported, stored, charged, delivered = (
+        float(b.get(k) or 0)
+        for k in ("e_load_day", "e_day_imp", "e_grid_bat_day", "e_bat_charge_day", "e_bat_discharge_day")
+    )
     if load <= 0:
         return None
-    return round(max(0.0, min(100.0, (1 - float(b.get("e_day_imp") or 0) / load) * 100)), 1)
+    from_grid = imported - stored + (delivered * min(stored / charged, 1) if charged > 0 else 0)
+    return round(max(0.0, min(100.0, (1 - from_grid / load) * 100)), 1)
 
 
 def _self_consumption(b: dict) -> float | None:

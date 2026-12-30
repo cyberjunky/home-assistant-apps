@@ -1,5 +1,5 @@
 name: GoodWe
-version: "0.6.0"
+version: "0.6.1"
 slug: app-goodwe
 description: "GoodWe inverter dashboard and battery controller for Home Assistant - live energy flow, solar, battery and grid statistics, forecast-driven battery hold and zero export"
 url: "https://github.com/cyberjunky/home-assistant-apps/tree/main/app-goodwe"
@@ -39,6 +39,7 @@ options:
     base_topic: goodwe
     discovery_prefix: homeassistant
   miners: []
+  prices: []
   log_level: info
 
 schema:
@@ -67,4 +68,16 @@ schema:
       switch: 'match(^[a-z_]+\.[a-z0-9_]+$)?'
       sensor: 'match(^[a-z_]+\.[a-z0-9_]+$)?'
       power_w: int(0,100000)?
+  prices:
+    - start: 'match(^\d{4}-\d{2}-\d{2}$)'
+      name: str?
+      electricity_low: float(-5,5)?
+      electricity_normal: float(-5,5)
+      return_low: float(-5,5)?
+      return_normal: float(-5,5)?
+      return_cost: float(-5,5)?
+      low_from: int(0,23)?
+      low_to: int(0,23)?
+      low_weekend: bool?
+  currency: list(EUR|GBP|USD|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|AUD|ZAR|BRL)?
   log_level: list(debug|info|warning|error)?

@@ -589,11 +589,3 @@ pre.json { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; o
 .pill.info { --pill: var(--soc); }
 .pill.warn { --pill: var(--warning-color); }
 .pill.bad { --pill: var(--danger-color); }
-
-/* The contract dialog */
-.price-form { display: flex; flex-direction: column; gap: 12px; }
-.price-form label { display: block; font-size: 12.5px; }
-.price-form .input { display: block; width: 100%; margin-top: 4px; }
-.price-form .form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.price-form .check { display: flex; gap: 8px; align-items: center; }
-.price-form [hidden] { display: none; }

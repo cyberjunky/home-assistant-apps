@@ -7,6 +7,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .prices import CURRENCIES, parse_prices
+
 logger = logging.getLogger(__name__)
 
 # App storage: options.json, the database and the controller state live here.
@@ -124,6 +126,10 @@ class Config:
     # it, the power sensor that says what it draws, and its rated power
     miners: list["Miner"] = field(default_factory=list)
 
+    # The energy contracts, each from its start date until the next one starts (see prices.py)
+    prices: list[dict] = field(default_factory=list)
+    currency: str = "EUR"
+
     log_level: str = "info"
 
     @property
@@ -180,5 +186,7 @@ class Config:
             mqtt_base_topic=str(mqtt.get("base_topic") or defaults.mqtt_base_topic).strip("/"),
             mqtt_discovery_prefix=str(mqtt.get("discovery_prefix") or defaults.mqtt_discovery_prefix).strip("/"),
             miners=_miners(data.get("miners")),
+            prices=parse_prices(data.get("prices")),
+            currency=data.get("currency") if data.get("currency") in CURRENCIES else "EUR",
             log_level=str(data.get("log_level") or "info"),
         )

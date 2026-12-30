@@ -85,7 +85,7 @@ def expect(now: datetime, soc: float, battery: Battery, profile: list[float], su
             power = min(surplus, MAX_CHARGE_W, room)
             state = "charge" if power > 50 else "idle"
         elif held(when, level / battery.capacity_kwh * 100):
-            state = "hold"
+            state = "hold" if level > floor + battery.capacity_kwh * 0.01 else "idle"  # empty is not held
         else:
             power = -min(-surplus, MAX_DISCHARGE_W, max(level - floor, 0) / 0.25 * ONE_WAY * 1000)
             state = "discharge" if power < -50 else "idle"
