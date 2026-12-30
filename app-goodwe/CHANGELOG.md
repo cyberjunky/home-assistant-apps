@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+**After updating:** reload the GoodWe page once. Nothing changes in how your battery is controlled until you switch it on, except the fix for zero export below.
+
+- **Energy prices:** fill in your contract under *Settings → Energy prices* (one price or a normal and a low rate, feeding back, net metering). The dashboard and Stats then show what you paid and what the solar panels and the battery saved, also for the days already recorded. With MQTT on, they are sensors too.
+- **Control by price:** *Follow the prices* holds the battery only when a later hour is enough dearer, and keeps the export at zero only while feeding back costs money.
+- **Full charge** (ES series): *Charge to 100%* charges the battery once, slowly, also from the grid, and *Now and then* does that by itself when the battery hasn't been full for a while. Try it once by hand first: whether it works depends on the inverter's firmware.
+- **Dashboard:** *Control* is a list with the state of each part, the battery shows the kWh stored and how much of what went in came back out, and *Battery today* also shows what is expected of the rest of the day.
+- **Fixed:** switching zero export off left the inverter's export limit at 0 W. The app now puts back the limit there was, or switches it off.
+- **Fixed:** Stats showed today's import as export too, until the day was over.
+- **Fixed:** on newer ES firmware the Eco schedules and fast charging were shown as zeros instead of what the inverter has.
+
 ## 0.5.1
 
 **After updating:** reload the GoodWe page once.

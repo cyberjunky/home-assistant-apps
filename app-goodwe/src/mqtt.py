@@ -74,6 +74,7 @@ SENSORS = (
     ("forecast_today", "Forecast today", "energy", "kWh", None, "mdi:weather-sunny", False),
     ("forecast_tomorrow", "Forecast tomorrow", "energy", "kWh", None, "mdi:weather-sunny", False),
     ("forecast_hour", "Forecast this hour", "energy", "kWh", None, "mdi:weather-sunny", True),
+    ("full_charge_last", "Last full charge", "date", None, None, "mdi:battery-check", False),
     # Everything else the inverter reports
     ("pv1_voltage", "PV1 voltage", "voltage", "V", "measurement", None, True),
     ("pv1_current", "PV1 current", "current", "A", "measurement", None, True),
@@ -143,8 +144,17 @@ BINARY_SENSORS = (
     ("auto_hold", "Auto-hold", None, "mdi:robot"),
     ("work_mode_problem", "Work mode not General", "problem", None),
     ("zero_export", "Zero export", None, "mdi:transmission-tower-off"),
+    ("full_charge", "Full charge running", None, "mdi:battery-arrow-up"),
     ("exporting", "Exporting", None, "mdi:transmission-tower-export"),
     ("fault", "Fault", "problem", None),
+)
+# Money: only announced with a contract filled in; the unit is its currency
+MONEY_SENSORS = (
+    ("cost_today", "Cost today", "monetary", "EUR", None, "mdi:cash-minus", False),
+    ("saved_solar_today", "Saved by solar today", "monetary", "EUR", None, "mdi:cash-plus", False),
+    ("saved_battery_today", "Saved by the battery today", "monetary", "EUR", None, "mdi:cash-plus", False),
+    ("price_buy", "Price of a kWh", None, "EUR/kWh", None, "mdi:cash", False),
+    ("price_sell", "Value of a kWh fed back", None, "EUR/kWh", None, "mdi:cash", False),
 )
 # The miners (surplus loads): only announced when configured, removed again when not
 MINER_SENSORS = (
@@ -193,6 +203,9 @@ def state_payload(data: dict, control: dict, inverter: dict, forecast: dict, set
     fault = str(data.get("error_codes") or "0") not in ("0", "", "None")
     capacity = float(control.get("battery_capacity_kwh") or 0)
     miners = control.get("miners") or {}
+    full = control.get("full") or {}
+    prices = control.get("prices") or {}
+    money = prices.get("today") or {}
     return {
         "pv_power": num("ppv", 0),
         "pv1_power": num("ppv1", 0),
@@ -243,8 +256,15 @@ def state_payload(data: dict, control: dict, inverter: dict, forecast: dict, set
         "solar_surplus": bool(control.get("surplus")),
         "battery_held": hold == "held",
         "auto_hold": bool(control.get("auto_hold")),
-        "work_mode_problem": control.get("work_mode_general") is False,
-        "zero_export": bool(control.get("zero_export")),
+        "work_mode_problem": control.get("work_mode_general") is False and not full.get("running"),
+        "zero_export": bool(control.get("zero_export_active", control.get("zero_export"))),
+        "full_charge": bool(full.get("running")),
+        "full_charge_last": full.get("last_full"),
+        "cost_today": money.get("paid"),
+        "saved_solar_today": money.get("saved_solar"),
+        "saved_battery_today": money.get("saved_battery"),
+        "price_buy": prices.get("buy"),
+        "price_sell": prices.get("sell"),
         "exporting": (num("pgrid", 0) or 0) < -30,
         "fault": fault,
         "miners_power": miners.get("watts"),
@@ -462,7 +482,9 @@ class MqttPublisher:
 
     def _discover(self, inverter: dict) -> None:
         """Announce the entities to Home Assistant (again when the model or firmware changes)."""
-        signature = (inverter.get("model"), inverter.get("serial"), inverter.get("firmware"))
+        prices = self.controller.prices
+        currency = prices.currency if prices.contracts else ""
+        signature = (inverter.get("model"), inverter.get("serial"), inverter.get("firmware"), currency)
         if self._discovered == signature:
             return
         self._discovered = signature
@@ -487,6 +509,7 @@ class MqttPublisher:
         miners = bool(units)
         sensors = (
             SENSORS
+            + (tuple((*s[:3], s[3].replace("EUR", currency), *s[4:]) for s in MONEY_SENSORS) if currency else ())
             + (MINER_SENSORS if miners else ())
             + tuple(
                 (f"miner{i}_power", f"{m.name} power", "power", "W", "measurement", "mdi:bitcoin", False)
@@ -501,7 +524,8 @@ class MqttPublisher:
             )
         )
         removed = (
-            (
+            (() if currency else tuple(("sensor", s[0]) for s in MONEY_SENSORS))
+            + (
                 ()
                 if miners
                 else tuple(("sensor", s[0]) for s in MINER_SENSORS)

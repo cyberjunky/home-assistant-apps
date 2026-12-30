@@ -47,6 +47,7 @@ async def main() -> int:
     controller.miners = Miners(config, ha_client, link, events, DATA_DIR)
     controller.miners.controller = controller
     recorder = Recorder(database, link, forecast, events)
+    recorder.controller = controller
     mqtt = MqttPublisher(config, ha_client, link, controller, forecast, events)
     webui = WebUI(WEB_PORT, config, database, link, controller, forecast, mqtt, events)
     webui.devices = devices = Devices(config, ha_client, database, DATA_DIR)
@@ -68,6 +69,7 @@ async def main() -> int:
         asyncio.create_task(link.run(), name="inverter"),
         asyncio.create_task(recorder.run(), name="recorder"),
         asyncio.create_task(controller.run(), name="controller"),
+        asyncio.create_task(controller.full.run(), name="full charge"),
         asyncio.create_task(forever(controller.miners.run()), name="miners"),
         asyncio.create_task(forever(mqtt.run()), name="mqtt"),
         asyncio.create_task(forever(devices.run()), name="devices"),

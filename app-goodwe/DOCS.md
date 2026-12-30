@@ -48,7 +48,8 @@ inverter ──▶ read every 20 s ──▶ snapshots (SQLite) ──▶ dashbo
   0x0335) and the export-limit switch (0x0353, what SolarGo sends); the Settings page can
   switch the inverter back to General mode (`set_operation_mode`). Each is the dedicated
   command that actually sticks on the ES; a plain register write reports success and is
-  silently ignored. The Debug section can also send the battery charge current (0x0351) by
+  silently ignored. A full charge also writes the first Eco schedule and switches to Eco mode
+  for as long as it takes. The Debug section can also send the battery charge current (0x0351) by
   hand. The inverter's flash has limited write endurance, so everything writes only on a
   change of mind, the controller has a daily budget, and nothing retries in a loop. Every
   command and its result is an event, in the dashboard and over MQTT.
@@ -60,7 +61,7 @@ folder. The Dashboard shows what the controller is doing.
 
 - **General mode.** Everything here assumes the inverter's work mode is *General*, which on
   the ES already self-consumes: solar goes to the house first, then into the battery, then to
-  the grid, and the battery never charges from the grid. The controller reads the inverter's
+  the grid, and the battery never charges from the grid (except during a *full charge*, below). The controller reads the inverter's
   settings at start and every hour; with auto-hold on, a DoD that was changed elsewhere is
   set again. In any other mode the binary sensor *Work mode not
   General* turns on and a `work_mode_not_general` event is raised; with auto-hold on, the
@@ -87,7 +88,37 @@ folder. The Dashboard shows what the controller is doing.
   that neither the house nor the battery can take is curtailed. Checked on the inverter
   once when switched on and when the app starts; after that only read back when the grid
   power shows export above 150 W for 15 minutes. A limit that drifted is re-sent; a limit
-  the inverter ignores raises an event instead of a pointless write.
+  the inverter ignores raises an event instead of a pointless write. Switched off, the app
+  puts back the limit there was before, or switches the limit off when it doesn't know one.
+  A limit the app didn't set is left alone.
+- **By price** (off by default). With a contract filled in under *Energy prices*, auto-hold
+  and zero export follow the money instead of the settings above:
+  - The battery is **held** only when an hour in the next 18 is dearer than this one, by at
+    least the price difference you set, and the sun isn't expected to leave solar over that
+    a held battery would have no room for. With one price all day, holding earns nothing, so
+    the battery is never held.
+  - **Zero export** is on only while a kWh fed back costs money: when its price is lower than
+    the feed-in cost.
+
+  Without a contract for today both work as set by hand.
+- **Full charge** (ES series only). In the dark months the battery can stay near its floor
+  for weeks, while its cells are levelled out, and its state of charge is corrected, only near
+  100%. **Charge to 100%** charges it once; **Now and then** (off by default) does that by
+  itself when the battery hasn't been full for the number of days you set, from the hour you
+  set, and not on a day the sun is expected to fill it.
+  - The app writes the inverter's first Eco schedule, reads it back, and switches to Eco mode.
+    Until the end auto-hold and zero export are left as they are. When the battery has been at
+    100% for half an hour, the inverter goes back to General mode, which is checked.
+  - The schedule is for today only and has an end time, so the inverter stops charging by
+    itself if the app or the connection fails.
+  - It stops early, or doesn't start, when the house and the battery together take more from
+    the grid than you allow (for three minutes), when the battery is below 5 °C or above
+    45 °C, on a fault, and when the inverter turns out not to charge. After three failures in
+    a row it no longer tries by itself.
+  - Try it once by hand before you switch *Now and then* on: whether an ES charges from the
+    grid this way depends on its firmware. If one of the Eco schedules 2 to 4 is on, the app
+    doesn't start.
+  - It costs money: what is lost in charging and discharging is lost.
 - **Solar surplus.** A signal for Home Assistant (the binary sensor *Solar surplus* and
   the `surplus_started` / `surplus_ended` events): **on** when the battery is full (from the
   *battery full* state of charge) and the estimated surplus is at least the **margin**; **off** when the house imports more than *off when
@@ -129,6 +160,30 @@ The charge cap of 0.1.x ("stop charging at") is gone: with zero export it only t
 away (braked surplus is curtailed, not exported), and LFP batteries take a full charge in
 their stride. If it was braking when you updated, charging is released once at start.
 
+## Energy prices
+
+**Settings → Energy prices** holds your contracts, each from the day it starts: one price or a
+normal and a low rate with their hours, and what a kWh fed back brings in, less what your
+supplier charges for it. With *net metering* a kWh fed back is worth the price of one bought.
+Enter prices with taxes. Fixed costs per day are left out. Prices that change every hour are
+not supported.
+
+The app then shows, for today, for each day and for each period, the days already recorded
+included:
+
+- **Paid**: what was bought, less what feeding back brought in.
+- **Saved by solar**: solar used at home at the price of buying it, and solar fed back or
+  stored at the price of feeding it back.
+- **Saved by the battery**: what the battery delivered to the home at the price of buying it,
+  less what the stored solar would have brought in, and less what charging from the grid cost.
+  Solar that zero export would have thrown away counts as free; that is known for days recorded
+  from this version on. Charging counts on the day it happens, so a day that mostly charges can
+  be below zero.
+- **Missed by curtailing**: what the curtailed solar would have brought in, an estimate.
+
+Together, *paid* and both savings are what the house would have cost without solar and battery.
+The energy flows come from the recorded power, so expect a small difference with your meter.
+
 ## Web Dashboard
 
 Open it from the sidebar. It follows Home Assistant's light/dark theme (🌓 in the top bar
@@ -141,6 +196,9 @@ overrides that).
   solar panels and PV strings against the forecast; what the controller is doing (work
   mode, hold, zero export, surplus, today's surplus hours and curtailment); the miners, each
   with its state, power, today and an auto/manual switch; today's energy flow as a thin Sankey (solar, battery and grid into home, battery and grid); and today's production and battery charts.
+  *Battery today* also shows, dashed, what is expected of the rest of the day: from the solar
+  forecast, the average use of your house at that hour in the last two weeks, and the control as
+  it is set.
   **Simple / Scene** above the energy flow switches between the diagram and a drawing of the
   grid, inverter, solar panels, battery, house and miners, which also shows the time until the
   battery is full or at its discharge floor. Your browser remembers the choice.
@@ -290,6 +348,7 @@ The state is one retained JSON message on `goodwe/state`, sent when something ch
 `hold_violation`, `hold_violation_recovered`,
 `zero_export_set`, `export_violation`, `export_violation_recovered`,
 `write_budget_exhausted`, `fault_detected`, `fault_cleared`, `grid_outage`, `grid_restored`,
+`export_released`, `full_charge_started`, `full_charge_done`, `full_charge_stopped`,
 `battery_full`, `battery_low`, `surplus_started`, `surplus_ended`, `miners_started`,
 `miners_stopped` (one miner, named in the message and the `miner` attribute),
 `miner_switch_failed`.
@@ -335,10 +394,10 @@ analytics and no telemetry.
 
 Everything is in the app's private storage (`/data`), part of Home Assistant backups of
 the app: `goodwe.db` (snapshots, kept for good and averaged per minute after 14 days, daily energies, the forecast log, the
-events, your devices with what was learned about them, and how bright your dimmable lights were set), `devices.json` (whether learning is on, and where it is), `control.json` (the battery control settings and state) and
+events, your devices with what was learned about them, and how bright your dimmable lights were set), `devices.json` (whether learning is on, and where it is), `control.json` (the battery control settings and state), `prices.json` (your contracts), `full_charge.json` (the full charge that runs, and when the battery was last full) and
 `forecast_cache.json`.
 
-**Settings → Data** has a **Database backup** download, and a **Danger zone** that deletes everything recorded (days, snapshots, events, forecast comparisons, and your devices with what was learned about them) after you type DELETE. Your options, the battery control settings and the inverter are not touched, and recording starts again from now.
+**Settings → Data** has a **Database backup** download, and a **Danger zone** that deletes everything recorded (days, snapshots, events, forecast comparisons, and your devices with what was learned about them) after you type DELETE. Your options, prices, the battery control settings and the inverter are not touched, and recording starts again from now.
 
 ### What it sends
 

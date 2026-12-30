@@ -16,7 +16,7 @@ from goodwe import InverterError
 
 from .config import ADDON_VERSION, DATA_DIR, Config
 from .controller import BatteryController
-from .database import TOTAL_KEYS, Database
+from .database import TOTAL_KEYS, Database, _period_key
 from .devices import Devices
 from .donate import DonatePrompt
 from .events import EVENT_TYPES, EventBus
@@ -24,6 +24,7 @@ from .forecast import Forecast
 from .ha_client import HAClientError
 from .inverter import WRITABLE, InverterLink
 from .mqtt import MqttPublisher
+from .prices import MONEY_KEYS
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,9 @@ class WebUI:
         get("/api/control", self._handle_control)
         post("/api/control", self._handle_control_update)
         post("/api/control/dod", self._handle_control_dod)
+        post("/api/control/full-charge", self._handle_full_charge)
+        get("/api/plan", self._handle_plan)
+        post("/api/prices", self._handle_prices)
         post("/api/miners/auto", self._handle_miner_auto)
         post("/api/miners/switch", self._handle_miner_switch)
         get("/api/devices", self._handle_devices)
@@ -235,7 +239,9 @@ class WebUI:
     async def _handle_day(self, request: web.Request) -> web.Response:
         day = _date(request.query.get("date"), date.today()).isoformat()
         result = await asyncio.to_thread(self.database.day_series, day)
-        result["summary"] = self.database.day_row(day)
+        summary = self.database.day_row(day)
+        result["summary"] = summary
+        result["money"] = self.controller.prices.total([summary]) if summary else None
         next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
         result["miners"] = self.database.miner_totals(day, next_day)
         result["forecast"] = self.forecast.hourly(date.fromisoformat(day)) if self.forecast.configured else []
@@ -256,6 +262,13 @@ class WebUI:
             asyncio.to_thread(self.database.periods, bucket, start.isoformat(), end.isoformat()),
             asyncio.to_thread(self.database.summary, start.isoformat(), end.isoformat()),
         )
+        rows = self.database.daily_rows(start.isoformat(), end.isoformat())
+        summary["money"] = self.controller.prices.total(rows)
+        grouped: dict[str, list] = {}
+        for row in rows:
+            grouped.setdefault(_period_key(row["date"], bucket), []).append(row)
+        for item in periods:
+            item["money"] = self.controller.prices.total(grouped.get(item["period"], []))
         # Equivalent full cycles: energy discharged over the commissioned capacity
         capacity = float(self.controller.settings.battery_capacity_kwh or 0)
         for item in (*periods, summary):
@@ -321,6 +334,47 @@ class WebUI:
         except (InverterError, ValueError, OSError, TimeoutError) as e:
             return _error(f"The inverter did not accept the command: {e}", 502)
         return _json({"result": result, "control": self.controller.state()})
+
+    async def _handle_full_charge(self, request: web.Request) -> web.Response:
+        """Start or stop a full charge by hand."""
+        body = await _json_body(request)
+        full = self.controller.full
+        try:
+            await (full.start("hand") if body.get("start") else full.stop())
+        except ValueError as e:
+            return _error(str(e), 409)
+        except (InverterError, OSError, TimeoutError) as e:
+            return _error(f"The full charge did not start: {e}", 502)
+        return _json(self.controller.state())
+
+    async def _handle_plan(self, request: web.Request) -> web.Response:
+        """Today per quarter: what happened, and what is expected of the rest."""
+        day = await asyncio.to_thread(self.database.day_series, None, 15)
+        floor = 100 - self.controller.settings.night_dod
+        for row in day["series"]:
+            if row["state"] == "hold" and (row["soc"] or 0) <= floor + 1:
+                row["state"] = "idle"  # empty rather than held
+            # Charging from the grid: more goes in than the sun leaves
+            if row["state"] == "charge" and row["battery"] - max(row["solar"] - row["load"], 0) > 100:
+                row["state"] = "charge_grid"
+        return _json({"date": day["date"], "past": day["series"], "expected": self.controller.expected()})
+
+    async def _handle_prices(self, request: web.Request) -> web.Response:
+        """The contracts, all of them at once."""
+        body = await _json_body(request)
+        contracts = body.get("contracts")
+        if not isinstance(contracts, list) or not all(isinstance(c, dict) for c in contracts):
+            return _error("contracts must be a list")
+        try:
+            self.controller.prices.replace(str(body.get("currency") or "EUR"), contracts)
+        except ValueError as e:
+            return _error(str(e))
+        today = date.today()
+        self.controller.money = self.controller.prices.total(
+            self.database.daily_rows(today.isoformat(), (today + timedelta(days=1)).isoformat())
+        )
+        self.controller.export_verified = False
+        return _json(self.controller.state())
 
     async def _handle_miner_auto(self, request: web.Request) -> web.Response:
         """A miner on auto (the app switches it with the surplus) or manual (left alone)."""
@@ -416,6 +470,8 @@ class WebUI:
         key = str(body.get("key") or "")
         if key not in WRITABLE:
             return _error(f"Only these settings can be written: {', '.join(WRITABLE)}")
+        if key == "work_mode" and self.controller.full.running:
+            return _error("A full charge is running: stop that first, it goes back to General by itself", 409)
         try:
             result = await self.link.apply(key, body.get("value"), "dashboard")
         except ValueError as e:
@@ -438,11 +494,13 @@ class WebUI:
         """Every recorded day as CSV."""
         rows = self.database.daily_rows("0000-01-01", "9999-12-31")
         columns = ("date", *TOTAL_KEYS, "ppv_max", "soc_min", "soc_max")
+        prices = self.controller.prices
         buffer = io.StringIO()
         writer = csv.writer(buffer)
-        writer.writerow(columns)
+        writer.writerow([*columns, *MONEY_KEYS])
         for row in rows:
-            writer.writerow([row.get(column) for column in columns])
+            money = prices.day_money(row["date"], row.get("flows_by_hour")) or {}
+            writer.writerow([*(row.get(column) for column in columns), *(money.get(key) for key in MONEY_KEYS)])
         return web.Response(
             text=buffer.getvalue(),
             content_type="text/csv",

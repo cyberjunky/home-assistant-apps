@@ -64,7 +64,7 @@
                         <div id="dash-sankey" class="sankey thin"></div>
                     </div></div>
                     <div class="panel"><div class="panel-body">
-                        <div class="chart-title"><span>Battery today</span><span class="hint">state of charge · battery power</span></div>
+                        <div class="chart-title"><span>Battery today</span><span class="hint" id="battery-day-hint">state of charge · battery power</span></div>
                         <div id="chart-battery-day" class="chart"></div>
                         <div id="chart-battery-day-power" class="chart" style="margin-top:8px"></div>
                         <div class="legend" id="legend-battery-day"></div>
@@ -82,6 +82,7 @@
                     <div id="stats-tiles" class="tiles"></div>
                     <div id="stats-grid" class="stats-grid">
                         <div class="panel wide"><div class="panel-body"><div class="chart-title"><span id="chart-energy-title">Energy</span><span class="hint">kWh</span></div><div id="chart-energy" class="chart"></div><div class="legend" id="legend-energy"></div></div></div>
+                        <div class="panel wide" id="money-panel" hidden><div class="panel-body"><div class="chart-title"><span>Cost and savings</span><span class="hint" id="chart-money-hint"></span></div><div id="chart-money" class="chart"></div><div class="legend" id="legend-money"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="chart-title"><span>Grid</span><span class="hint">kWh</span></div><div id="chart-grid" class="chart"></div><div class="legend" id="legend-grid"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="chart-title"><span>Battery</span><span class="hint" id="chart-battery-hint">kWh</span></div><div id="chart-battery" class="chart"></div><div class="legend" id="legend-battery"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="chart-title"><span>Solar surplus</span><span class="hint">kWh · hours in the tooltip</span></div><div id="chart-surplus" class="chart"></div><div class="legend" id="legend-surplus"></div></div></div>
@@ -153,6 +154,7 @@
                             <div class="chart-title"><span>Battery control</span><span class="hint" id="control-hint"></span></div>
                             <div id="battery-control"></div>
                         </div></div>
+                        <div class="panel wide"><div class="panel-body"><div class="chart-title"><span>Energy prices</span></div><div id="set-prices"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="section-title">Inverter</div><div id="set-inverter"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="section-title">Inverter readings</div><div id="set-readings"></div></div></div>
                         <div class="panel"><div class="panel-body"><div class="section-title">Inverter settings</div><div id="set-inverter-control"></div></div></div>
@@ -202,6 +204,7 @@
     <script src="__BASE__/web/charts.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/flow.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/scene.js?v=__ADDON_VERSION__"></script>
+    <script src="__BASE__/web/prices.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/dashboard.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/stats.js?v=__ADDON_VERSION__"></script>
     <script src="__BASE__/web/devices.js?v=__ADDON_VERSION__"></script>

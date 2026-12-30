@@ -55,6 +55,12 @@ function renderStatTiles(s) {
         tile('Solar surplus', withUnit(num(s.surplus_hours, 1), 'h'), s.days ? `${num(s.surplus_hours / s.days, 1)} h per day · signal on` : '', 'surplus'),
         tile('Solar used in surplus', energyUnit(s.e_surplus_day), 'to the home while the signal was on', 'solar'),
         tile('Curtailed', s.e_curtailed_day ? `≈ ${energyUnit(s.e_curtailed_day)}` : energyUnit(0), 'estimated, under zero export', 'exporting'),
+        ...(s.money ? [
+            tile('Paid', fmtMoney(s.money.paid), `${fmtMoney(s.money.without)} without solar and battery`),
+            tile('Saved by solar', fmtMoney(s.money.saved_solar), s.money.days ? `${fmtMoney(s.money.saved_solar / s.money.days)} per day` : '', 'solar'),
+            tile('Saved by the battery', fmtMoney(s.money.saved_battery), s.money.days ? `${fmtMoney(s.money.saved_battery / s.money.days)} per day` : '', 'charging'),
+            tile('Missed by curtailing', `≈ ${fmtMoney(s.money.missed)}`, 'had it been fed back'),
+        ] : []),
         ...(miners ? [
             tile(`${miners.name} ran`, withUnit(num(s.miners_hours || 0, 1), 'h'), s.days ? `${num((s.miners_hours || 0) / s.days, 1)} h per day` : '', 'miners'),
             tile(`${miners.name} used`, energyUnit(s.e_miners_day || 0), s.e_load_day ? `${fmtPct((s.e_miners_day || 0) / s.e_load_day * 100)} of the home's energy` : '', 'miners'),
@@ -86,6 +92,18 @@ function renderPeriodCharts(periods, bucket) {
     });
     document.getElementById('chart-battery-hint').textContent = labelled.some(p => !missing(p.cycles)) ? 'kWh · cycles in the tooltip' : 'kWh';
     document.getElementById('legend-battery').innerHTML = legendHtml([{name: 'Charged', color: c.chg}, {name: 'Discharged', color: c.dis}]);
+    const priced = labelled.some(p => p.money);
+    document.getElementById('money-panel').hidden = !priced;
+    if (priced) {
+        const money = [{name: 'Paid', color: c.imp}, {name: 'Saved by solar', color: c.solar}, {name: 'Saved by the battery', color: c.chg}];
+        barChart(document.getElementById('chart-money'), {
+            data: labelled.map(p => ({label: p.label, tipTitle: p.title, values: p.money ? [p.money.paid, p.money.saved_solar, p.money.saved_battery] : [0, 0, 0]})),
+            series: money, grouped: true, format: v => fmtMoney(v), height: 210, labelWidth,
+        });
+        const days = labelled.reduce((n, p) => n + (p.money ? p.money.days : 0), 0);
+        document.getElementById('chart-money-hint').textContent = `${days} day${days === 1 ? '' : 's'} with a price · without fixed costs`;
+        document.getElementById('legend-money').innerHTML = legendHtml(money);
+    }
     const miners = minersInfo(app.control);
     const surplusSeries = [{name: 'Solar used during surplus', color: c.solar}, {name: 'Curtailed (estimate)', color: cssVar('--danger-color')}];
     if (miners) surplusSeries.push({name: miners.name, color: cssVar('--miners')});
@@ -177,6 +195,7 @@ async function loadDayDetail() {
             tile('Exported', energyUnit(s.e_day_exp, 2), '', 'exporting'),
             tile('Battery', `${energyUnit(s.e_bat_charge_day, 2)} <small>in</small>`, `${fmtKwh(s.e_bat_discharge_day, 2)} out · SoC ${num(s.soc_min)}–${num(s.soc_max)}%`, 'charging'),
             tile('Solar surplus', withUnit(num(s.surplus_hours, 1), 'h'), `${fmtKwh(s.e_surplus_day, 2)} used · ≈ ${fmtKwh(s.e_curtailed_day, 2)} curtailed`, 'surplus'),
+            ...(day.money ? [tile('Paid', fmtMoney(day.money.paid), `saved: solar ${fmtMoney(day.money.saved_solar)} · battery ${fmtMoney(day.money.saved_battery)}`)] : []),
             ...(miners ? [tile(miners.name, withUnit(num(s.miners_hours || 0, 1), 'h'), `${fmtKwh(s.e_miners_day || 0, 2)} used`, 'miners')] : []),
             ...(miners && (day.miners || []).length > 1 ? day.miners.map(m => tile(escapeHtml(m.name), withUnit(num(m.hours, 1), 'h'), `${fmtKwh(m.kwh, 2)} used`, 'miners')) : []),
         ].join('') : '';
