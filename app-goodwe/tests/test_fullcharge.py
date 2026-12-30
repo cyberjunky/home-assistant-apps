@@ -16,6 +16,7 @@ from src import controller as controller_module
 from src import fullcharge, inverter
 from src.controller import BatteryController
 from src.inverter import InverterLink, eco_charge_bytes
+from src.prices import Prices, parse_prices
 from tools.mock_inverter import ES
 
 NOON = datetime(2026, 12, 30, 12, 0)  # a Wednesday
@@ -335,15 +336,15 @@ async def test_a_limit_the_app_did_not_set_is_left_alone(tmp_path, clock):
 async def test_by_price(tmp_path, clock):
     c, es, _ = await build(tmp_path, zero_export=True, auto_hold=True, by_price=True)
     assert c.zero_export and not c.price_control  # no contract: as it was set
-    one = {"from": "2026-01-01", "buy": 0.30, "sell": 0.08, "sell_cost": 0.06}
-    c.prices.replace("EUR", [one])
+    one = {"start": "2026-01-01", "electricity_normal": 0.30, "return_normal": 0.08, "return_cost": 0.06}
+    c.prices = Prices(parse_prices([one]))
     assert c.price_control and not c.zero_export
     await c.tick()
     assert es.settings["dod"] == 80 and "waiting earns nothing" in c.decision["text"]
-    c.prices.replace("EUR", [{**one, "sell_cost": 0.10}])
+    c.prices = Prices(parse_prices([{**one, "return_cost": 0.10}]))
     assert c.zero_export  # feeding back costs money
     # Cheap at noon, dear from 17:00: worth waiting for
-    c.prices.replace("EUR", [{**one, "two_rates": True, "buy_low": 0.20, "low_from": 7, "low_to": 17}])
+    c.prices = Prices(parse_prices([{**one, "electricity_low": 0.20, "low_from": 7, "low_to": 17}]))
     await c.tick()
     assert es.settings["dod"] == 0 and c.held
     c.settings.hold_min_gain = 0.15

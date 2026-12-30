@@ -254,8 +254,10 @@ function renderDashControl() {
 
 // Today's share of the house that didn't come from the grid, in %
 function selfSufficiency(d) {
-    const load = Number(d.e_load_day || 0), imp = Number(d.e_day_imp || 0);
-    return load > 0 ? Math.max(0, Math.min(100, (1 - imp / load) * 100)) : null;
+    // Like _self_sufficiency in database.py: what the battery took from the grid counts when it comes out
+    const load = Number(d.e_load_day || 0), stored = Number(d.e_grid_bat_day || 0), charged = Number(d.e_bat_charge_day || 0);
+    const grid = Number(d.e_day_imp || 0) - stored + (charged > 0 ? Number(d.e_bat_discharge_day || 0) * Math.min(stored / charged, 1) : 0);
+    return load > 0 ? Math.max(0, Math.min(100, (1 - grid / load) * 100)) : null;
 }
 
 // Dark outside: no production, and none forecast for this hour (or by the clock, without a forecast)

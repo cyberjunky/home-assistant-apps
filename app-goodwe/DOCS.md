@@ -91,7 +91,7 @@ folder. The Dashboard shows what the controller is doing.
   the inverter ignores raises an event instead of a pointless write. Switched off, the app
   puts back the limit there was before, or switches the limit off when it doesn't know one.
   A limit the app didn't set is left alone.
-- **By price** (off by default). With a contract filled in under *Energy prices*, auto-hold
+- **By price** (off by default). With [`prices`](#prices) set, auto-hold
   and zero export follow the money instead of the settings above:
   - The battery is **held** only when an hour in the next 18 is dearer than this one, by at
     least the price difference you set, and the sun isn't expected to leave solar over that
@@ -162,11 +162,9 @@ their stride. If it was braking when you updated, charging is released once at s
 
 ## Energy prices
 
-**Settings → Energy prices** holds your contracts, each from the day it starts: one price or a
-normal and a low rate with their hours, and what a kWh fed back brings in, less what your
-supplier charges for it. With *net metering* a kWh fed back is worth the price of one bought.
-Enter prices with taxes. Fixed costs per day are left out. Prices that change every hour are
-not supported.
+Set your contract under `prices` on the app's Configuration tab; *Settings → Energy prices* shows
+what is set. See [Prices](#prices) for the fields. Fixed costs per day are left out, and prices
+that change every hour are not supported.
 
 The app then shows, for today, for each day and for each period, the days already recorded
 included:
@@ -276,6 +274,8 @@ device Home Assistant can't see being switched ends up, until you mark it, in *A
 | `forecast.latitude` / `longitude` | `0` | Location of the panels; `0` uses Home Assistant's home location |
 | `forecast.panels` | one group of 4 kWp | One entry per roof side, for the panels facing the same way: `name`, `kwp` (peak power), `tilt` (0 = flat, 90 = vertical), `azimuth` (0 = south, −90 = east, 90 = west) |
 | `miners` | none | The miners the app switches with the solar surplus, one entry each (up to 8), see below |
+| `prices` | none | Your energy contracts, one entry each, see below |
+| `currency` | `EUR` | The currency of the prices |
 | `log_level` | `info` | `debug`, `info`, `warning` or `error` |
 
 ### Miners
@@ -303,6 +303,37 @@ isn't known, and Home Assistant would ignore the command. Start and Stop on the 
 say so. It takes part again as soon as the switch is back. The dashboard names the entity.
 A switch that is *unknown* does take commands: the app can start that miner, and by hand you get
 both buttons.
+
+### Prices
+
+```yaml
+prices:
+  - start: "2026-01-01"
+    name: Two tariffs
+    electricity_low: 0.26
+    electricity_normal: 0.29
+    return_cost: 0.02           # no return price: net metering
+  - start: "2027-01-01"
+    name: Fixed, one year
+    electricity_normal: 0.28    # one price for the whole day
+    return_normal: 0.07
+```
+
+| Field | Description |
+|-------|-------------|
+| `start` | The first day of these prices |
+| `name` | Optional. Shown in Settings |
+| `electricity_normal` | What a kWh from the grid costs in the normal tariff, or the single price |
+| `electricity_low` | Optional. The low tariff; leave it out with one price for the whole day |
+| `return_normal` | What a kWh to the grid earns. **Left out, it is the same as the price from the grid (net metering)**, so fill it in once net metering ends |
+| `return_low` | Optional. The same in the low tariff; left out, it is `return_normal` |
+| `return_cost` | Optional. What your supplier charges for a kWh to the grid. Leave it out when it is already taken off the price above |
+| `low_from`, `low_to` | Optional. The hours between which the low tariff applies; 23 and 7 |
+| `low_weekend` | Optional. Whether the low tariff applies all weekend; on |
+
+Use prices including VAT and energy tax. Each entry applies until the next one starts, so add an
+entry when your prices change instead of changing an old one. The field names are those of the
+Toon app. Restart the app after a change.
 
 ### MQTT
 
@@ -394,10 +425,10 @@ analytics and no telemetry.
 
 Everything is in the app's private storage (`/data`), part of Home Assistant backups of
 the app: `goodwe.db` (snapshots, kept for good and averaged per minute after 14 days, daily energies, the forecast log, the
-events, your devices with what was learned about them, and how bright your dimmable lights were set), `devices.json` (whether learning is on, and where it is), `control.json` (the battery control settings and state), `prices.json` (your contracts), `full_charge.json` (the full charge that runs, and when the battery was last full) and
+events, your devices with what was learned about them, and how bright your dimmable lights were set), `devices.json` (whether learning is on, and where it is), `control.json` (the battery control settings and state), `full_charge.json` (the full charge that runs, and when the battery was last full) and
 `forecast_cache.json`.
 
-**Settings → Data** has a **Database backup** download, and a **Danger zone** that deletes everything recorded (days, snapshots, events, forecast comparisons, and your devices with what was learned about them) after you type DELETE. Your options, prices, the battery control settings and the inverter are not touched, and recording starts again from now.
+**Settings → Data** has a **Database backup** download, and a **Danger zone** that deletes everything recorded (days, snapshots, events, forecast comparisons, and your devices with what was learned about them) after you type DELETE. Your options, the battery control settings and the inverter are not touched, and recording starts again from now.
 
 ### What it sends
 

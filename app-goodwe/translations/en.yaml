@@ -31,6 +31,47 @@ configuration:
       covers the next, and stop one by one once the house imports from the grid or
       drains the battery. Shown on the dashboard, in the statistics and as MQTT
       sensors; switch a miner to manual on the dashboard to keep it out.
+  prices:
+    name: Energy prices
+    description: >-
+      Your contract prices, for what you paid and what the solar panels and the
+      battery saved, and for the battery control by price. Add a new entry when
+      prices change: each applies from its start date until the next one. Prices
+      per kWh, including VAT and energy tax. Restart the app after a change.
+    fields:
+      start:
+        name: From
+        description: The first day of these prices, for example 2026-01-01.
+      name:
+        name: Name
+        description: A name for this contract. Optional.
+      electricity_low:
+        name: Electricity, low tariff (per kWh)
+        description: What a kWh from the grid costs in the low tariff. Empty with one price for the whole day.
+      electricity_normal:
+        name: Electricity, normal tariff (per kWh)
+        description: What a kWh from the grid costs in the normal tariff, or the single price.
+      return_low:
+        name: Returned, low tariff (per kWh)
+        description: What a kWh to the grid earns in the low tariff. Empty is the same as in the normal tariff.
+      return_normal:
+        name: Returned, normal tariff (per kWh)
+        description: What a kWh to the grid earns. Empty is the same as the price from the grid (net metering).
+      return_cost:
+        name: Cost of a returned kWh
+        description: What the supplier charges for a kWh to the grid. Leave empty when there is none, or when it is already taken off the price above.
+      low_from:
+        name: Low tariff from (hour)
+        description: The hour the low tariff starts. 23 when empty.
+      low_to:
+        name: Low tariff until (hour)
+        description: The hour the low tariff ends. 7 when empty.
+      low_weekend:
+        name: Low tariff all weekend
+        description: On when not set.
+  currency:
+    name: Currency
+    description: The currency of the prices. EUR when empty.
   log_level:
     name: Log level
     description: How much detail the app writes to its log.

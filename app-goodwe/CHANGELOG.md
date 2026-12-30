@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**After updating:** if you filled in a contract in the app, enter it again under `prices` on the app's Configuration tab; the one in the app is no longer used.
+
+- **Energy prices in the configuration:** your contracts are now under `prices`, with the same field names as in the Toon app, instead of in the dashboard. New: a separate return price for the low tariff. Settings shows what is set.
+- **Fixed:** self-sufficiency dropped, down to 0%, while the battery was charged from the grid. That energy now counts when the battery delivers it to the house.
+- **Fixed:** the expected rest of the day under *Battery today* showed an empty battery as held.
+
 ## 0.6.0
 
 **After updating:** reload the GoodWe page once. Nothing changes in how your battery is controlled until you switch it on, except the fix for zero export below.

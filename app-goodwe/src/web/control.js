@@ -100,7 +100,7 @@ function controlSurplusHtml(c) {
 
 function controlPriceHtml(c) {
     const p = c.prices || {};
-    if (missing(p.buy)) return c.by_price ? '<b>No price for today:</b> auto-hold and zero export work as set below. Fill in a contract under <i>Energy prices</i>.' : 'Off. Needs a contract under <i>Energy prices</i>.';
+    if (missing(p.buy)) return c.by_price ? '<b>No price for today:</b> auto-hold and zero export work as set below. Set <span class="mono">prices</span> in the app\'s configuration.' : 'Off. Needs <span class="mono">prices</span> in the app\'s configuration.';
     const now = `Now ${fmtMoney(p.buy, 3)} in, ${fmtMoney(p.sell, 3)} out`;
     return c.by_price ? `<b>On</b> · ${now}. The battery is held only when that pays, and nothing is fed back only while that would cost money.`
         : `Off · ${now}. Holding the battery only pays when a later hour is dearer, and zero export only when feeding back costs money.`;
