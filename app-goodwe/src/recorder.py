@@ -28,6 +28,7 @@ class Recorder:
         self.link = link
         self.forecast = forecast
         self.events = events
+        self.controller = None  # set by __main__, for the money of the day
         self._last: dict = {}
         self._full_day = ""
         self._low = False
@@ -93,6 +94,23 @@ class Recorder:
                 self.database.update_derived(day, derived_only)
         except Exception as e:
             logger.warning(f"Derived energy backfill failed: {e}")
+        filling = asyncio.create_task(self._fill_flows())
+        try:
+            await self._derive_forever(derived_only)
+        finally:
+            filling.cancel()
+
+    async def _fill_flows(self) -> None:
+        """Hourly flows for the days recorded before they were kept, so those days get a price too."""
+        for day in self.database.days_without_flows():
+            try:
+                self.database.fill_flows(day)
+            except Exception as e:
+                logger.warning(f"Hourly flows of {day}: {e}")
+                return
+            await asyncio.sleep(0.2)
+
+    async def _derive_forever(self, derived_only: bool) -> None:
         cycles = 0
         while True:
             try:
@@ -101,6 +119,10 @@ class Recorder:
                 self.database.update_derived(today.isoformat(), derived_only)
                 self.link.extra = self.database.energy_totals()
                 self.link.extra_day = today.isoformat()
+                if self.controller is not None:
+                    self.controller.money = self.controller.prices.total(
+                        self.database.daily_rows(today.isoformat(), (today + timedelta(days=1)).isoformat())
+                    )
             except Exception as e:
                 logger.warning(f"Derived energies: {e}")
             if cycles % 12 == 0:

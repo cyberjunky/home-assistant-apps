@@ -40,6 +40,8 @@ SNAPSHOT_KEYS = (
     # Stamped by the battery controller: the surplus signal and the curtailment estimate
     "surplus",
     "curtailed_w",
+    # ... and whether the inverter was kept from feeding back (zero export)
+    "zero_export",
     # Stamped by the miners module: whether the surplus loads run, and their power
     "miners_on",
     "miners_w",
@@ -77,6 +79,16 @@ def _share(value) -> float:
         return min(max(float(value or 0), 0.0), 1.0)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _day(row: sqlite3.Row) -> dict:
+    """A daily_summary row, with its hourly flows as a list."""
+    out = dict(row)
+    try:
+        out["flows_by_hour"] = json.loads(out.get("flows_by_hour") or "null")
+    except ValueError:
+        out["flows_by_hour"] = None
+    return out
 
 
 def _day_bounds(day: str | None) -> tuple[str, int, int]:
@@ -137,7 +149,8 @@ class Database:
                 e_surplus_day       REAL DEFAULT 0,
                 e_curtailed_day     REAL DEFAULT 0,
                 miners_hours        REAL DEFAULT 0,
-                e_miners_day        REAL DEFAULT 0
+                e_miners_day        REAL DEFAULT 0,
+                flows_by_hour       TEXT
             );
             CREATE TABLE IF NOT EXISTS miner_days (
                 date  TEXT NOT NULL,
@@ -199,6 +212,8 @@ class Database:
         for column in DERIVED_KEYS:
             if column not in columns:
                 self.con.execute(f"ALTER TABLE daily_summary ADD COLUMN {column} REAL DEFAULT 0")
+        if "flows_by_hour" not in columns:
+            self.con.execute("ALTER TABLE daily_summary ADD COLUMN flows_by_hour TEXT")
         self.con.commit()
 
     def close(self) -> None:
@@ -222,7 +237,7 @@ class Database:
         soc = data.get("battery_soc")
         self.con.execute(
             """
-            INSERT INTO daily_summary(date, e_day, e_day_exp, e_day_imp, e_load_day, e_bat_charge_day,
+            INSERT INTO daily_summary(date, e_day, e_day_imp, e_day_exp, e_load_day, e_bat_charge_day,
                 e_bat_discharge_day, ppv_max, pgrid_min, pgrid_max, soc_min, soc_max)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(date) DO UPDATE SET
@@ -323,6 +338,7 @@ class Database:
         imp_by_hour = [0.0] * 24
         extra = {"surplus_s": 0.0, "surplus_solar_wh": 0.0, "curtailed_wh": 0.0, "miners_s": 0.0, "miners_wh": 0.0}
         each = {i: [0.0, 0.0] for i in range(1, MAX_MINERS + 1)}  # per miner: seconds running, Wh
+        by_hour: list[dict[str, float]] = [{} for _ in range(24)]
         prev = None
         for row in rows:
             ts = row["ts"]
@@ -353,7 +369,20 @@ class Database:
                 links["batt_load"] += b_load * h
                 links["grid_load"] += g_load * h
                 links["grid_batt"] += g_batt * h
-                imp_by_hour[datetime.fromtimestamp(ts).hour] += gi * h
+                hour = datetime.fromtimestamp(ts).hour
+                imp_by_hour[hour] += gi * h
+                for key, watts in (
+                    ("solar_load", s_load),
+                    ("solar_batt", s_batt),
+                    ("solar_grid", s_grid),
+                    ("batt_load", b_load),
+                    ("grid_load", g_load),
+                    ("grid_batt", g_batt),
+                    ("batt_free", s_batt * _share(d.get("zero_export"))),
+                    ("curtailed", max(float(d.get("curtailed_w") or 0), 0)),
+                ):
+                    if watts:
+                        by_hour[hour][key] = by_hour[hour].get(key, 0.0) + watts * h
                 on = _share(d.get("surplus"))
                 extra["surplus_s"] += (ts - prev) * on
                 extra["surplus_solar_wh"] += s_load * h * on
@@ -367,6 +396,7 @@ class Database:
                         acc[1] += max(float(d.get(f"miner{i}_w") or 0), 0) * h
             prev = ts
         extra["each"] = each
+        extra["by_hour"] = by_hour
         return links, imp_by_hour, len(rows), extra
 
     def energy_flow(self, day: str | None = None) -> dict:
@@ -419,6 +449,7 @@ class Database:
                 e_bat_charge_day    = MAX(e_bat_charge_day, ?),
                 e_bat_discharge_day = MAX(e_bat_discharge_day, ?),
                 imp_by_hour         = ?,
+                flows_by_hour       = ?,
                 surplus_hours       = MAX(COALESCE(surplus_hours, 0), ?),
                 e_surplus_day       = MAX(COALESCE(e_surplus_day, 0), ?),
                 e_curtailed_day     = MAX(COALESCE(e_curtailed_day, 0), ?),
@@ -433,6 +464,7 @@ class Database:
                 kwh("solar_batt", "grid_batt"),
                 kwh("batt_load"),
                 json.dumps([round(v / 1000, 4) for v in imp_by_hour]),
+                json.dumps([{k: round(v / 1000, 4) for k, v in hour.items()} for hour in extra["by_hour"]]),
                 round(extra["surplus_s"] / 3600, 2),
                 round(extra["surplus_solar_wh"] / 1000, 3),
                 round(extra["curtailed_wh"] / 1000, 3),
@@ -544,14 +576,33 @@ class Database:
     # ------------------------------------------------------------------
     def day_row(self, day: str) -> dict | None:
         row = self.con.execute("SELECT * FROM daily_summary WHERE date = ?", (day,)).fetchone()
-        return dict(row) if row else None
+        return _day(row) if row else None
 
     def daily_rows(self, start: str, end: str) -> list[dict]:
         """daily_summary rows with start <= date < end, oldest first."""
         rows = self.con.execute(
             "SELECT * FROM daily_summary WHERE date >= ? AND date < ? ORDER BY date", (start, end)
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_day(r) for r in rows]
+
+    def days_without_flows(self) -> list[str]:
+        """Days recorded before the hourly flows were kept, newest first."""
+        rows = self.con.execute(
+            "SELECT date FROM daily_summary WHERE flows_by_hour IS NULL ORDER BY date DESC"
+        ).fetchall()
+        return [r["date"] for r in rows]
+
+    def fill_flows(self, day: str) -> None:
+        """The hourly flows of an older day, from its snapshots. Its energies stay as they are."""
+        _, start, end = _day_bounds(day)
+        by_hour = self._integrate(start, end)[3]["by_hour"]
+        text = json.dumps([{k: round(v / 1000, 4) for k, v in hour.items()} for hour in by_hour])
+        self.con.execute("UPDATE daily_summary SET flows_by_hour = ? WHERE date = ?", (text, day))
+        self.con.commit()
+
+    def last_full_day(self) -> str | None:
+        """The last day the battery reached 100%."""
+        return self.con.execute("SELECT MAX(date) FROM daily_summary WHERE soc_max >= 100").fetchone()[0]
 
     def periods(self, bucket: str, start: str, end: str) -> list[dict]:
         """Energies per day, week, month or year between two dates."""

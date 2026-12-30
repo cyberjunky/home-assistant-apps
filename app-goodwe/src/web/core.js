@@ -387,8 +387,9 @@ function renderStatusbar() {
     }
     if (inv.last_error && (!inv.online || inv.stale)) parts.push(`<span class="sb-warn sb-extra">${escapeHtml(inv.last_error)}</span>`);
     const c = app.control;
-    if (c.auto_hold) parts.push(`<span class="sb-extra">auto-hold <b>${c.held === null || c.held === undefined ? 'deciding' : c.held ? 'holding' : 'discharging'}</b></span>`);
-    if (c.zero_export) parts.push('<span class="sb-extra">zero export</span>');
+    if (c.auto_hold && !(c.full && c.full.running)) parts.push(`<span class="sb-extra">auto-hold <b>${c.held === null || c.held === undefined ? 'deciding' : c.held ? 'holding' : 'discharging'}</b></span>`);
+    if (c.full && c.full.running) parts.push('<span class="sb-extra sb-ok">full charge running</span>');
+    if (c.zero_export_active) parts.push('<span class="sb-extra">zero export</span>');
     if (c.surplus) parts.push('<span class="sb-extra sb-ok">solar surplus</span>');
     if (app.mqtt.enabled) {
         parts.push(`<span class="sb-extra">MQTT <b class="${app.mqtt.connected ? 'sb-ok' : 'sb-bad'}">${app.mqtt.connected ? 'connected' : 'offline'}</b></span>`);

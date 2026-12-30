@@ -24,6 +24,10 @@ solar that neither the house nor the battery can take is curtailed instead of
 exported. Checked once when enabled and when the app starts, then only read
 back when the polled grid power shows sustained export.
 
+By price. With the prices filled in (prices.py) the two above can follow the money instead: hold only
+when a later hour is enough dearer and the sun won't fill the battery anyway, and keep the export at
+zero only while feeding back costs money. A full charge now and then is in fullcharge.py.
+
 Solar surplus. A signal for Home Assistant (e.g. to start a miner): on when the
 battery is full and the estimated surplus is at least the margin; off when the
 house imports from the grid or drains the battery. Every poll is stamped with the
@@ -37,12 +41,15 @@ import json
 import logging
 import time
 from dataclasses import asdict, dataclass, fields
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from .events import EventBus
 from .forecast import Forecast
+from .fullcharge import FullCharge
 from .inverter import WORK_MODES, InverterLink
+from .plan import Battery, expect, house_profile, spare_kwh, sun_at
+from .prices import Prices
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +79,12 @@ GENERAL_MODE = 0
 GENERAL_RETRY_SECONDS = 3600
 # Nominal voltage of a 16-cell LFP pack, for the commissioned capacity (Ah) in kWh
 NOMINAL_PACK_V = 51.2
+# How far ahead a dearer hour is worth keeping the battery for
+PRICE_HOURS = 18
+# Solar left over today above this means that holding the battery would waste it
+SPARE_KWH = 0.2
+# Tries to lift the export limit before saying it doesn't work
+RELEASE_TRIES = 3
 
 
 @dataclass
@@ -89,8 +102,19 @@ class ControlSettings:
     surplus_full_soc: int = 97  # the battery counts as full from this SoC
     surplus_off_import_w: int = 150  # off once the house imports more than this
     surplus_debounce_s: int = 120  # the new state must hold this long before the signal flips
+    # Hold and zero export by price, for as long as there is a contract
+    by_price: bool = False
+    hold_min_gain: float = 0.02  # hold when a later hour is at least this much dearer (per kWh)
+    # A full charge now and then
+    full_charge: bool = False
+    full_every_days: int = 14
+    full_power_w: int = 1000
+    full_start_hour: int = 11
+    full_max_import_w: int = 5000
     # Controller state (persisted, not settings)
     battery_capacity_kwh: float = 0.0  # from the inverter's commissioned capacity, for the cycle count
+    export_applied: bool = False  # the app set the inverter to export nothing
+    export_before_w: int = 0  # the limit that was in force before that, 0 = none
     defaults_version: int = 0  # 1 = auto-hold was switched on once (0.3.5 made it the default)
 
 
@@ -103,9 +127,15 @@ SETTING_BOUNDS = {
     "surplus_full_soc": (50, 100),
     "surplus_off_import_w": (0, 50000),
     "surplus_debounce_s": (0, 3600),
+    "hold_min_gain": (0, 5),
+    "full_every_days": (3, 90),
+    "full_power_w": (300, 5000),
+    "full_start_hour": (0, 20),
+    "full_max_import_w": (1000, 25000),
 }
-STATE_FIELDS = ("battery_capacity_kwh", "defaults_version")
-BOOL_FIELDS = ("auto_hold", "zero_export")
+FRACTIONS = ("threshold_kwh", "hold_min_gain")
+STATE_FIELDS = ("battery_capacity_kwh", "defaults_version", "export_applied", "export_before_w")
+BOOL_FIELDS = ("auto_hold", "zero_export", "by_price", "full_charge")
 
 
 class BatteryController:
@@ -141,7 +171,14 @@ class BatteryController:
         self.overload = ""
         self._surplus_pending: bool | None = None
         self._surplus_pending_since = 0.0
+        self.prices = Prices(data_dir)
+        self.money: dict | None = None  # what today cost and saved so far
+        self.writing = asyncio.Lock()  # one sequence of commands at a time
+        self._profile: list[float] = []  # the house's average W per quarter of the day
+        self._profile_day = ""
+        self._release_tries = 0
         link.listeners.append(self._on_data)
+        self.full = FullCharge(self, data_dir)
 
     # ------------------------------------------------------------------
     # Settings
@@ -158,6 +195,9 @@ class BatteryController:
             if f.name in data:
                 with contextlib.suppress(TypeError, ValueError):
                     setattr(settings, f.name, f.type(data[f.name]) if f.type in (int, float, bool) else data[f.name])
+        # Up to 0.5 switching zero export off left the limit on the inverter: remember that it is ours
+        if "export_applied" not in data and data.get("zero_export"):
+            settings.export_applied = True
         # Up to 0.3.4 auto-hold was off by default, so the forecast controlled nothing until switched
         # on: switch it on once
         if settings.defaults_version < 1:
@@ -184,9 +224,12 @@ class BatteryController:
             lo, hi = SETTING_BOUNDS[key]
             if not lo <= number <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")
-            setattr(self.settings, key, number if key == "threshold_kwh" else round(number))
-        if "zero_export" in changes:
+            setattr(self.settings, key, number if key in FRACTIONS else round(number))
+        if "zero_export" in changes or "by_price" in changes:
             self.export_verified = False  # check the inverter on the next tick
+            self._release_tries = 0
+        if self.settings.full_charge and changes.get("full_charge"):
+            self.full.failures = 0
         if "auto_hold" in changes and not self.settings.auto_hold:
             self.held, self.last_dod = None, None
         self._save()
@@ -217,6 +260,10 @@ class BatteryController:
             "hold_strikes": self.hold_strikes,
             "export_strikes": self.export_strikes,
             "last_tick": self.last_tick or None,
+            "zero_export_active": self.zero_export,
+            "price_control": self.price_control,
+            "prices": {**self.prices.view(), "today": self.money},
+            "full": self.full.view(),
             "surplus": self.surplus,
             "surplus_w": self.surplus_w,
             "curtailed_w": self.curtailed_w,
@@ -240,7 +287,9 @@ class BatteryController:
         await asyncio.sleep(60)
         while True:
             try:
-                await self.tick()
+                await self._refresh_profile()
+                async with self.writing:
+                    await self.tick()
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -253,9 +302,87 @@ class BatteryController:
             self.last_dod = None
             return
         await self._settings_check()
+        if self.full.running:
+            self.decision = {"text": "Full charge running: the battery is charged from the grid"}
+            self.held = None
+            return
         if self.settings.auto_hold:
             await self._auto_hold_tick()
         await self._zero_export_tick()
+
+    # ------------------------------------------------------------------
+    # By price, and what the rest of the day will bring
+    # ------------------------------------------------------------------
+    @property
+    def price_control(self) -> bool:
+        """Hold and zero export follow the prices: switched on, and there is a contract for today."""
+        return self.settings.by_price and self.prices.contract(date.today()) is not None
+
+    @property
+    def zero_export(self) -> bool:
+        """Whether nothing should be fed back now."""
+        if self.price_control:
+            return self.prices.at(datetime.now())[1] < 0
+        return self.settings.zero_export
+
+    async def _refresh_profile(self) -> None:
+        database = getattr(self.events, "database", None)
+        today = date.today().isoformat()
+        if database is None or self._profile_day == today:
+            return
+        self._profile = await asyncio.to_thread(house_profile, database.con, datetime.now())
+        self._profile_day = today
+
+    def _sun_points(self) -> list[dict]:
+        if not self.forecast.configured:
+            return []
+        factor = 1 + self.settings.forecast_offset_pct / 100
+        return [{"ts": p["ts"], "watts": p["watts"] * factor} for p in self.forecast.hourly()]
+
+    def _expect(self, held, charge_w: float = 0.0) -> list[dict]:
+        soc = self.link.data.get("battery_soc")
+        if soc is None:
+            return []
+        battery = Battery(self.settings.battery_capacity_kwh, 100 - self.settings.night_dod, charge_w)
+        return expect(datetime.now(), float(soc), battery, self._profile, self._sun_points(), held)
+
+    def sun_fills_battery(self) -> bool:
+        """Whether the sun is expected to fill the battery today, if it is left to it."""
+        rows = self._expect(lambda when, soc: True)
+        return bool(rows) and max(r["soc"] for r in rows) >= 99
+
+    def expected(self) -> list[dict]:
+        """The rest of today in quarters, with the control as it is set now."""
+        s = self.settings
+        points = self._sun_points()
+        by_price = self.price_control
+        waste = by_price and spare_kwh(self._expect(lambda when, soc: True)) > SPARE_KWH
+
+        def held(when: datetime, soc: float) -> bool:
+            if not s.auto_hold:
+                return self.link.settings.get("dod") == 0
+            if by_price:
+                return not waste and self._gain_later(when) >= s.hold_min_gain > 0
+            sunny = sun_at(points, when.timestamp()) / 1000 >= s.threshold_kwh
+            return sunny and (s.release_soc >= 100 or soc < s.release_soc)
+
+        return self._expect(held, self.full.running["watts"] if self.full.running else 0.0)
+
+    def _gain_later(self, when: datetime) -> float:
+        """How much more a kWh costs in the dearest hour to come than in this one."""
+        ahead = self.prices.next_hours(when, PRICE_HOURS)
+        return max((r[0] for r in ahead[1:]), default=0.0) - ahead[0][0] if ahead else 0.0
+
+    def _price_decision(self) -> tuple[bool, str]:
+        gain = self._gain_later(datetime.now())
+        if gain < self.settings.hold_min_gain or gain <= 0:
+            if gain < 0.0005:
+                return False, "by price: no later hour is dearer, so waiting earns nothing"
+            return False, f"by price: later hours are only {gain:.3f} per kWh dearer"
+        spare = spare_kwh(self._expect(lambda when, soc: True))
+        if spare > SPARE_KWH:
+            return False, f"by price: about {spare:.1f} kWh of solar will be left over today, so there is room to make"
+        return True, f"by price: later hours are {gain:.3f} per kWh dearer"
 
     # ------------------------------------------------------------------
     # Daily settings check: work mode and battery capacity
@@ -307,6 +434,8 @@ class BatteryController:
         if mode == self.work_mode:
             return
         was, self.work_mode = self.work_mode, mode
+        if self.full.running:
+            return  # Eco mode is ours now
         name = WORK_MODES.get(mode, str(mode))
         if was is not None:
             self.events.emit(
@@ -362,6 +491,11 @@ class BatteryController:
             if self.work_mode != GENERAL_MODE:
                 self.decision = {"text": f"Paused: the inverter stayed in {name} mode after switching to General"}
                 return
+        soc = float(self.link.data.get("battery_soc") or 0)
+        if self.price_control:
+            held, reason = self._price_decision()
+            await self._apply_hold(held, reason, {"soc": soc, "by_price": True})
+            return
         if not self.forecast.configured:
             self.decision = {"text": "Forecast not configured, auto-hold cannot decide"}
             return
@@ -372,24 +506,24 @@ class BatteryController:
             return
         adjusted = round(hour_kwh * (1 + s.forecast_offset_pct / 100), 3)
         live_kw = round(float(self.link.data.get("ppv") or 0) / 1000, 3)
-        soc = float(self.link.data.get("battery_soc") or 0)
         # Live PV is a network-independent sanity check: if the panels produce the threshold right
         # now, it is daytime whatever the forecast claims
         producing = max(adjusted, live_kw) >= float(s.threshold_kwh)
         held = producing and (s.release_soc >= 100 or soc < s.release_soc)
-        desired = HOLD_DOD if held else int(s.night_dod)
         if held:
             reason = f"forecast {adjusted:.2f} kWh this hour, live {live_kw:.2f} kW, SoC {soc:.0f}%"
         elif producing:
             reason = f"SoC {soc:.0f}% reached the release level {s.release_soc}%"
         else:
             reason = f"forecast {adjusted:.2f} kWh this hour and live {live_kw:.2f} kW below {s.threshold_kwh} kWh"
+        facts = {"producing": producing, "hour_kwh": hour_kwh, "adjusted_kwh": adjusted, "live_kw": live_kw, "soc": soc}
+        await self._apply_hold(held, reason, facts)
+
+    async def _apply_hold(self, held: bool, reason: str, facts: dict) -> None:
+        """Make the inverter hold or release, when that isn't what it does already."""
+        desired = HOLD_DOD if held else int(self.settings.night_dod)
         self.decision = {
-            "producing": producing,
-            "hour_kwh": hour_kwh,
-            "adjusted_kwh": adjusted,
-            "live_kw": live_kw,
-            "soc": soc,
+            **facts,
             "held": held,
             "desired_dod": desired,
             "text": f"{'Hold' if held else 'Discharge'}: {reason}",
@@ -535,6 +669,7 @@ class BatteryController:
     async def _write_zero_export(self, limit: int, enabled: int) -> None:
         """Send only what is wrong; each one is a flash write."""
         if limit != 0:
+            self.settings.export_before_w = limit if enabled == 1 else 0
             await self.link.apply("grid_export_limit", 0, "zero export")
         if enabled != 1:
             if limit != 0:
@@ -547,9 +682,51 @@ class BatteryController:
             switch_was=enabled,
         )
 
+    async def _release_export(self) -> None:
+        """Lift the limit the app set: back to the limit there was, or the switch off."""
+        limit, enabled = await self._read_export()
+        if limit is None:
+            return  # next tick
+        if limit == 0 and enabled == 1:
+            if self._release_tries >= RELEASE_TRIES:
+                return
+            self._release_tries += 1
+            before = self.settings.export_before_w
+            if before > 0:
+                await self.link.apply("grid_export_limit", before, "zero export off")
+            else:
+                await self.link.apply("grid_export", 0, "zero export off")
+            self.link.settings_at = 0  # not the written value: read it back
+            limit, enabled = await self._read_export()
+            if limit is None:
+                return
+            if limit == 0 and enabled == 1:
+                if self._release_tries == RELEASE_TRIES:
+                    self.events.emit(
+                        "inverter_write_failed",
+                        "The inverter keeps its export limit of 0 W",
+                        level="warning",
+                        key="grid_export",
+                        value=0,
+                        source="zero export off",
+                        error="not applied",
+                    )
+                return
+            self.events.emit(
+                "export_released",
+                f"Export allowed again{f', up to {before} W' if before > 0 else ''}",
+                limit=limit,
+                switch=enabled,
+            )
+        self.settings.export_applied, self.settings.export_before_w = False, 0
+        self._release_tries = 0
+        self._save()
+
     async def _zero_export_tick(self) -> None:
-        if not self.settings.zero_export:
+        if not self.zero_export:
             self.export_strikes, self.export_verified = 0, False
+            if self.settings.export_applied:
+                await self._release_export()
             return
         if not self.export_verified:
             limit, enabled = await self._read_export()
@@ -559,6 +736,8 @@ class BatteryController:
                 logger.info(f"Zero export: limit {limit} W, switch {enabled}; setting 0 W and on")
                 await self._write_zero_export(limit, enabled)
             self.export_verified = True
+            self.settings.export_applied = True
+            self._save()
             return
         if not self.link.fresh:
             return
@@ -596,6 +775,7 @@ class BatteryController:
         data["surplus"] = 1 if self.surplus else 0
         data["surplus_w"] = self.surplus_w
         data["curtailed_w"] = self.curtailed_w
+        data["zero_export"] = 1 if self.settings.export_applied else 0
 
     def _evaluate_surplus(self, data: dict) -> None:
         s = self.settings
@@ -609,7 +789,7 @@ class BatteryController:
         # Under zero export a full battery means the inverter curtails the panels: the surplus is
         # invisible in the grid power, so estimate it as the forecast's headroom above the live PV
         curtailed_w = 0.0
-        if full and s.zero_export and pbat < IDLE_W and self.forecast.configured:
+        if full and self.zero_export and pbat < IDLE_W and self.forecast.configured:
             headroom = self.forecast.hour_watts() * (1 + s.forecast_offset_pct / 100) - ppv
             curtailed_w = max(headroom, 0.0)
         surplus_w = round(exporting_w + curtailed_w)

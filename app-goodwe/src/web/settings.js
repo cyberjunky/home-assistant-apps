@@ -16,7 +16,7 @@ const EVENT_GROUPS = {
 };
 const EVENT_GROUP_TYPES = {
     commands: 'inverter_write,inverter_write_failed',
-    control: 'hold_applied,hold_released,zero_export_set,work_mode_changed',
+    control: 'hold_applied,hold_released,zero_export_set,export_released,work_mode_changed,full_charge_started,full_charge_done,full_charge_stopped',
     alerts: 'inverter_offline,inverter_online,work_mode_not_general,hold_violation,hold_violation_recovered,export_violation,export_violation_recovered,write_budget_exhausted,fault_detected,fault_cleared,grid_outage,grid_restored,battery_low,battery_full',
     surplus: 'surplus_started,surplus_ended',
 };
@@ -74,6 +74,7 @@ function renderInverterControl() {
     const mode = general === null || general === undefined
         ? 'not read yet'
         : general ? '<span class="sb-ok">General</span> <small>· self-use: solar → home → battery, never charging from the grid</small>'
+        : (c.full || {}).running ? 'Eco <small>· for the full charge, then back to General</small>'
         : `<span class="sb-warn">${escapeHtml(c.work_mode_name || '?')}</span> <button type="button" class="btn btn-small btn-primary" onclick="backToGeneral()"${inv.connected ? '' : ' disabled'}>Back to General</button>`;
     const exportText = missing(s.grid_export_limit) ? 'not read yet'
         : `${num(s.grid_export_limit)} W · ${Number(s.grid_export) ? 'enforced' : '<span class="sb-warn">not enforced</span>'}`;
@@ -81,7 +82,7 @@ function renderInverterControl() {
     const eco = c.work_mode === 3;
     document.getElementById('set-inverter-control').innerHTML = [
         infoRow('Work mode', mode),
-        infoRow('Export limit', `${exportText} <small>· kept at 0 W by Zero export</small>`),
+        infoRow('Export limit', `${exportText} <small>· ${app.control.export_applied ? 'kept at 0 W by the app' : 'not set by the app'}</small>`),
         infoRow('On-grid DoD', missing(s.dod) ? '–' : `${num(s.dod)}% <small>· set by Hold / Normal and auto-hold</small>`),
         infoRow('Battery capacity', missing(s.capacity) ? (capacity ? `≈ ${num(capacity, 1)} kWh` : '–') : `${value(s.capacity)} Ah <small>≈ ${num(capacity, 1)} kWh at 51.2 V</small>`),
         infoRow('Charge voltage · current', missing(s.charge_v) ? '–' : `${num(s.charge_v, 1)} V · ${num(s.charge_i)} A`),
@@ -287,6 +288,7 @@ async function debugWrite() {
 
 function renderSettings() {
     renderControl(true);
+    renderPrices();
     renderInverterInfo();
     renderReadings();
     renderInverterControl();

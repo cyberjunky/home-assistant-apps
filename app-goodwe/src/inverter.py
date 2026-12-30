@@ -15,6 +15,10 @@ reports success and is silently ignored (confirmed on a GW3648D-ES):
   grid_export        export-limit on/off switch   AA55 0x0353 (what SolarGo sends)
   charge_i           battery charge current       AA55 0x0351 (charge voltage + current together)
 
+The exception is the first Eco schedule, for a full charge from the grid (charge_from_grid).
+It is several registers in one write, sent as a Modbus command, and always read back: these
+writes can be answered and still get lost when the inverter is being read.
+
 Nothing else is written. The inverter's flash has limited write endurance, so
 every caller writes only on a change of mind, never on a loop.
 """
@@ -24,6 +28,7 @@ import contextlib
 import importlib
 import logging
 import os
+import re
 import time
 from collections import deque
 from datetime import date, datetime
@@ -32,6 +37,7 @@ from typing import Any
 import goodwe
 from goodwe import InverterError, OperationMode
 from goodwe.protocol import Aa55ProtocolCommand
+from goodwe.sensor import EcoModeV1, EcoModeV2
 
 from .config import Config
 from .events import EventBus
@@ -64,6 +70,26 @@ RECONNECT_DELAY = 10
 RECONNECT_DELAY_MAX = 120
 # Development: a module providing an inverter stand-in (see tools/mock_inverter.py)
 MOCK_MODULE = os.environ.get("GOODWE_MOCK_INVERTER", "")
+
+
+ECO_MODE = 3
+# The Eco schedules in the registers: the newer firmware (with a target charge), and the older
+ECO_V2 = (47547, 47553, 47559, 47565)
+ECO_V1 = (1793, 1797, 1801, 1805)
+ECO_WRITE_TRIES = 3
+# Fields the ES settings block does not contain on newer firmware: the library reads zeros past its end
+NOT_IN_BLOCK = ("eco_mode_", "fast_charging")
+
+
+def eco_charge_bytes(v2: bool, end: datetime, percent: int, target_soc: int) -> bytes:
+    """An Eco schedule that charges from midnight until `end`, today only. The end and the single
+    weekday are the safety net: whatever happens to the app, the inverter stops by itself."""
+    day_bit = 1 << (end.isoweekday() % 7)  # Sunday is the first bit
+    head = bytes((0, 0, end.hour, end.minute))
+    power = (-abs(percent)).to_bytes(2, "big", signed=True)
+    if v2:
+        return head + bytes((0xFF, day_bit)) + power + target_soc.to_bytes(2, "big") + b"\x00\x00"
+    return head + power + bytes((0xFF, day_bit))
 
 
 def _eco_text(slot: Any) -> str:
@@ -121,6 +147,7 @@ class InverterLink:
         # The settings as last read from the inverter (a full AA55 read, so only on request)
         self.settings: dict = {}
         self.settings_at = 0
+        self.eco_slots: dict = {}  # the Eco schedules as text, read one by one
         self.write_log: deque = deque(maxlen=50)
         self.listeners: list = []
         self._failed_since = 0.0
@@ -334,9 +361,108 @@ class InverterLink:
         if self.inverter is None:
             raise InverterError("Inverter not connected")
         raw = await self._request(self.inverter.read_settings_data)
-        self.settings = {str(k): _plain(v) for k, v in raw.items()}
+        settings = {str(k): _plain(v) for k, v in raw.items()}
+        if self.eco_v2:
+            settings = {k: v for k, v in settings.items() if not k.startswith(NOT_IN_BLOCK)}
+            if not self.eco_slots:
+                await self._read_eco_slots()
+            settings.update(self.eco_slots)
+        self.settings = settings
         self.settings_at = int(time.time())
         return self.settings
+
+    # ------------------------------------------------------------------
+    # The Eco schedules
+    # ------------------------------------------------------------------
+    @property
+    def eco_v2(self) -> bool:
+        """Whether this ES keeps its Eco schedules in the newer registers, with a target charge."""
+        return self.is_es and bool(getattr(self.inverter, "_supports_eco_mode_v2", lambda: False)())
+
+    @property
+    def rated_w(self) -> int:
+        """Rated power: as reported, else from the model name (GW3648D-ES)."""
+        rated = int(getattr(self.inverter, "rated_power", 0) or 0)
+        found = re.search(r"\d{4,5}", str(getattr(self.inverter, "model_name", "") or ""))
+        return rated or (int(found.group()) if found else 0)
+
+    async def _read_eco(self, n: int) -> Any:
+        address = (ECO_V2 if self.eco_v2 else ECO_V1)[n - 1]
+        slot = (EcoModeV2 if self.eco_v2 else EcoModeV1)(f"eco_mode_{n}", address, "")
+        return await self._request(lambda: self.inverter._read_setting(slot))
+
+    async def _read_eco_slots(self) -> None:
+        found = {}
+        for n in range(1, 5):
+            try:
+                found[f"eco_mode_{n}"] = _eco_text(await self._read_eco(n))
+            except (InverterError, OSError, TimeoutError, ValueError) as e:
+                logger.info(f"Eco schedule {n} could not be read: {e}")
+                return
+        self.eco_slots = found
+
+    async def charge_from_grid(self, percent: int, end: datetime, target_soc: int = 100) -> None:
+        """Charge the battery until `end` with this share of the rated power, sun or no sun.
+
+        Writes the first Eco schedule, reads it back, and only then switches to Eco mode. Raises
+        InverterError when the schedule doesn't stick or another schedule is in use."""
+        if not self.is_es:
+            raise InverterError("charging from the grid is only known for the ES series")
+        if not 1 <= percent <= 100:
+            raise ValueError("The power must be between 1 and 100% of the inverter's")
+        for n in (2, 3, 4):
+            if _eco_text(await self._read_eco(n)).endswith("on"):
+                raise InverterError(f"Eco schedule {n} is switched on; switch it off in SolarGo first")
+        raw = eco_charge_bytes(self.eco_v2, end, percent, target_soc)
+        address = (ECO_V2 if self.eco_v2 else ECO_V1)[0]
+        for attempt in range(1, ECO_WRITE_TRIES + 1):
+            with contextlib.suppress(InverterError, OSError, TimeoutError):
+                await self._request(
+                    lambda: self.inverter._read_from_socket(self.inverter._write_multi_command(address, raw)),
+                    settle=WRITE_SETTLE,
+                )
+            slot = None
+            with contextlib.suppress(InverterError, OSError, TimeoutError, ValueError):
+                slot = await self._read_eco(1)
+            if (
+                slot is not None
+                and int(slot.power or 0) == -percent
+                and (slot.end_h, slot.end_m) == (end.hour, end.minute)
+                and _eco_text(slot).endswith("on")
+            ):
+                break
+            logger.warning(f"Eco schedule not taken over at attempt {attempt}: {slot}")
+        else:
+            raise InverterError("the inverter did not take over the charge schedule")
+        self.eco_slots["eco_mode_1"] = self.settings["eco_mode_1"] = _eco_text(slot)
+        # The library's set_operation_mode(ECO): off-grid mode off, work mode Eco; the schedules stay
+        await self._request(lambda: self.inverter.set_operation_mode(OperationMode(ECO_MODE)), settle=WRITE_SETTLE)
+
+    async def end_grid_charge(self) -> None:
+        """Back to General mode, with the schedule switched off. Raises when the mode didn't change."""
+        for _ in range(ECO_WRITE_TRIES):
+            with contextlib.suppress(InverterError, OSError, TimeoutError):
+                await self._request(lambda: self.inverter.set_operation_mode(OperationMode(0)), settle=WRITE_SETTLE)
+            with contextlib.suppress(InverterError, OSError, TimeoutError):
+                if int(await self.read_setting("work_mode")) == 0:
+                    break
+        else:
+            raise InverterError("the inverter did not go back to General mode")
+        # Going to General clears the schedules on most firmware; where it doesn't, switch it off
+        try:
+            slot = await self._read_eco(1)
+            if _eco_text(slot).endswith("on"):
+                address = (ECO_V2 if self.eco_v2 else ECO_V1)[0]
+                await self._request(
+                    lambda: self.inverter._read_from_socket(
+                        self.inverter._write_multi_command(address, slot.encode_off())
+                    ),
+                    settle=WRITE_SETTLE,
+                )
+                slot = await self._read_eco(1)
+            self.eco_slots["eco_mode_1"] = self.settings["eco_mode_1"] = _eco_text(slot)
+        except (InverterError, OSError, TimeoutError, ValueError) as e:
+            logger.info(f"The charge schedule could not be checked: {e}; it only counts in Eco mode")
 
     async def read_setting(self, key: str) -> Any:
         """One setting, read fresh (a full settings read on the ES)."""

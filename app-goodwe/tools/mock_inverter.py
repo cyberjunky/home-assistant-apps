@@ -7,7 +7,8 @@ MOCK_SPEED sets the factor) with the sun of the simulated date at about 52°N, s
 November day gives a fraction of a June day; a house with a varying load; and a battery
 (MOCK_SOC sets where it starts, 55% by default) that charges from the surplus and
 discharges at night, following the DoD, charge current and export limit that are written
-to it, so the controller's behaviour can be watched.
+to it, so the controller's behaviour can be watched. In Eco mode it follows the first Eco
+schedule, so a full charge from the grid can be watched too.
 """
 
 import math
@@ -15,6 +16,9 @@ import os
 import random
 import time
 from datetime import datetime
+
+from goodwe.protocol import ProtocolResponse
+from goodwe.sensor import EcoModeV2
 
 SPEED = float(os.environ.get("MOCK_SPEED", "24"))
 CAPACITY_WH = 10000.0
@@ -67,10 +71,9 @@ class ES:
             "battery_soc_protection": 10,
             "shadow_scan": 0,
             "power_factor": 0,
-            "eco_mode_1": "Off",
-            "fast_charging": 0,
-            "fast_charging_soc": 90,
         }
+        # The four Eco schedules, as they are in the registers
+        self.eco = {address: bytes.fromhex("300030000000006400640000") for address in (47547, 47553, 47559, 47565)}
         self._last = time.time()
         self.e_day = 0.0
         self.day_of = self._now().date()
@@ -120,6 +123,10 @@ class ES:
             if not held and self.soc > floor and work_mode != 1:
                 pbat = -min(need, 1500)
             grid = need + pbat
+        charge = self._eco_charge_w()
+        if charge and self.soc < 100:
+            pbat = max(pbat, charge)
+            grid = load + pbat - potential
         self.soc = max(0.0, min(100.0, self.soc + pbat * dt_h / CAPACITY_WH * 100))
         if self.soc >= 100:
             pbat = max(0.0, pbat * 0.05)
@@ -191,6 +198,27 @@ class ES:
             "e_bat_discharge_total": 0,
         }
 
+    def _supports_eco_mode_v2(self) -> bool:
+        return True
+
+    def _eco_charge_w(self) -> float:
+        """What the first Eco schedule charges with now. By the real clock: that is what the app uses."""
+        if self.settings["work_mode"] != 3:
+            return 0.0
+        slot = EcoModeV2("eco", 0, "").read_value(ProtocolResponse(self.eco[47547], None))
+        now = datetime.now()
+        today = slot.day_bits & (1 << (now.isoweekday() % 7))
+        active = (slot.start_h, slot.start_m) <= (now.hour, now.minute) < (slot.end_h, slot.end_m)
+        if slot.on_off != -1 or not today or not active or slot.power >= 0:
+            return 0.0
+        return -slot.power / 100 * self.rated_power
+
+    async def _read_setting(self, slot):
+        return slot.read_value(ProtocolResponse(self.eco[slot.offset], None))
+
+    def _write_multi_command(self, address: int, values: bytes):
+        return ("eco", address, values)
+
     async def read_settings_data(self) -> dict:
         return dict(self.settings)
 
@@ -200,6 +228,8 @@ class ES:
 
             raise InverterError("Operation not supported.")
         self.settings["work_mode"] = int(mode)
+        if int(mode) == 0:
+            self.eco = {address: bytes.fromhex("300030000000006400640000") for address in self.eco}
 
     async def set_ongrid_battery_dod(self, dod: int) -> None:
         self.settings["dod"] = int(dod)
@@ -208,6 +238,9 @@ class ES:
         self.settings["grid_export_limit"] = int(watts)
 
     async def _read_from_socket(self, command):
+        if isinstance(command, tuple):
+            self.eco[command[1]] = command[2]
+            return None
         payload = command.request.hex()
         if payload.startswith("aa55c07f035301"):
             self.settings["grid_export"] = int(payload[14:16], 16)

@@ -4,7 +4,7 @@ import asyncio
 import json
 import random
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from aiohttp import web
@@ -160,10 +160,12 @@ async def test_it_counts_for_how_bright_it_was(house, simulated):
     await house._account()
     day = date.today() - timedelta(days=4)
     line, levels = simulated[1][DIM], dict(simulated[2])
+    # Only the part of each run that falls on that day: a run can go past midnight
+    start = datetime.combine(day, datetime.min.time()).timestamp()
+    end = datetime.combine(day + timedelta(days=1), datetime.min.time()).timestamp()
     true = sum(
-        FULL * levels[a[0]] * (b[0] - a[0]) / 3.6e6
+        FULL * levels[a[0]] * max(min(b[0], end) - max(a[0], start), 0) / 3.6e6
         for a, b in zip(line[1::2], line[2::2], strict=False)
-        if date.fromtimestamp(a[0]) == day == date.fromtimestamp(b[0])
     )
     used = house.day_flow(day.isoformat())["devices"][0]
     assert used["name"] == "Dimmed lamp" and used["kwh"] == pytest.approx(true, rel=0.15)
