@@ -31,7 +31,17 @@ battery for the evening by the solar forecast, and tells Home Assistant when the
 full and solar is still going spare. I'm preparing to work that way: in summer, use every bit
 of surplus solar myself (miners, boiler, car) instead of giving it to the grid.
 
-![Dashboard: energy flow, modes, live power and the day's Sankey (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/dashboard-light.webp)
+![Dashboard: the energy flow, the battery and the state of each part of the control, during a full charge (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/dashboard-light.webp)
+
+**What it costs and saves** — what you paid, and what the solar panels and the battery saved, from the prices in your contract
+
+![Stats: paid, saved by solar and saved by the battery, per day (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/savings-light.webp)
+
+![Settings: energy contracts with their prices and start dates (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/prices-light.webp)
+
+**A full charge in the dark months** — the battery's day so far, and dashed what is expected of the rest
+
+![Battery today: charging from the grid to 100%, then running the house in the evening (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-goodwe/screenshots/full-charge-light.webp)
 
 **The energy flow as a scene** — choose *Scene* above the energy flow; the arrows move along the cables, faster with more power
 
@@ -53,7 +63,7 @@ of surplus solar myself (miners, boiler, car) instead of giving it to the grid.
 
 </details>
 
-The scenes show sample values.
+The screenshots show a simulated house, with example prices.
 
 ## Supported Features
 
