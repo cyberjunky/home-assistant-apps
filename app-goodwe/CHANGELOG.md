@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 **After updating:** if you filled in a contract in the app, enter it again under `prices` on the app's Configuration tab; the one in the app is no longer used.
 
