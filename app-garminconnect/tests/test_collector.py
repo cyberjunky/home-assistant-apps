@@ -167,6 +167,8 @@ async def test_refused_stretch_is_not_asked_for_again(collector, db, monkeypatch
 async def test_every_kind_of_history_gets_turns(collector, db):
     """The day curves don't wait for every activity's details: within a round each kind moves."""
     await collector.update()
+    # Whatever the weekday, there are activities waiting for their details
+    await collector._history_piece(DATASET_BY_KEY["activities"])
     seen = []
     for _ in range(8):
         await collector.history_turn()

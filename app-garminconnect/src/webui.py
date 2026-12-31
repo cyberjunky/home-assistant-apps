@@ -20,7 +20,7 @@ from .account import GarminAccount, SignInError
 from .collector import Collector
 from .config import ADDON_VERSION, DATA_DIR, Config
 from .database import Database, backup_copy
-from .datasets import GROUP_TITLES, activity_curves, activity_laps, activity_sets
+from .datasets import GROUP_TITLES, activity_curves, activity_laps, activity_sets, both_feet, lap_average
 from .donate import DonatePrompt
 from .ha_client import HAClient, HAClientError
 
@@ -121,6 +121,7 @@ class WebUI:
         get("/api/activities/heat", self._heat)
         get("/api/activities/heat-tracks", self._heat_tracks)
         get("/api/activities/{id:[0-9]+}", self._activity)
+        get("/api/strength", self._strength)
         get("/api/records", self._records)
         get("/api/events/{kind:[a-z_]+}", self._events)
 
@@ -336,6 +337,14 @@ class WebUI:
         row["details_fetched"] = bool(details)
         row["laps"] = activity_laps(details.get("splits"))
         row["curves"] = activity_curves(details.get("details"))
+        extra, curves = row["extra"], row["curves"]
+        if "averageBikingCadenceInRevPerMinute" not in extra and row["family"] == "cycling":
+            # Garmin leaves the cadence of mountain bike rides out of the activity list
+            bike = lap_average(row["laps"], "cadence")
+            if bike:
+                extra["averageBikingCadenceInRevPerMinute"] = bike
+        curves["cadence"] = both_feet(curves.get("cadence"), extra.get("averageRunningCadenceInStepsPerMinute"))
+        row["connect_iq"] = self.db.connect_iq(activity_id)
         row["sets"] = activity_sets(details.get("sets"))
         weather = details.get("weather") if isinstance(details.get("weather"), dict) else {}
         row["weather"] = (
@@ -361,6 +370,12 @@ class WebUI:
             bucket = "month"
         key = ("activity_summary", start, end, bucket)
         return web.json_response(await self._compute(key, lambda: stats.activity_summary(self.db, start, end, bucket)))
+
+    async def _strength(self, request: web.Request) -> web.Response:
+        start, end = _span(request, 365)
+        return web.json_response(
+            await self._compute(("strength", start, end), lambda: stats.strength(self.db, start, end))
+        )
 
     async def _heat(self, request: web.Request) -> web.Response:
         start, end = _span(request, 365)
@@ -388,6 +403,7 @@ class WebUI:
         result = {}
         for name in (
             "personal_records",
+            "personal_record_types",
             "gear",
             "devices",
             "lifetime",

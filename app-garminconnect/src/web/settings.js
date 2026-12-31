@@ -125,6 +125,9 @@ function renderDatasets() {
             const t = c.details || {};
             rows += `<div class="ds-row${g.enabled ? '' : ' off'}"><span class="ds-name">Laps, curves, weather, sets: 3–4 requests per activity</span><span class="ds-bar"></span>
                 <span class="ds-state">${!g.enabled ? '<span class="muted">off</span>' : t.missing ? `${num(t.missing)} to fetch` : '<span class="sb-ok">complete</span>'}</span></div>`;
+            const iq = c.connect_iq || {};
+            rows += `<div class="ds-row${g.enabled ? '' : ' off'}"><span class="ds-name">Connect IQ fields: 1–2 requests per activity</span><span class="ds-bar"></span>
+                <span class="ds-state">${!g.enabled ? '<span class="muted">off</span>' : iq.missing ? `${num(iq.missing)} to fetch` : '<span class="sb-ok">complete</span>'}</span></div>`;
         }
         if (g.key === 'activity_tracks') {
             const t = c.tracks || {};

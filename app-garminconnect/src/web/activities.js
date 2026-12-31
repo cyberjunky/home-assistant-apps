@@ -239,9 +239,12 @@ function activityDetail(a) {
         ${a.curves && a.curves.hr ? '<div><div class="block-title">Heart rate</div><div id="act-hr" class="chart"></div></div>' : ''}
         ${a.curves && a.curves.speed ? `<div><div class="block-title">${pacedSport(a.family) ? 'Pace' : 'Speed'}</div><div id="act-speed" class="chart"></div></div>` : ''}
         ${a.curves && a.curves.elevation ? '<div><div class="block-title">Elevation</div><div id="act-elev" class="chart"></div></div>' : ''}
+        ${a.curves && a.curves.cadence && a.curves.cadence.some(v => v) ? '<div><div class="block-title">Cadence</div><div id="act-cadence" class="chart"></div></div>' : ''}
+        ${a.curves && a.curves.power && a.curves.power.some(v => v) ? '<div><div class="block-title">Power</div><div id="act-power" class="chart"></div></div>' : ''}
         ${a.zones_s && a.zones_s.some(z => z) ? '<div><div class="block-title">Heart rate zones</div><div id="act-zones"></div></div>' : ''}
         ${lapsTable(a)}
         ${setsTable(a.sets)}
+        ${connectIqFields(a.connect_iq)}
         ${a.details_fetched ? '' : '<p class="panel-sub">Laps, curves and weather appear once this activity\'s details are fetched.</p>'}
         <div class="detail-actions"><a class="btn btn-small" href="https://connect.garmin.com/modern/activity/${a.id}" target="_blank" rel="noopener">Open in Garmin Connect</a></div>
     </div>`;
@@ -275,6 +278,8 @@ function renderActivityCurves(a) {
         v => pace ? fmtPace(v / 3.6 * (imperial() ? KM_PER_MILE : 1)) : `${num(v, 1)} ${imperial() ? 'mph' : 'km/h'}`, false,
         v => pace && v > 0 ? fmtPace(v / 3.6 * (imperial() ? KM_PER_MILE : 1)).split(' ')[0] : num(v, 1));
     if (c.elevation) draw('act-elev', c.elevation, 'var(--series-3)', v => fmtElev(v), true);
+    if (c.cadence) draw('act-cadence', c.cadence, 'var(--series-5)', v => `${num(v)} ${a.family === 'cycling' ? 'rpm' : 'spm'}`);
+    if (c.power) draw('act-power', c.power, 'var(--series-4)', v => `${num(v)} W`);
 }
 
 function lapsTable(a) {
@@ -289,8 +294,16 @@ function lapsTable(a) {
 function setsTable(sets) {
     if (!sets || !sets.length) return '';
     const rows = sets.map((s, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(s.exercise || '–')}</td><td>${num(s.reps)}</td>
-        <td>${s.weight ? fmtWeight(s.weight > 1000 ? s.weight / 1000 : s.weight) : '–'}</td><td>${missing(s.duration_s) ? '–' : fmtDuration(s.duration_s)}</td></tr>`).join('');
+        <td>${s.weight_kg ? fmtWeight(s.weight_kg) : '–'}</td><td>${missing(s.duration_s) ? '–' : fmtDuration(s.duration_s)}</td></tr>`).join('');
     return `<div><div class="block-title">Sets</div><table class="laps"><thead><tr><th>#</th><th>Exercise</th><th>Reps</th><th>Weight</th><th>Time</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+// Values recorded by Connect IQ apps and data fields, per app
+function connectIqFields(fields) {
+    if (!fields || !fields.length) return '';
+    const apps = [...new Set(fields.map(f => f.app))];
+    return apps.map(app => `<div><div class="block-title">${escapeHtml(app)} <span class="muted">Connect IQ</span></div>${fields.filter(f => f.app === app).map(f =>
+        infoRow(f.field, `${escapeHtml(typeof f.value === 'number' ? num(f.value, f.value % 1 ? 2 : 0) : f.value)}${f.unit ? ` ${escapeHtml(f.unit)}` : ''}`)).join('')}</div>`).join('');
 }
 
 const ZONE_COLORS = ['var(--seq-5)', 'var(--seq-3)', 'var(--series-3)', 'var(--series-4)', 'var(--series-2)'];

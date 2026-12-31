@@ -113,3 +113,24 @@
 .laps td { text-align: right; font-family: var(--mono); padding: 4px 6px; border-bottom: 1px solid var(--divider-color); }
 .laps th:nth-child(2), .laps td:nth-child(2) { text-align: left; }
 .laps th:first-child, .laps td:first-child { text-align: left; color: var(--muted-text-color); width: 28px; }
+
+/* A table wider than a phone scrolls inside its panel */
+.table-scroll { overflow-x: auto; }
+
+/* Health Status: the value on a line, with your normal range shaded */
+.status-row { display: grid; grid-template-columns: 118px minmax(60px, 1fr) 76px 92px; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--divider-color); font-size: 13px; }
+.status-row:last-child { border-bottom: none; }
+.status-row .v { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.status-row .s { font-size: 12px; text-align: right; }
+.status-line { position: relative; height: 10px; border-radius: 5px; background: var(--hover-bg); }
+.status-line .band { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--series-1); opacity: 0.3; }
+.status-line .dot { position: absolute; top: -1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--series-1); box-shadow: 0 0 0 2px var(--ha-card-background); }
+.status-line .dot.off { background: var(--warning-color); }
+@media (max-width: 700px) { .status-row { grid-template-columns: 96px minmax(40px, 1fr) 70px; } .status-row .s { display: none; } }
+
+/* Coming workouts */
+.workout { padding: 9px 0; border-bottom: 1px solid var(--divider-color); font-size: 13px; }
+.workout:last-child { border-bottom: none; }
+.workout-head { display: flex; justify-content: space-between; gap: 12px; }
+.workout-head .when { font-family: var(--mono); font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; }
+.workout ul { margin: 5px 0 0; padding-left: 18px; color: var(--secondary-text-color); font-size: 12.5px; line-height: 1.6; }

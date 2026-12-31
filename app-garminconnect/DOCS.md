@@ -39,7 +39,8 @@ minutes and goes on.
 
 After that, the latest days of every data set are fetched every `update_interval_minutes`
 (30 by default), or right away with the **⟳** button. The last days are fetched again each
-time because Garmin keeps filling them in after a sync.
+time because Garmin keeps filling them in after a sync. What only exists as "now" is fetched less
+often: records, badges and gear every 6 hours, plans and workouts every 3. **⟳** fetches those too.
 
 Every answer from Garmin is kept as it came, compressed, apart from the values read out of it.
 A later version of this app can therefore read more out of your data with **Settings → Read
@@ -60,10 +61,10 @@ stored answers again**, without asking Garmin for it all again.
 | Set | Default | What |
 |---|---|---|
 | `daily` | on | Steps, distance, floors, calories, heart rate, stress (and time per level), Body Battery, intensity minutes, respiration, Pulse Ox, hydration. |
-| `sleep` | on | Sleep score, duration and stages, bed and wake-up time, sleep need, overnight HRV with its baseline, skin temperature. |
-| `activities` | on | Every activity with its distance, time, heart rate, training effect and load, HR zones. |
+| `sleep` | on | Sleep score, duration and stages, bed and wake-up time, sleep need, overnight HRV with its baseline, skin temperature, Health Status (last night against your normal range). |
+| `activities` | on | Every activity with its distance, time, heart rate, training effect and load, HR zones. Also Move IQ: activities the watch detected by itself, one request for every day of history. |
 | `activity_tracks` | on | The GPS track of every activity, for the maps. One request per activity. |
-| `activity_details` | on | Laps, heart rate, pace and elevation through every activity, the weather, and the sets of strength training. Three or four requests per activity. |
+| `activity_details` | on | Laps, heart rate, pace, elevation, cadence and power through every activity, the weather, the sets of strength training, and the values Connect IQ apps recorded. Four to six requests per activity. |
 | `training` | on | Training readiness, training status and acute/chronic load, VO2 max, race predictions, endurance and hill score, fitness age, heat and altitude acclimation. |
 | `body` | on | Weight and body composition (every weigh-in), blood pressure. |
 | `intraday` | on | Heart rate, stress and Body Battery through the day, in 5-minute steps. Two requests for every day of history. |
@@ -75,7 +76,7 @@ stored answers again**, without asking Garmin for it all again.
 | `golf` | off | Scorecards and club statistics. |
 | `sleep_detail` | off | Sleep stages through the night, with SpO2, heart rate, HRV and breathing while asleep. One request per night. |
 | `intraday_more` | off | Steps per 15 minutes and breathing through the day. Two requests for every day of history. |
-| `planning` | off | Saved workouts, training plans, scheduled workouts, upcoming and past races. |
+| `planning` | on | Saved workouts, training plans, scheduled workouts (also from Garmin Coach and adaptive plans, with duration and steps for the coming week), upcoming and past races. |
 
 The optional sets show up in the dashboard's **Explore** chart (Health) once they hold
 values. A set Garmin has nothing for, because your watch doesn't measure it or your account
@@ -84,7 +85,7 @@ doesn't use it, simply stays empty.
 ## The dashboard
 
 - **Today**: the day's numbers against your usual (the 30 days before), heart rate and stress
-  and Body Battery through the day, last night's sleep stages against what you needed, the day's
+  and Body Battery through the day, last night's sleep stages against what you needed, Health Status, training status, the day's
   activities, what you did on this date in earlier years, and a fun fact. **‹ ›** and the date
   go to other days.
 - **Health**: every daily value over a period (30 days to all), per day, week or month: steps
@@ -109,11 +110,11 @@ doesn't use it, simply stays empty.
   - your week (per weekday), your average day (per hour), when stress hits (weekday × hour),
     year over year, and personal bests among the days.
 - **Activities**: the list with the track of the selected activity on the map, its numbers,
-  heart rate, pace and elevation through the activity, laps, heart rate zones, the weather and
+  heart rate, pace, elevation, cadence and power through the activity, laps, heart rate zones, the weather and
   the sets of strength training.
 - **Records**: hours of sport per sport, Eddington numbers (E days of at least E km) for running,
   cycling and walking, heart rate zones over all activities, when you train, a heat map of every
-  track, Garmin's personal records, gear against its planned life, badges and lifetime totals.
+  track, Garmin's personal records, progress per strength exercise, the coming workouts with their steps, gear against its planned life, badges and lifetime totals.
 - **Settings**: the account, what is being fetched, every data set and how far back it is, CSV
   exports, a database backup and the danger zone.
 

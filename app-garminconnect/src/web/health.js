@@ -29,6 +29,7 @@ const HEALTH_CHARTS = [
     {id: 'hydration', title: 'Hydration', kind: 'bar', avg: true, series: [{m: 'hydration_ml', name: 'Drank', color: 'var(--series-1)', scale: 1 / 1000}], fmt: v => `${num(v, 1)} l`, hint: 'litres per day'},
     {id: 'skin', title: 'Skin temperature', kind: 'line', series: [{m: 'skin_temp_c', name: 'Change from normal', color: 'var(--series-2)'}], fmt: v => `${v > 0 ? '+' : ''}${num(v, 1)} °C`, hint: 'overnight, against your baseline'},
     {id: 'nutrition', title: 'Food (Connect+)', kind: 'bar', avg: true, series: [{m: 'food_kcal', name: 'Eaten', color: 'var(--series-4)'}], fmt: v => `${num(v)} kcal`, goal: 'food_kcal_goal'},
+    {id: 'move_iq', title: 'Move IQ', kind: 'bar', avg: true, series: [{m: 'move_iq_min', name: 'Detected', color: 'var(--series-3)'}], fmt: v => `${num(v)} min`, hint: 'minutes the watch noticed by itself'},
     {id: 'acclimation', title: 'Heat acclimation', kind: 'line', series: [{m: 'heat_acclimation', name: 'Heat', color: 'var(--series-2)'}], fmt: v => `${num(v)}%`},
 ];
 
@@ -205,6 +206,7 @@ const METRIC_NAMES = {
     bb_min: 'Body Battery low', bb_max: 'Body Battery high', bb_charged: 'Body Battery charged', bb_drained: 'Body Battery drained',
     sleep_score: 'Sleep score', sleep_s: 'Sleep (s)', hrv_night: 'Overnight HRV', readiness: 'Training readiness', vo2max: 'VO2 max',
     weight_kg: 'Weight (kg)', body_fat_pct: 'Body fat %', resp_avg: 'Respiration', spo2_avg: 'Pulse Ox', fitness_age: 'Fitness age',
+    move_iq_min: 'Move IQ minutes', metabolic_age: 'Metabolic age', 'health.outliers': 'Health Status: values out of range',
     bedtime_h: 'Bedtime (h)', waketime_h: 'Wake-up time (h)', load_acute: 'Acute load', load_chronic: 'Chronic load', endurance: 'Endurance score', hill: 'Hill score',
 };
 const metricName = m => METRIC_NAMES[m] || m.replace(/[._]/g, ' ');

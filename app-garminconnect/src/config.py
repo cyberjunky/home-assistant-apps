@@ -33,7 +33,7 @@ DATASET_DEFAULTS = {
     "golf": False,
     "sleep_detail": False,
     "intraday_more": False,
-    "planning": False,
+    "planning": True,
 }
 
 

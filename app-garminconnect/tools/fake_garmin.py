@@ -274,6 +274,7 @@ class FakeGarmin:
                     "startLongitude": lon if km else None,
                     "locationName": "Utrecht",
                     "hasPolyline": bool(km),
+                    **({"averageRunningCadenceInStepsPerMinute": 168.0} if kind == "running" else {}),
                     "differenceBodyBattery": -int(duration / 300),
                     **{
                         f"hrTimeInZone_{z}": duration * share
@@ -338,7 +339,9 @@ class FakeGarmin:
         rows = [
             {
                 "calendarDate": d.isoformat(),
-                "trainingStatus": 4,
+                "trainingStatus": 7,
+                "trainingStatusFeedbackPhrase": "PRODUCTIVE_6",
+                "primaryTrainingDevice": True,
                 "weeklyTrainingLoad": 450,
                 "acuteTrainingLoadDTO": {
                     "dailyTrainingLoadAcute": 320,
@@ -349,7 +352,18 @@ class FakeGarmin:
             for d in _days(start, end)
             if CREATED <= d <= date.today()
         ]
-        return {"reportData": {"1": rows}}
+        # A second watch in a drawer: the same days, with nothing in them
+        idle = [
+            {
+                "calendarDate": row["calendarDate"],
+                "trainingStatus": 0,
+                "trainingStatusFeedbackPhrase": "NO_STATUS",
+                "primaryTrainingDevice": False,
+                "acuteTrainingLoadDTO": {"dailyTrainingLoadAcute": 0, "dailyTrainingLoadChronic": 0},
+            }
+            for row in rows
+        ]
+        return {"reportData": {"1": rows, "2": idle}}
 
     def get_endurance_score(self, startdate, enddate=None, aggregation="weekly"):
         return {
@@ -405,6 +419,7 @@ class FakeGarmin:
                 "bodyFat": 21.0,
                 "bodyWater": 57.0,
                 "muscleMass": 34000,
+                "metabolicAge": 1356947818000,
                 "boneMass": 4600,
             }
             summaries.append({"summaryDate": d.isoformat(), "latestWeight": metric, "allWeightMetrics": [metric]})
@@ -468,7 +483,15 @@ class FakeGarmin:
                 "activityId": 20240301 * 10,
                 "activityName": "Morning Running",
                 "actStartDateTimeInGMTFormatted": "2024-03-01T07:30:00.0",
-            }
+            },
+            {"id": 2, "typeId": 8, "activityType": "cycling", "value": 104200.0},
+            {"id": 3, "typeId": 28, "activityType": "strength_training", "value": 80000.0},
+        ]
+
+    def get_personal_record_types(self):
+        return [
+            {"id": 3, "key": "pr.label.5k.run", "visible": True, "sport": "RUNNING"},
+            {"id": 28, "key": "pr.label.max.rep.weight.bench_press", "visible": True, "sport": "TRAINING"},
         ]
 
     def get_earned_badges(self):
@@ -545,6 +568,7 @@ class FakeGarmin:
                     "maxHR": a["maxHR"] - r.randint(0, 10),
                     "averageSpeed": a["averageSpeed"] * r.uniform(0.92, 1.08),
                     "elevationGain": r.uniform(0, 20),
+                    **({"averageBikeCadence": 83.0} if a["activityType"]["typeKey"] == "cycling" else {}),
                 }
             )
             left -= d
@@ -569,10 +593,21 @@ class FakeGarmin:
                         round(hr),
                         max(0, speed),
                         5 + 12 * math.sin(i / 60),
+                        84 + 3 * math.sin(i / 17) + r.gauss(0, 1),
+                        210 + 40 * math.sin(i / 25) + r.gauss(0, 8),
                     ]
                 }
             )
-        keys = ["sumDuration", "sumDistance", "directHeartRate", "directSpeed", "directElevation"]
+        cadence = "directBikeCadence" if a["activityType"]["typeKey"] == "cycling" else "directRunCadence"
+        keys = [
+            "sumDuration",
+            "sumDistance",
+            "directHeartRate",
+            "directSpeed",
+            "directElevation",
+            cadence,
+            "directPower",
+        ]
         return {
             "metricDescriptors": [{"metricsIndex": i, "key": k} for i, k in enumerate(keys)],
             "activityDetailMetrics": rows,
@@ -598,7 +633,7 @@ class FakeGarmin:
                     {
                         "setType": "ACTIVE",
                         "repetitionCount": r.randint(6, 12),
-                        "weight": r.choice([0, 40000, 60000]),
+                        "weight": 0 if name == "PULL_UP" else 40000 + activity_id // 10 % 10000 // 100 * 2500,
                         "duration": 40,
                         "exercises": [{"category": name, "name": name}],
                     }
@@ -711,8 +746,84 @@ class FakeGarmin:
             }
         ]
 
-    def get_scheduled_workouts_by_period(self, start, end):
-        return [{"title": "Easy run", "date": (date.today() + timedelta(days=1)).isoformat()}]
+    PLAN_UUID = "0b1c2d3e-1111-2222-3333-444455556666"
+
+    def get_scheduled_workouts(self, year, month):
+        """The calendar: an own workout tomorrow and one from a training plan the day after, in every month."""
+        first, second = date.today() + timedelta(days=1), date.today() + timedelta(days=2)
+        return {
+            "calendarItems": [
+                {"id": 1, "itemType": "weight", "date": first.isoformat()},
+                {
+                    "id": 2,
+                    "itemType": "workout",
+                    "date": first.isoformat(),
+                    "title": "Intervals 6x800",
+                    "workoutId": 1,
+                    "sportTypeKey": "running",
+                },
+                {
+                    "id": 3,
+                    "itemType": "fbtAdaptiveWorkout",
+                    "date": second.isoformat(),
+                    "title": "Drempel",
+                    "trainingPlanId": 7,
+                    "workoutId": None,
+                },
+                {"id": 4, "itemType": "workout", "date": "2024-01-01", "title": "Long ago", "workoutId": 9},
+            ]
+        }
+
+    def get_workout_by_id(self, workout_id):
+        def step(kind, end, value, target="no.target", one=0.0, two=0.0):
+            return {
+                "type": "ExecutableStepDTO",
+                "stepType": {"stepTypeKey": kind},
+                "endCondition": {"conditionTypeKey": end},
+                "endConditionValue": value,
+                "targetType": {"workoutTargetTypeKey": target},
+                "targetValueOne": one,
+                "targetValueTwo": two,
+            }
+
+        repeat = {
+            "type": "RepeatGroupDTO",
+            "numberOfIterations": 6,
+            "workoutSteps": [
+                step("interval", "distance", 800.0, "pace.zone", 4.0, 3.8),
+                step("recovery", "time", 120.0),
+            ],
+        }
+        return {
+            "workoutId": workout_id,
+            "workoutName": "Intervals 6x800",
+            "estimatedDurationInSecs": 3300,
+            "estimatedDistanceInMeters": 9800.0,
+            "workoutSegments": [
+                {
+                    "workoutSteps": [
+                        step("warmup", "time", 900.0, "heart.rate.zone", 120.0, 140.0),
+                        repeat,
+                        step("cooldown", "lap.button", None),
+                    ]
+                }
+            ],
+        }
+
+    def query_garmin_graphql(self, query):
+        workout = {
+            "scheduleDate": (date.today() + timedelta(days=2)).isoformat(),
+            "workoutUuid": self.PLAN_UUID,
+            "workoutName": "Threshold",
+            "fbtAdaptivePlanId": 7,
+            "estimatedDurationInSecs": 2400,
+        }
+        plans = [{"workoutScheduleSummaries": [workout]}]
+        return {"data": {"trainingPlanScalar": {"trainingPlanWorkoutScheduleDTOS": plans}}}
+
+    def connectapi(self, path, **kwargs):
+        assert path == f"/workout-service/fbt-adaptive/{self.PLAN_UUID}"
+        return {**self.get_workout_by_id(1), "workoutId": None, "estimatedDurationInSecs": None}
 
     def get_calendar_events(self, start, end):
         return [
@@ -720,6 +831,68 @@ class FakeGarmin:
             for d in _days(start, end)
             if d.month == 4 and d.day == 14 and d >= CREATED
         ]
+
+    # Health Status, Move IQ and Connect IQ ----------------------------------
+    def get_health_status_range(self, start, end):
+        result = []
+        for day in _days(start, end):
+            if not CREATED <= day <= date.today():
+                continue
+            p, r = self._day(day), _rng(day, "status")
+            metrics = []
+            for kind, value, low, high in (
+                ("HRV", round(42 - (p["rhr"] - 50) * 1.5), 35, 46),
+                ("HR", p["rhr"] + 5, 50, 60),
+                ("SPO2", 96 + r.randint(-1, 1), 94, 99),
+                ("RESPIRATION", 14.5 + r.choice((-0.5, 0, 0.5)), 13.0, 16.0),
+                ("SKIN_TEMP_C", None, None, None),
+            ):
+                status = (
+                    "UNKNOWN" if value is None else "BELOW" if value < low else "ABOVE" if value > high else "IN_RANGE"
+                )
+                limits = {"baselineLowerLimit": low, "baselineUpperLimit": high}
+                metrics.append({"type": kind, "value": value, "status": status, **limits})
+            outliers = sum(m["status"] in ("ABOVE", "BELOW") for m in metrics)
+            result.append({"calendarDate": day.isoformat(), "metrics": metrics, "outliersCount": outliers})
+        return result
+
+    def get_all_day_events(self, cdate):
+        r = _rng(date.fromisoformat(cdate), "moveiq")
+        if r.random() < 0.4:
+            return []
+        return [
+            {
+                "calendarDate": cdate,
+                "startTimestampGMT": f"{cdate}T{hour - 1:02d}:10:00.0",
+                "endTimestampGMT": f"{cdate}T{hour - 1:02d}:{10 + minutes}:00.0",
+                "startTimestampLocal": f"{cdate}T{hour:02d}:10:00.0",
+                "duration": minutes,
+                "activityType": kind,
+                "activitySubType": None,
+            }
+            for hour, minutes, kind in ((9, r.randint(11, 40), "WALKING"), (17, r.randint(11, 40), "CYCLING"))
+        ]
+
+    def get_activity(self, activity_id):
+        if self._activity(activity_id)["activityType"]["typeKey"] != "cycling":
+            return {"activityId": activity_id, "summaryDTO": {}}
+        measured = ((10, "TRAINER-1"), (11, "2946.0"), (12, "2.946"))
+        return {
+            "activityId": activity_id,
+            "connectIQMeasurements": [
+                {"appID": "app-1", "developerFieldNumber": number, "value": value} for number, value in measured
+            ],
+        }
+
+    def get_activity_connect_iq_fields(self, activity_id):
+        fields = [
+            {"id": 10, "label-key": "machine", "sort-order": 3},
+            {"id": 11, "label-key": "energy", "unit-label-key": "kj", "precision": 0, "sort-order": 1},
+            {"id": 12, "label-key": "ratio", "precision": 2, "sort-order": 2},
+        ]
+        strings = {"machine": "Machine", "energy": "Work", "kj": " kJ ", "ratio": "Power to weight"}
+        contributions = json.dumps({"datafields": fields, "strings": {"default": strings}})
+        return [{"appId": "app-1", "name": "Trainer Fields", "fitContributionsJSON": contributions}]
 
     # The optional sets: little or nothing, as for most accounts
     def get_ecg_daily(self, start, end):

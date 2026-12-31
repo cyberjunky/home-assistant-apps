@@ -85,18 +85,27 @@ function renderGear(gear) {
     }).join('');
 }
 
-function renderPrs(prs) {
+// Garmin's own name for a record type: "pr.label.max.rep.weight.bench_press" becomes "Max rep weight bench press"
+function prTypeName(type) {
+    const text = String((type && type.key) || '').replace(/^pr\.label\./, '').replace(/[._]+/g, ' ').trim();
+    return text ? text[0].toUpperCase() + text.slice(1) : '';
+}
+
+function renderPrs(prs, types) {
     const el = document.getElementById('prs');
     const items = (prs && prs.data) || [];
-    // The record types confirmed against Garmin Connect's own page (as in python-garminconnect's demo):
-    // 1-6 best times, 7 longest run, 12-14 steps, 15-16 goal streaks. Others show their raw value.
+    // What each record type is, and so its unit (as in python-garminconnect): t time, d distance, e height,
+    // w power, kg weight in grams, n a count. Swims and lifts take their name from Garmin's own list.
+    const byId = new Map(((types && types.data) || []).map(t => [t.id, t]));
     const TYPES = {1: ['1 km', 't'], 2: ['1 mile', 't'], 3: ['5 km', 't'], 4: ['10 km', 't'], 5: ['Half marathon', 't'], 6: ['Marathon', 't'],
-        7: ['Longest run', 'd'], 12: ['Most steps in a day', 'n'], 13: ['Most steps in a week', 'n'], 14: ['Most steps in a month', 'n'],
+        7: ['Longest run', 'd'], 8: ['Longest ride', 'd'], 9: ['Most climbing on a ride', 'e'], 10: ['Best 20 minutes of power', 'w'], 11: ['40 km ride', 't'], 17: ['Longest pool swim', 'm'], 12: ['Most steps in a day', 'n'], 13: ['Most steps in a week', 'n'], 14: ['Most steps in a month', 'n'],
         15: ['Longest goal streak', 'days'], 16: ['Current goal streak', 'days']};
     if (!items.length) { el.innerHTML = '<div class="empty-state">No personal records from Garmin (yet)</div>'; return; }
     el.innerHTML = items.map(p => {
-        const [name, kind] = TYPES[p.typeId] || [`${typeName(p.activityType || 'record')} (type ${p.typeId})`, 'n'];
-        const value = kind === 't' ? fmtRaceTime(p.value) : kind === 'd' ? fmtMeters(p.value) : kind === 'e' ? fmtElev(p.value) : kind === 'days' ? `${num(p.value)} days` : num(p.value, p.value % 1 ? 1 : 0);
+        const id = p.typeId, lift = (id >= 28 && id <= 32) || (id >= 45 && id <= 51), swim = id >= 18 && id <= 26;
+        const own = prTypeName(byId.get(id));
+        const [name, kind] = TYPES[id] || (lift ? [own || 'Heaviest lift', 'kg'] : swim ? [own || 'Pool swim', 't'] : [own || `${typeName(p.activityType || 'record')} (type ${id})`, 'n']);
+        const value = kind === 't' ? fmtRaceTime(p.value) : kind === 'd' ? fmtMeters(p.value) : kind === 'e' ? fmtElev(p.value) : kind === 'w' ? `${num(p.value)} W` : kind === 'kg' ? fmtWeight(p.value / 1000) : kind === 'm' ? `${num(p.value)} m` : kind === 'days' ? `${num(p.value)} days` : num(p.value, p.value % 1 ? 1 : 0);
         const when = (p.actStartDateTimeInGMTFormatted || p.prStartTimeGmtFormatted || '').slice(0, 10);
         const link = p.activityId ? `<a href="#" onclick="openActivity(${Number(p.activityId)});return false">${escapeHtml(p.activityName || 'activity')}</a>` : '';
         return infoRow(name, `${value}${when ? ` · ${fmtDayY(when)}` : ''}${link ? ' · ' + link : ''}`);
@@ -131,12 +140,78 @@ function renderLifetime(lifetime, devices) {
     ].join('');
 }
 
+// ----- Strength: progress per exercise -----
+let strengthData = [];
+function renderStrength(exercises) {
+    strengthData = exercises || [];
+    const select = document.getElementById('strength-exercise');
+    select.closest('.panel').hidden = !strengthData.length;
+    if (!strengthData.length) return;
+    const chosen = select.value;
+    select.innerHTML = strengthData.map(e => `<option value="${escapeHtml(e.exercise)}">${escapeHtml(typeName(e.exercise))}</option>`).join('');
+    if (strengthData.some(e => e.exercise === chosen)) select.value = chosen;
+    document.getElementById('strength-table').innerHTML = `<table class="laps"><thead><tr><th>#</th><th>Exercise</th><th>Days</th><th>Sets</th><th>Reps</th><th>Volume</th><th>Heaviest</th></tr></thead><tbody>${
+        strengthData.slice(0, 20).map((e, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(typeName(e.exercise))}</td><td>${num(e.days)}</td><td>${num(e.sets)}</td><td>${num(e.reps)}</td><td>${e.volume_kg ? `${num(toWeight(e.volume_kg))} ${weightUnit()}` : '–'}</td><td>${e.max_kg ? `${fmtWeight(e.max_kg)} · ${fmtDayY(e.max_day)}` : '–'}</td></tr>`).join('')}</tbody></table>`;
+    renderStrengthChart();
+}
+
+function renderStrengthChart() {
+    const e = strengthData.find(x => x.exercise === document.getElementById('strength-exercise').value);
+    if (!e) return;
+    // Without weights (push-ups), the repetitions show the progress
+    const weighted = e.max_kg > 0;
+    const x = e.history.map(d => parseDay(d.day).getTime() / 1000);
+    const label = weighted ? 'Heaviest weight' : 'Repetitions';
+    lineChart(document.getElementById('strength-chart'), {
+        x, height: 170, series: [{name: label, color: 'var(--series-1)', values: e.history.map(d => weighted ? toWeight(d.max_kg) : d.reps)}],
+        formatX: ts => fmtDayY(isoDay(new Date(ts * 1000))), formatY: v => weighted ? `${num(v, 1)} ${weightUnit()}` : `${num(v)} reps`,
+        xTicks: timeTicks(x, 5, ts => fmtDayShort(isoDay(new Date(ts * 1000)))), empty: 'Done on one day only: the line starts at the second',
+    });
+    document.getElementById('strength-legend').innerHTML = `<span><i class="line" style="background:var(--series-1)"></i>${label} per day</span>`;
+}
+
+// ----- Coming workouts, with their steps -----
+function fmtSteptime(seconds) {
+    const s = Math.round(seconds), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+function stepTarget(t) {
+    const type = t.type || '', v = t.values || [];
+    const span = fmt => v.length > 1 && fmt(v[0]) !== fmt(v[v.length - 1]) ? `${fmt(v[0])}–${fmt(v[v.length - 1])}` : v.length ? fmt(v[0]) : '';
+    if (!v.length) return t.zone ? `${type.startsWith('power') ? 'power' : type.startsWith('heart') ? 'heart rate' : ''} zone ${num(t.zone)}`.trim() : '';
+    if (type.startsWith('heart.rate')) return `${span(x => num(x))} bpm`;
+    if (type.startsWith('power')) return `${span(x => num(x))} W`;
+    if (type.startsWith('cadence')) return `cadence ${span(x => num(x))}`;
+    // Speeds in metres per second; as pace the fastest goes first
+    if (type.startsWith('pace')) return [...v].reverse().map(fmtPace).filter((x, i, all) => all.indexOf(x) === i).join(' – ');
+    if (type.startsWith('speed')) return v.map(fmtSpeed).filter((x, i, all) => all.indexOf(x) === i).join(' – ');
+    return '';
+}
+function stepText(s) {
+    if (s.steps) return `${num(s.repeat)} × (${s.steps.map(stepText).join(', ')})`;
+    const kind = typeName(s.kind).toLowerCase();
+    const n = s.end_value;
+    const end = s.end === 'lap.button' ? 'until lap press' : missing(n) ? '' : s.end === 'time' ? fmtSteptime(n)
+        : s.end === 'distance' ? (n < 1000 && !imperial() ? `${num(n)} m` : fmtKm(n / 1000, 2)) : s.end === 'reps' ? `${num(n)} reps` : s.end === 'calories' ? `${num(n)} kcal` : '';
+    const targets = (s.targets || []).map(stepTarget).filter(Boolean).join(', ');
+    return `${kind}${end ? ' ' + end : ''}${targets ? ' at ' + targets : ''}`;
+}
+function renderComing(scheduled) {
+    const el = document.getElementById('coming');
+    const items = ((scheduled && Array.isArray(scheduled.data) && scheduled.data) || []).filter(w => (w.date || '') >= app.today).slice(0, 14);
+    el.closest('.panel').hidden = !items.length;
+    el.innerHTML = items.map(w => {
+        const facts = [w.duration_s ? fmtDuration(w.duration_s) : '', w.distance_m ? fmtMeters(w.distance_m) : ''].filter(Boolean).join(' · ');
+        const steps = (w.steps || []).map(s => `<li>${escapeHtml(stepText(s))}</li>`).join('');
+        return `<div class="workout"><div class="workout-head"><span><b>${escapeHtml(w.title)}</b>${facts ? ` · ${facts}` : ''}${w.plan ? ' <span class="badge">plan</span>' : ''}</span><span class="when">${w.date === app.today ? 'Today' : fmtDay(w.date)}</span></div>${steps ? `<ul>${steps}</ul>` : ''}</div>`;
+    }).join('');
+}
+
 function renderPlans(records) {
     const el = document.getElementById('plans');
     const list = (x, ...keys) => { const d = x && x.data; if (Array.isArray(d)) return d; for (const k of keys) if (d && Array.isArray(d[k])) return d[k]; return []; };
     const plans = list(records.training_plans, 'trainingPlanList');
     const upcoming = list(records.upcoming_events, 'events');
-    const scheduled = list(records.scheduled_workouts);
     const workouts = list(records.workouts, 'workouts');
     const races = records.races || [];
     const title = e => e.eventName || e.title || e.name || e.workoutName || 'event';
@@ -144,7 +219,6 @@ function renderPlans(records) {
     const rows = [];
     plans.forEach(p => rows.push(infoRow('Training plan', `${escapeHtml(p.name || 'plan')}${p.endDate ? ` · until ${fmtDayY(String(p.endDate).slice(0, 10))}` : ''}`)));
     upcoming.slice(0, 5).forEach(e => rows.push(infoRow('Coming up', `${escapeHtml(title(e))}${when(e) ? ` · ${fmtDayY(String(when(e)).slice(0, 10))}` : ''}`)));
-    scheduled.slice(0, 5).forEach(e => rows.push(infoRow('Scheduled', `${escapeHtml(title(e))}${when(e) ? ` · ${fmtDayY(String(when(e)).slice(0, 10))}` : ''}`)));
     races.slice(0, 8).forEach(e => rows.push(infoRow('Race', `${escapeHtml(title(e))} · ${fmtDayY(e.day)}`)));
     if (workouts.length) rows.push(infoRow('Saved workouts', num(workouts.length)));
     el.closest('.panel').hidden = !rows.length;
@@ -162,8 +236,9 @@ async function loadRecords() {
     document.getElementById('records-range-text').textContent = rangeText(range);
     recordsLoadedAt = Date.now();
     try {
-        const [summary, records] = await Promise.all([
+        const [summary, records, strength] = await Promise.all([
             api(`activities/summary?start=${range.start}&end=${range.end}&bucket=${recordsBucket}`), api('records'),
+            api(`strength?start=${range.start}&end=${range.end}`),
         ]);
         renderSportTiles(summary);
         renderSportHours(summary, recordsBucket);
@@ -171,7 +246,9 @@ async function loadRecords() {
         renderEddington(summary.eddington);
         renderZones(document.getElementById('zones'), summary.hr_zones_s);
         heatGrid(document.getElementById('train-grid'), summary.start_grid, v => `${num(v)} activities`);
-        renderPrs(records.personal_records);
+        renderPrs(records.personal_records, records.personal_record_types);
+        renderStrength(strength);
+        renderComing(records.scheduled_workouts);
         renderGear(records.gear);
         renderBadges(records.badges || []);
         renderLifetime(records.lifetime, records.devices);

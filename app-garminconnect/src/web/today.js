@@ -64,6 +64,7 @@ function renderTodayTiles(data) {
     tiles.push(tile('Intensity minutes', withUnit(num(missing(v.im_moderate) ? null : intensity), 'min'),
         missing(v.im_moderate) ? '' : `${num(v.im_moderate)} moderate + ${num(v.im_vigorous)} vigorous ×2`));
     tiles.push(tile('Active calories', withUnit(num(v.kcal_active), 'kcal'), partial ? 'so far today' : versus(v.kcal_active, t.kcal_active, 0)));
+    if (data.training_status) tiles.push(tile('Training status', escapeHtml(data.training_status), missing(v.load_acute) ? '' : `load ${num(v.load_acute)}${missing(v.load_chronic) ? '' : ` · long term ${num(v.load_chronic)}`}`));
     if (!missing(v.vo2max)) tiles.push(tile('VO2 max', num(v.vo2max, 1), missing(v.fitness_age) ? '' : `fitness age ${num(v.fitness_age)}`));
     if (!missing(v.weight_kg)) tiles.push(tile('Weight', withUnit(num(toWeight(v.weight_kg), 1), weightUnit()), missing(v.body_fat_pct) ? '' : `${num(v.body_fat_pct, 1)}% body fat`));
     document.getElementById('today-tiles').innerHTML = tiles.join('');
@@ -144,6 +145,33 @@ function renderTodaySteps(points) {
     barChart(el, {data, series: [{name: 'Steps', color: 'var(--series-1)'}], height: 140, format: v => `${num(v)} steps`, labelWidth: 4});
 }
 
+// Garmin's Health Status: each overnight value on a line with your own normal range shaded
+const HEALTH_STATUS = {hrv: ['HRV', v => `${num(v)} ms`], hr: ['Heart rate', v => `${num(v)} bpm`], spo2: ['Pulse Ox', v => `${num(v)}%`],
+    resp: ['Respiration', v => `${num(v, 1)} brpm`], skin_c: ['Skin temp.', v => `${num(v, 1)} °C`], skin_f: ['Skin temp.', v => `${num(v, 1)} °F`]};
+const STATUS_WORDS = {IN_RANGE: 'normal', ABOVE: 'above normal', BELOW: 'below normal'};
+function renderHealthStatus(rows) {
+    const el = document.getElementById('today-status');
+    el.closest('.panel').hidden = !(rows && rows.length);
+    el.innerHTML = (rows || []).filter(r => HEALTH_STATUS[r.type]).map(r => {
+        const [name, fmt] = HEALTH_STATUS[r.type];
+        const off = r.status === 'ABOVE' || r.status === 'BELOW';
+        let line = '';
+        if (!missing(r.low) && !missing(r.high) && r.high > r.low) {
+            const pad = r.high - r.low;
+            const lo = Math.min(r.low - pad, r.value), hi = Math.max(r.high + pad, r.value);
+            const at = v => ((v - lo) / (hi - lo) * 100).toFixed(1);
+            line = `<div class="status-line" title="normal ${escapeHtml(fmt(r.low))} – ${escapeHtml(fmt(r.high))}"><i class="band" style="left:${at(r.low)}%;width:${(at(r.high) - at(r.low)).toFixed(1)}%"></i><i class="dot${off ? ' off' : ''}" style="left:${at(r.value)}%"></i></div>`;
+        }
+        return `<div class="status-row"><span>${name}</span><span>${line}</span><span class="v">${fmt(r.value)}</span><span class="s ${off ? '' : 'muted'}">${STATUS_WORDS[r.status] || ''}</span></div>`;
+    }).join('');
+}
+
+function renderMoveIq(events) {
+    const el = document.getElementById('today-moveiq');
+    el.closest('.panel').hidden = !(events && events.length);
+    el.innerHTML = (events || []).map(e => infoRow(typeName(e.type), `${e.start_local ? escapeHtml(e.start_local.slice(11, 16)) + ' · ' : ''}${fmtDuration(e.minutes * 60)}`)).join('');
+}
+
 function activityRow(a) {
     const family = a.family || 'other';
     const meta = [a.start_local.slice(11, 16), fmtDuration(a.duration_s), a.avg_hr ? `${num(a.avg_hr)} bpm` : ''].filter(Boolean).join(' · ');
@@ -213,6 +241,8 @@ async function loadToday() {
         renderTodayCurves(data);
         renderTodaySleep(data.values, data.night);
         renderTodaySteps(data.curves.steps);
+        renderHealthStatus(data.health_status);
+        renderMoveIq(data.move_iq);
         const acts = document.getElementById('today-acts');
         data.activities.forEach(a => { a.family = sportFamily(a.type); });
         acts.innerHTML = data.activities.length ? data.activities.map(activityRow).join('') : '<div class="empty-state">No activities this day</div>';
