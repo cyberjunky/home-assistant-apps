@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS mapped_tracks (
 CREATE TABLE IF NOT EXISTS activity_details (
     activity_id INTEGER PRIMARY KEY, fetched_at INTEGER NOT NULL, body BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS activity_connect_iq (
+    activity_id INTEGER PRIMARY KEY, fetched_at INTEGER NOT NULL, fields TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS intraday (
     kind TEXT NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (kind, day)
 ) WITHOUT ROWID;
@@ -264,6 +267,37 @@ class Database:
         row = self._db.execute("SELECT body FROM activity_details WHERE activity_id = ?", (activity_id,)).fetchone()
         return unpack(row[0]) if row else None
 
+    # Connect IQ fields per activity
+
+    def activities_without_connect_iq(self, limit: int) -> list[int]:
+        rows = self._db.execute(
+            "SELECT a.id FROM activities a LEFT JOIN activity_connect_iq c ON c.activity_id = a.id"
+            " WHERE c.activity_id IS NULL ORDER BY a.start_ts DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [row[0] for row in rows]
+
+    def put_connect_iq(self, activity_id: int, fields: list[dict]) -> None:
+        self._db.execute(
+            "INSERT OR REPLACE INTO activity_connect_iq VALUES (?, ?, ?)",
+            (activity_id, int(time.time()), json.dumps(fields)),
+        )
+
+    def connect_iq(self, activity_id: int) -> list[dict]:
+        row = self._db.execute(
+            "SELECT fields FROM activity_connect_iq WHERE activity_id = ?", (activity_id,)
+        ).fetchone()
+        return json.loads(row[0]) if row else []
+
+    def retry_empty_connect_iq(self) -> None:
+        """Garmin can take a while to add the fields after an upload: ask again for an activity that had
+        none within an hour of its end."""
+        self._db.execute(
+            "DELETE FROM activity_connect_iq WHERE fields = '[]' AND activity_id IN (SELECT a.id FROM activities a"
+            " JOIN activity_connect_iq c ON c.activity_id = a.id"
+            " WHERE c.fetched_at < a.start_ts + COALESCE(a.duration_s, 0) + 3600)"
+        )
+
     def activity_body(self, activity_id: int) -> Any:
         row = self._db.execute("SELECT body FROM activities WHERE id = ?", (activity_id,)).fetchone()
         return unpack(row[0]) if row else None
@@ -295,6 +329,10 @@ class Database:
         )
         return len(rows)
 
+    def clear_events(self, kind: str, day: str) -> None:
+        """Forget a day's events of one kind, before a new answer for that day is stored."""
+        self._db.execute("DELETE FROM events WHERE kind = ? AND day = ?", (kind, day))
+
     def events(self, kind: str, start: str = "", end: str = "9999", limit: int = 5000) -> list[dict]:
         rows = self._db.execute(
             "SELECT id, ts, day, body FROM events WHERE kind = ? AND COALESCE(day, '') >= ? AND COALESCE(day, '') <= ?"
@@ -311,10 +349,6 @@ class Database:
     def snapshot(self, name: str) -> tuple[Any, int | None]:
         row = self._db.execute("SELECT body, fetched_at FROM snapshots WHERE name = ?", (name,)).fetchone()
         return (unpack(row[0]), row[1]) if row else (None, None)
-
-    def snapshot_age(self, name: str) -> float:
-        row = self._db.execute("SELECT fetched_at FROM snapshots WHERE name = ?", (name,)).fetchone()
-        return time.time() - row[0] if row else float("inf")
 
     # History import progress per data set
 
@@ -386,6 +420,7 @@ class Database:
             "activities",
             "tracks",
             "activity_details",
+            "activity_connect_iq",
             "visited_cells",
             "mapped_tracks",
             "intraday",

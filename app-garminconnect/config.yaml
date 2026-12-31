@@ -1,5 +1,5 @@
 name: Garmin Connect
-version: "0.1.3"
+version: "0.1.4"
 slug: app-garminconnect
 description: "Unofficial Garmin Connect history and statistics for Home Assistant - your full history, kept at home, with insights the Garmin site doesn't show"
 url: "https://github.com/cyberjunky/home-assistant-apps/tree/main/app-garminconnect"
@@ -39,7 +39,7 @@ options:
     golf: false
     sleep_detail: false
     intraday_more: false
-    planning: false
+    planning: true
   log_level: info
 
 schema:

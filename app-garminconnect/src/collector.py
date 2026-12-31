@@ -14,10 +14,22 @@ from datetime import date, timedelta
 
 from garminconnect import GarminConnectConnectionError
 
-from .account import GarminAccount, NotSignedIn, RateLimited
+from .account import GarminAccount, NotSignedIn, RateLimited, is_refusal
 from .config import Config
 from .database import Database
-from .datasets import DATASETS, Dataset, chunks_back, decode_polyline, iso, thin
+from .datasets import (
+    DATASETS,
+    INCOMPLETE,
+    SET_WORDS,
+    Dataset,
+    chunks_back,
+    connect_iq_fields,
+    decode_polyline,
+    has_sets,
+    iso,
+    store_sets,
+    thin,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,15 +42,11 @@ RETRY_AFTER = 5 * 60
 TRACKS_PER_TURN = 5
 # Activity details: three or four requests per activity, so fewer per turn
 DETAILS_PER_TURN = 2
+# Connect IQ fields: a request per activity, two when it has any
+CONNECT_IQ_PER_TURN = 5
 # The order in which the kinds of history take their turns (see history_turn)
 ROTATION = ("quick", "day", "quick", "backlog")
 MAX_TRACK_POINTS = 800
-
-
-def _is_refusal(error: Exception) -> bool:
-    """A 4xx answer: Garmin has nothing for that request (no such data, out of range), not a network fault."""
-    text = str(error)
-    return "client error" in text or "(400)" in text or "(403)" in text
 
 
 class Collector:
@@ -54,6 +62,8 @@ class Collector:
         self._wake = asyncio.Event()
         self._turn = 0
         self._next = {"quick": 0, "day": 0, "backlog": 0}
+        # Snapshots of which a part failed: fetched again on the next update
+        self._incomplete: set[str] = set()
 
     # ------------------------------------------------------------------
     # Which data sets, and from when
@@ -119,6 +129,10 @@ class Collector:
                 "enabled": self.config.enabled("activity_details"),
                 "missing": len(self.db.activities_without_details(100000)),
             },
+            "connect_iq": {
+                "enabled": self.config.enabled("activity_details"),
+                "missing": len(self.db.activities_without_connect_iq(100000)),
+            },
         }
 
     def wake(self) -> None:
@@ -144,8 +158,9 @@ class Collector:
         return mapped
 
     async def run(self) -> None:
-        mapping = asyncio.create_task(self.map_missing_cells(), name="map-cells")
-        mapping.add_done_callback(lambda task: task.exception() if not task.cancelled() else None)
+        jobs = [asyncio.create_task(self.map_missing_cells()), asyncio.create_task(self.collect_missing_sets())]
+        for job in jobs:
+            job.add_done_callback(lambda task: task.exception() if not task.cancelled() else None)
         if self.account.has_tokens:
             await self.account.resume()
         while True:
@@ -204,7 +219,7 @@ class Collector:
             self.current = dataset.title
             try:
                 if dataset.kind == "snapshot":
-                    if self.db.snapshot_age(dataset.key) >= dataset.every_hours * 3600 or self.next_update_at == 0:
+                    if self._snapshot_due(dataset):
                         await self._fetch(dataset, today, today)
                 elif dataset.kind == "day":
                     # Oldest first, so the days join on to what the set already has
@@ -223,7 +238,7 @@ class Collector:
                         try:
                             await self._fetch(dataset, start, end)
                         except GarminConnectConnectionError as e:
-                            if not _is_refusal(e):
+                            if not is_refusal(e):
                                 raise
                             # Garmin has nothing for this stretch: don't ask for it on every update
                             errors += 1
@@ -231,29 +246,40 @@ class Collector:
                             self.db.commit()
                         start = end + timedelta(days=1)
             except GarminConnectConnectionError as e:
-                if not _is_refusal(e):
+                if not is_refusal(e):
                     raise
                 errors += 1
         if self.config.enabled("activity_tracks"):
             await self._fetch_tracks(TRACKS_PER_TURN)
         if self.config.enabled("activity_details"):
             await self._fetch_details(DETAILS_PER_TURN)
+        if self.config.enabled("activity_details"):
+            self.db.retry_empty_connect_iq()
+            await self._fetch_connect_iq(CONNECT_IQ_PER_TURN)
         self.last_update_at = time.time()
         self.next_update_at = self.last_update_at + self.config.update_interval_minutes * 60
         self.last_error = "" if not errors else f"{errors} data set(s) refused by Garmin on the last update"
         self.current = ""
         logger.debug(f"Update done, {self.account.requests} requests so far")
 
+    def _snapshot_due(self, dataset: Dataset) -> bool:
+        # next_update_at is 0 at the start and after the refresh button: then everything is fetched
+        if self.next_update_at == 0 or dataset.key in self._incomplete:
+            return True
+        return time.time() - (self.db.progress(dataset.key)["last_fetch"] or 0) >= dataset.every_hours * 3600
+
     async def _fetch(self, dataset: Dataset, start: date, end: date, history: bool = False) -> int:
         try:
             data = await dataset.fetch(self.account, start, end)
         except GarminConnectConnectionError as e:
-            if _is_refusal(e):
+            if is_refusal(e):
                 logger.debug(f"{dataset.title} {start}..{end}: Garmin refused: {e}")
                 self.db.set_progress(dataset.key, last_error=str(e)[:300])
                 self.db.commit()
             raise
         rows = 0
+        if dataset.kind == "snapshot" and isinstance(data, dict):
+            (self._incomplete.add if data.pop(INCOMPLETE, False) else self._incomplete.discard)(dataset.key)
         if data is not None:
             key = "now" if dataset.kind == "snapshot" else f"{iso(start)}_{iso(end)}"
             if dataset.keep_raw:
@@ -300,7 +326,7 @@ class Collector:
         try:
             await self._fetch(dataset, day, day)
         except GarminConnectConnectionError as e:
-            if not _is_refusal(e):
+            if not is_refusal(e):
                 raise
             # Garmin has nothing for that day: count it as done
             self.db.set_newest(dataset.key, iso(day))
@@ -324,6 +350,8 @@ class Collector:
             backlog.append("tracks")
         if self.config.enabled("activity_details") and self.db.activities_without_details(1):
             backlog.append("details")
+        if self.config.enabled("activity_details") and self.db.activities_without_connect_iq(1):
+            backlog.append("connect_iq")
         work = {"quick": quick, "day": daily, "backlog": backlog}
         if not any(work.values()):
             return False
@@ -344,6 +372,9 @@ class Collector:
         elif pick == "details":
             self.current = "Activity details"
             await self._fetch_details(DETAILS_PER_TURN, pause=True)
+        elif pick == "connect_iq":
+            self.current = "Connect IQ fields"
+            await self._fetch_connect_iq(CONNECT_IQ_PER_TURN, pause=True)
         else:
             await self._history_piece(pick)
             await asyncio.sleep(PAUSE_BETWEEN_REQUESTS)
@@ -364,7 +395,7 @@ class Collector:
             await self._fetch(dataset, start, end, history=True)
         except GarminConnectConnectionError as e:
             # Garmin has nothing for this stretch (or not this far back): go on with the one before it
-            if not _is_refusal(e):
+            if not is_refusal(e):
                 raise
         self.db.set_progress(dataset.key, oldest=iso(start), done=1 if start <= first else 0)
         self.db.commit()
@@ -379,7 +410,7 @@ class Collector:
             try:
                 answer = await self.account.call("get_activity_polyline", activity_id)
             except GarminConnectConnectionError as e:
-                if not _is_refusal(e):
+                if not is_refusal(e):
                     raise
                 answer = None
             encoded = (
@@ -402,21 +433,62 @@ class Collector:
                 ("details", "get_activity_details", (activity_id, 2000, 0)),
                 ("weather", "get_activity_weather", (activity_id,)),
             ]
-            if any(word in kind for word in ("strength", "fitness_equipment", "hiit", "training")):
+            if has_sets(kind):
                 calls.append(("sets", "get_activity_exercise_sets", (activity_id,)))
             answers = {}
             for name, method, args in calls:
                 try:
                     answers[name] = await self.account.call(method, *args)
                 except GarminConnectConnectionError as e:
-                    if not _is_refusal(e):
+                    if not is_refusal(e):
                         raise
                     answers[name] = None
                 if pause:
                     await asyncio.sleep(PAUSE_BETWEEN_REQUESTS / 2)
             # Stored even when Garmin had nothing, so it isn't asked for again
             self.db.put_activity_details(activity_id, answers)
+            if has_sets(kind):
+                day = self.db.scalar("SELECT day FROM activities WHERE id = ?", (activity_id,))
+                store_sets(self.db, activity_id, day, answers.get("sets"))
             self.db.commit()
+
+    async def collect_missing_sets(self, chunk: int = 10) -> int:
+        """Exercise sets of activities whose details were fetched before the app kept them per exercise."""
+        kinds = " OR ".join("a.type LIKE ?" for _ in SET_WORDS)
+        done = 0
+        while rows := self.db.query(
+            "SELECT a.id, a.day FROM activities a JOIN activity_details d ON d.activity_id = a.id"
+            f" WHERE ({kinds}) AND NOT EXISTS"
+            " (SELECT 1 FROM events e WHERE e.kind = 'exercise_sets' AND e.id = CAST(a.id AS TEXT)) LIMIT ?",
+            (*(f"%{word}%" for word in SET_WORDS), chunk),
+        ):
+            for row in rows:
+                details = self.db.activity_details(row["id"]) or {}
+                store_sets(self.db, row["id"], row["day"], details.get("sets"))
+            self.db.commit()
+            done += len(rows)
+            await asyncio.sleep(0.05)
+        if done:
+            logger.info(f"Read the exercise sets of {done} activities")
+        return done
+
+    async def _fetch_connect_iq(self, limit: int, pause: bool = False) -> None:
+        """The Connect IQ fields recorded with an activity. Only the activity itself tells if it has any."""
+        for activity_id in self.db.activities_without_connect_iq(limit):
+            fields: list[dict] = []
+            try:
+                summary = await self.account.call("get_activity", activity_id)
+                if connect_iq_fields(summary, None):
+                    display = await self.account.call("get_activity_connect_iq_fields", activity_id)
+                    fields = connect_iq_fields(summary, display)
+            except GarminConnectConnectionError as e:
+                if not is_refusal(e):
+                    raise
+            # Stored even when there are none, so it isn't asked for again
+            self.db.put_connect_iq(activity_id, fields)
+            self.db.commit()
+            if pause:
+                await asyncio.sleep(PAUSE_BETWEEN_REQUESTS)
 
     # ------------------------------------------------------------------
     # Starting over

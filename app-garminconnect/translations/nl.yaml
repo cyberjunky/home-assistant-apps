@@ -18,10 +18,11 @@ configuration:
     description: >-
       Welke gegevens worden opgehaald. daily: stappen, calorieën, hartslag,
       stress, Body Battery, intensiteitsminuten, ademhaling, Pulse Ox. sleep:
-      slaap en nachtelijke HRV. activities: de activiteitenlijst.
+      slaap en nachtelijke HRV. activities: de activiteitenlijst
+      en Move IQ (één verzoek per dag geschiedenis).
       activity_tracks: de GPS-route van elke activiteit (één verzoek per
       activiteit). activity_details: ronden, hartslag, tempo en hoogte door
-      elke activiteit, weer en krachtsets (drie of vier verzoeken per
+      elke activiteit, weer, krachtsets en Connect IQ-velden (vier tot zes verzoeken per
       activiteit). training: trainingsgereedheid, -status en -belasting, VO2
       max, wedstrijdvoorspellingen, endurance- en hill score, fitnessleeftijd,
       acclimatisatie. body: gewicht, lichaamssamenstelling en bloeddruk.

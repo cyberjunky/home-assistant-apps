@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.4
+
+**After updating:** click **Settings → Data → Read stored answers again** once. It corrects the metabolic age, and the training status and load, of the days already fetched. The new data sets fetch their history by themselves.
+
+- **Metabolic age in years:** Garmin sends it in milliseconds for some weigh-ins, which was stored as an age of billions.
+- **Training status with more than one watch:** each day is taken from the watch that has a status, so an idle second watch no longer overwrites it, and the training load, with zeros. Today shows the status under Garmin's own name.
+- **Light weights:** strength sets of 1 kg or less showed as 1000 kg or less.
+- **Garmin Coach and adaptive plan workouts** are read from the calendar, where Garmin lists them.
+- **Personal records** for rides, pool swims and lifts have their name and unit.
+- **Fewer requests:** records, thresholds and jet lag trips were fetched on every update instead of every 6 to 24 hours.
+- **python-garminconnect 0.3.23:** a network error or a Garmin outage is no longer taken for a refused sign-in or code.
+- **Cadence and power** through an activity, and the average cadence of mountain bike rides.
+- **Strength progress** on Records: sets, repetitions, volume and heaviest weight per exercise.
+- **Health Status** on Today: last night's values against your own normal range.
+- **Coming workouts** on Records, with duration and steps for the next 7 days. The data set `planning` is now on by default; if you saved it as off before, switch it on.
+- **Move IQ** on Today and Health: activities the watch detected by itself.
+- **Connect IQ fields** with an activity: what Connect IQ apps and data fields recorded.
+
 ## 0.1.3
 
 **After updating:** nothing to do.

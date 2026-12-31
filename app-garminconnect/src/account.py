@@ -10,6 +10,7 @@ refreshes the tokens itself and writes the new ones to that file.
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections.abc import Callable
 from datetime import date
@@ -34,6 +35,11 @@ TOKEN_FILE = "garmin_tokens.json"
 RATE_LIMIT_PAUSE = 15 * 60
 # An MFA code is only good for a few minutes; a sign-in waiting longer than this is dropped
 MFA_TIMEOUT = 10 * 60
+
+
+def is_refusal(error: Exception) -> bool:
+    """A 4xx answer: Garmin has nothing for that request (no such data, out of range), not a network fault."""
+    return re.search(r"client error|API Error 4\d\d|\((400|403)\)", str(error)) is not None
 
 
 class NotSignedIn(Exception):

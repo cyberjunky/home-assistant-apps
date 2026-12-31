@@ -52,14 +52,16 @@ This app follows Home Assistant's light or dark theme; the screenshots are made 
 
 - 🔑 **Sign in with MFA** — Email and password in the dashboard, plus the code when your account uses two-step verification. The password is never stored; the token refreshes itself
 - 📚 **Your whole history** — Fetched once, newest first and in small pieces, back to the day your account was made; continues where it was after a restart
-- 🎛️ **Data sets to choose** — Daily summaries, sleep and HRV, activities and GPS tracks, training, body composition, day curves, records; and the less common ones: ECG and Health Snapshot, performance metrics, nutrition (Connect+), menstrual cycle, golf
+- 🎛️ **Data sets to choose** — Daily summaries, sleep and HRV, activities and GPS tracks, Move IQ, Connect IQ fields, workouts and plans, training, body composition, day curves, records; and the less common ones: ECG and Health Snapshot, performance metrics, nutrition (Connect+), menstrual cycle, golf
 - 📅 **Today** — The day against your usual, heart rate, stress and Body Battery through the day, last night's sleep, the same date in earlier years
 - 📈 **Health** — Every daily value over any period, per day, week or month, with an Explore chart for anything fetched
 - 🌙 **Your nights** — Bedtime and wake-up on work days and weekends, social jetlag, sleep debt, early bird or night owl
 - 🔎 **What goes with a good night** — The next night's sleep, HRV and resting heart rate after days high or low in steps, stress, workouts, late workouts, food or water
 - 🤒 **Days your body looked off** — Resting heart rate well above its own normal, with low HRV or a poor recharge
 - 🔥 **Streaks, bests and fun totals** — Step goal streaks, a calendar of every day, personal bests among your days, and your distance around the Earth, Everests climbed, pizzas burned and heartbeats counted
-- 🏃 **Activities and records** — Every activity on the map, hours of sport, Eddington numbers, heart rate zones, when you train, gear life, badges and a heat map of every track
+- 🩺 **Health Status and training status** — Last night's values against your own normal range, and Garmin's verdict on your training
+- 🏋️ **Strength and coming workouts** — Sets, repetitions and heaviest weight per exercise over time, and your planned workouts with their steps, also from Garmin Coach
+- 🏃 **Activities and records** — Every activity on the map, with heart rate, pace, cadence and power, hours of sport, Eddington numbers, heart rate zones, when you train, gear life, badges and a heat map of every track
 - 💾 **Your data** — Every Garmin answer is kept; CSV exports and a database backup, without your sign-in in it
 
 ## Installation

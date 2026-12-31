@@ -36,6 +36,7 @@ SUM_METRICS = {
     "food_carbs_g",
     "food_fat_g",
     "hr_worn_min",
+    "move_iq_min",
 }
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
@@ -145,6 +146,7 @@ DAY_METRICS = (
     "fitness_age",
     "training_status",
     "load_acute",
+    "load_chronic",
     "hydration_ml",
 )
 
@@ -169,6 +171,10 @@ def day_view(db: Database, day: str) -> dict:
         kind: (db.intraday(kind, day, day) or [(day, [])])[0][1] for kind in ("hr", "stress", "bb", "steps", "resp")
     }
     night = (db.intraday("sleep", day, day) or [(day, None)])[0][1]
+    # The status stands until Garmin gives a new one, but not for weeks
+    status = db.latest("training_status", day)
+    recent = status is not None and status[0] >= (date.fromisoformat(day) - timedelta(days=14)).isoformat()
+    label = (db.intraday("training_status", status[0], status[0]) or [(day, None)])[0][1] if recent else None
     activities = db.query(
         "SELECT id, start_local, type, name, distance_m, duration_s, calories, avg_hr, training_load"
         " FROM activities WHERE day = ? ORDER BY start_ts",
@@ -181,6 +187,9 @@ def day_view(db: Database, day: str) -> dict:
         "curves": curves,
         "night": night,
         "activities": activities,
+        "training_status": label,
+        "health_status": (db.intraday("health_status", day, day) or [(day, [])])[0][1],
+        "move_iq": sorted(db.events("move_iq", day, day), key=lambda e: e["ts"]),
     }
 
 
@@ -653,6 +662,42 @@ def activity_summary(db: Database, start: str, end: str, bucket: str = "month") 
         "hr_zones_s": [round(z) for z in zones],
         "records": {"longest": longest or None, "climb": climb or None, "hardest": hardest or None},
     }
+
+
+def strength(db: Database, start: str, end: str) -> list[dict]:
+    """Sets, reps, volume and heaviest weight per exercise, with a value per day it was done."""
+    exercises: dict[str, dict] = {}
+    for row in db.events("exercise_sets", start, end, limit=20000):
+        for entry in row["sets"]:
+            name = entry["exercise"]
+            if not name or name == "unknown":
+                continue
+            days = exercises.setdefault(name, {})
+            day = days.setdefault(
+                row["day"], {"day": row["day"], "sets": 0, "reps": 0, "volume_kg": 0.0, "max_kg": 0.0}
+            )
+            reps, weight = entry["reps"] or 0, entry["weight_kg"] or 0
+            day["sets"] += 1
+            day["reps"] += reps
+            day["volume_kg"] += reps * weight
+            day["max_kg"] = max(day["max_kg"], weight)
+    result = []
+    for name, days in exercises.items():
+        history = [{**d, "volume_kg": round(d["volume_kg"], 1)} for _, d in sorted(days.items())]
+        best = max(history, key=lambda d: d["max_kg"])
+        result.append(
+            {
+                "exercise": name,
+                "days": len(history),
+                "sets": sum(d["sets"] for d in history),
+                "reps": sum(d["reps"] for d in history),
+                "volume_kg": round(sum(d["volume_kg"] for d in history)),
+                "max_kg": best["max_kg"],
+                "max_day": best["day"],
+                "history": history,
+            }
+        )
+    return sorted(result, key=lambda e: e["sets"], reverse=True)
 
 
 # Over a long period nearly every cell is in play: walking the cells in order and counting beats

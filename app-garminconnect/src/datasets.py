@@ -10,14 +10,17 @@ Parsers are forgiving: a field Garmin leaves out is simply not stored. The full 
 the database anyway (see database.py), so nothing is lost when a field isn't read out yet.
 """
 
+import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from .account import GarminAccount, NotSignedIn, RateLimited
+from .account import GarminAccount, NotSignedIn, RateLimited, is_refusal
 from .database import Database
+from .planning import ScheduleReader
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +42,10 @@ class Dataset:
     every_hours: float = 6.0
     # Keep the whole answer too (the day curves are big and fully read out, so they don't)
     keep_raw: bool = True
+
+
+# In a snapshot of several requests: one of them failed in a way that is worth trying again soon
+INCOMPLETE = "incomplete"
 
 
 # ----------------------------------------------------------------------
@@ -294,6 +301,50 @@ def parse_hrv(db: Database, data: Any, start: date, end: date) -> int:
 
 
 # ----------------------------------------------------------------------
+# Health Status: last night's values against your own normal range
+# ----------------------------------------------------------------------
+HEALTH_STATUS_TYPES = {
+    "HRV": "hrv",
+    "HR": "hr",
+    "SPO2": "spo2",
+    "RESPIRATION": "resp",
+    "SKIN_TEMP_C": "skin_c",
+    "SKIN_TEMP_F": "skin_f",
+}
+
+
+async def fetch_health_status(account: GarminAccount, start: date, end: date) -> Any:
+    return await account.call("get_health_status_range", iso(start), iso(end))
+
+
+def _entry_day(entry: dict, start: date, end: date) -> str | None:
+    """The day of an entry: calendarDate, or else whichever date field falls in the period asked for."""
+    fields = [entry.get("calendarDate"), *(v for k, v in entry.items() if "date" in k.lower())]
+    return next((d for v in fields if (d := day_of(v)) and iso(start) <= d <= iso(end)), None)
+
+
+def parse_health_status(db: Database, data: Any, start: date, end: date) -> int:
+    rows: dict[str, dict] = {}
+    for entry in as_list(data):
+        day = _entry_day(entry, start, end) if isinstance(entry, dict) else None
+        if not day:
+            continue
+        night, row = [], {"health.outliers": number(entry.get("outliersCount"))}
+        for metric in as_list(entry.get("metrics")):
+            kind = HEALTH_STATUS_TYPES.get(str(metric.get("type") or "")) if isinstance(metric, dict) else None
+            value = number(metric.get("value")) if kind else None
+            if value is None:
+                continue
+            low, high = number(metric.get("baselineLowerLimit")), number(metric.get("baselineUpperLimit"))
+            night.append({"type": kind, "value": value, "low": low, "high": high, "status": metric.get("status")})
+            row.update({f"health.{kind}": value, f"health.{kind}.low": low, f"health.{kind}.high": high})
+        if night:
+            db.put_intraday("health_status", day, night)
+            rows[day] = row
+    return store(db, rows)
+
+
+# ----------------------------------------------------------------------
 # Activities (the list; tracks are fetched per activity by the collector)
 # ----------------------------------------------------------------------
 async def fetch_activities(account: GarminAccount, start: date, end: date) -> Any:
@@ -414,26 +465,49 @@ async def fetch_training_status(account: GarminAccount, start: date, end: date) 
     return await account.call("get_weekly_training_status", iso(start), iso(end))
 
 
+def training_status_label(entry: dict) -> str | None:
+    """Garmin's own name for the status: OVERREACHING_1 is "Overreaching", NO_STATUS "No status"."""
+    phrase = str(entry.get("trainingStatusFeedbackPhrase") or "").strip()
+    return re.sub(r"_\d+$", "", phrase).replace("_", " ").capitalize() or None
+
+
+def _status_rank(entry: dict) -> tuple:
+    load = number(dig(entry, "acuteTrainingLoadDTO", "dailyTrainingLoadAcute"))
+    return (
+        bool(number(entry.get("trainingStatus"))),
+        bool(load),
+        entry.get("primaryTrainingDevice") is True,
+        number(entry.get("timestamp")) or 0,
+    )
+
+
 def parse_training_status(db: Database, data: Any, start: date, end: date) -> int:
     rows: dict[str, dict] = {}
     report = dig(data, "reportData") or {}
+    # One list per device. An idle second watch reports zeros for the same days, so each day is taken
+    # from one device: the one with a status, then the primary one, then the one that measured last.
+    chosen: dict[str, dict] = {}
     for entries in report.values() if isinstance(report, dict) else []:
         for entry in entries or []:
-            day = day_of(entry.get("calendarDate"))
-            if not day:
-                continue
-            load = entry.get("acuteTrainingLoadDTO") or {}
-            row = rows.setdefault(day, {})
-            for metric, value in (
-                ("training_status", entry.get("trainingStatus")),
-                ("load_weekly", entry.get("weeklyTrainingLoad")),
-                ("load_acute", load.get("dailyTrainingLoadAcute")),
-                ("load_chronic", load.get("dailyTrainingLoadChronic")),
-                ("load_acwr", load.get("dailyAcuteChronicWorkloadRatio")),
-                ("load_acwr_pct", load.get("acwrPercent")),
-            ):
-                if number(value) is not None:
-                    row[metric] = number(value)
+            day = day_of(entry.get("calendarDate")) if isinstance(entry, dict) else None
+            if day and (day not in chosen or _status_rank(entry) > _status_rank(chosen[day])):
+                chosen[day] = entry
+    for day, entry in chosen.items():
+        label = training_status_label(entry)
+        if label:
+            db.put_intraday("training_status", day, label)
+        load = entry.get("acuteTrainingLoadDTO") or {}
+        row = rows.setdefault(day, {})
+        for metric, value in (
+            ("training_status", entry.get("trainingStatus")),
+            ("load_weekly", entry.get("weeklyTrainingLoad")),
+            ("load_acute", load.get("dailyTrainingLoadAcute")),
+            ("load_chronic", load.get("dailyTrainingLoadChronic")),
+            ("load_acwr", load.get("dailyAcuteChronicWorkloadRatio")),
+            ("load_acwr_pct", load.get("acwrPercent")),
+        ):
+            if number(value) is not None:
+                row[metric] = number(value)
     return store(db, rows)
 
 
@@ -514,6 +588,19 @@ def _grams(value: Any) -> float | None:
     return round(n / 1000, 2) if n is not None else None
 
 
+# Garmin sends the metabolic age in years for some weigh-ins and in milliseconds for others: 1640960152000
+# is 52 years of 365.2422 days. No age in years comes near the limit, so more than that is milliseconds.
+MAX_AGE_YEARS = 150
+MS_PER_YEAR = 31_556_926_000
+
+
+def _metabolic_age(value: Any) -> float | None:
+    years = number(value)
+    if years is not None and years > MAX_AGE_YEARS:
+        years = round(years / MS_PER_YEAR, 1)
+    return years if years is not None and 0 < years <= MAX_AGE_YEARS else None
+
+
 def parse_weight(db: Database, data: Any, start: date, end: date) -> int:
     rows, events = {}, []
     for summary in as_list(data, "dailyWeightSummaries"):
@@ -529,7 +616,7 @@ def parse_weight(db: Database, data: Any, start: date, end: date) -> int:
             "muscle_kg": _grams(latest.get("muscleMass")),
             "bone_kg": _grams(latest.get("boneMass")),
             "visceral_fat": number(latest.get("visceralFat")),
-            "metabolic_age": number(latest.get("metabolicAge")),
+            "metabolic_age": _metabolic_age(latest.get("metabolicAge")),
         }
         for weigh_in in summary.get("allWeightMetrics") or [latest]:
             key = weigh_in.get("samplePk") or weigh_in.get("date")
@@ -603,6 +690,16 @@ def _buckets(values: list, start_ms: float, index: int) -> list[list[float]]:
     return [[minute, round(total / count, 1)] for minute, (total, count) in sorted(sums.items())]
 
 
+def _level_column(stress: dict) -> int:
+    """Which column of the Body Battery rows holds the level, as Garmin describes them."""
+    for column in as_list(stress.get("bodyBatteryValueDescriptorsDTOList")):
+        if isinstance(column, dict) and column.get("bodyBatteryValueDescriptorKey") == "bodyBatteryLevel":
+            index = column.get("bodyBatteryValueDescriptorIndex")
+            if isinstance(index, int) and index > 0:
+                return index
+    return 2
+
+
 def parse_day_curves(db: Database, data: Any, start: date, end: date) -> int:
     day = iso(start)
     stored = 0
@@ -614,7 +711,7 @@ def parse_day_curves(db: Database, data: Any, start: date, end: date) -> int:
     curves = {
         "hr": _buckets(heart.get("heartRateValues"), start_ms, 1),
         "stress": _buckets(stress.get("stressValuesArray"), start_ms, 1),
-        "bb": _buckets(stress.get("bodyBatteryValuesArray"), start_ms, 2),
+        "bb": _buckets(stress.get("bodyBatteryValuesArray"), start_ms, _level_column(stress)),
     }
     for kind, points in curves.items():
         if points:
@@ -636,6 +733,7 @@ async def fetch_records(account: GarminAccount, start: date, end: date) -> Any:
     result = {}
     for name, method, args in (
         ("personal_records", "get_personal_record", ()),
+        ("personal_record_types", "get_personal_record_types", ()),
         ("badges", "get_earned_badges", ()),
         ("gear", "get_gear_list", ()),
         ("devices", "get_devices", ()),
@@ -651,15 +749,12 @@ async def fetch_records(account: GarminAccount, start: date, end: date) -> Any:
             raise
         except Exception as e:
             logger.debug(f"Records: {method} failed: {e}")
+            result[INCOMPLETE] = result.get(INCOMPLETE, False) or not is_refusal(e)
     return result
 
 
 def parse_records(db: Database, data: Any, start: date, end: date) -> int:
-    stored = 0
-    for name, value in (data or {}).items():
-        if value is not None:
-            db.put_snapshot(name, value)
-            stored += 1
+    stored = _snapshot_parse(db, data, start, end)
     badges = []
     for badge in as_list(data.get("badges")):
         earned = badge.get("badgeEarnedDate")
@@ -857,7 +952,7 @@ def parse_golf(db: Database, data: Any, start: date, end: date) -> int:
 def _snapshot_parse(db: Database, data: Any, start: date, end: date) -> int:
     stored = 0
     for name, value in (data or {}).items():
-        if value is not None:
+        if value is not None and name != INCOMPLETE:
             db.put_snapshot(name, value)
             stored += 1
     return stored
@@ -965,6 +1060,36 @@ def parse_day_more(db: Database, data: Any, start: date, end: date) -> int:
 
 
 # ----------------------------------------------------------------------
+# Move IQ: activities the watch detected by itself (they are not in the activity list)
+# ----------------------------------------------------------------------
+async def fetch_move_iq(account: GarminAccount, start: date, end: date) -> Any:
+    return await account.call("get_all_day_events", iso(start))
+
+
+def parse_move_iq(db: Database, data: Any, start: date, end: date) -> int:
+    day = iso(start)
+    events, minutes = [], 0.0
+    for entry in as_list(data):
+        start_ts = gmt_ts(entry.get("startTimestampGMT")) if isinstance(entry, dict) else None
+        if start_ts is None or (day_of(entry.get("calendarDate")) or day) != day:
+            continue
+        end_ts = gmt_ts(entry.get("endTimestampGMT"))
+        length = number(entry.get("duration"))
+        if length is None:
+            length = (end_ts - start_ts) / 60 if end_ts else 0
+        kind = str(entry.get("activityType") or "other").lower()
+        local = str(entry.get("startTimestampLocal") or "").replace(" ", "T")[:16]
+        minutes += length
+        events.append((f"{start_ts}-{kind}", start_ts, day, {"type": kind, "minutes": length, "start_local": local}))
+    db.clear_events("move_iq", day)
+    db.put_events("move_iq", events)
+    # A day without any stays empty, unless an earlier answer had some
+    if events or db.series(["move_iq_min"], day, day)["move_iq_min"]:
+        store(db, {day: {"move_iq_min": minutes}})
+    return len(events)
+
+
+# ----------------------------------------------------------------------
 # Planning: workouts, training plans, the calendar and races
 # ----------------------------------------------------------------------
 async def fetch_planning(account: GarminAccount, start: date, end: date) -> Any:
@@ -974,11 +1099,6 @@ async def fetch_planning(account: GarminAccount, start: date, end: date) -> Any:
         ("workouts", "get_workouts", (0, 100)),
         ("training_plans", "get_training_plans", ()),
         ("upcoming_events", "get_upcoming_events", (365, 20)),
-        (
-            "scheduled_workouts",
-            "get_scheduled_workouts_by_period",
-            (iso(today - timedelta(days=7)), iso(today + timedelta(days=60))),
-        ),
     ):
         try:
             result[name] = await account.call(method, *args)
@@ -986,6 +1106,10 @@ async def fetch_planning(account: GarminAccount, start: date, end: date) -> Any:
             raise
         except Exception as e:
             logger.debug(f"Planning: {method} failed: {e}")
+            result[INCOMPLETE] = result.get(INCOMPLETE, False) or not is_refusal(e)
+    schedule = ScheduleReader(account)
+    result["scheduled_workouts"] = await schedule.read(today)
+    result[INCOMPLETE] = result.get(INCOMPLETE, False) or schedule.incomplete
     return result
 
 
@@ -1019,7 +1143,7 @@ DETAIL_CHANNELS = {
     "speed": ("directSpeed", "directEnhancedSpeed"),
     "elevation": ("directElevation", "directEnhancedElevation"),
     "power": ("directPower",),
-    "cadence": ("directRunCadence", "directBikeCadence", "directDoubleCadence"),
+    "cadence": ("directDoubleCadence", "directRunCadence", "directBikeCadence"),
     "distance": ("sumDistance",),
     "time": ("sumDuration", "sumElapsedDuration"),
 }
@@ -1065,6 +1189,23 @@ def activity_laps(splits: Any) -> list[dict]:
     return laps
 
 
+def lap_average(laps: list[dict], key: str) -> float | None:
+    """An activity's average from its laps, each weighed by how long it took."""
+    rows = [(lap[key], lap["moving_s"] or lap["duration_s"] or 0) for lap in laps if lap.get(key)]
+    total = sum(seconds for _, seconds in rows)
+    return round(sum(value * seconds for value, seconds in rows) / total) if total else None
+
+
+def both_feet(curve: list | None, average: Any) -> list | None:
+    """A running cadence curve in steps per minute. Some answers count one foot: then the curve's own
+    average is half of the average Garmin gives for the activity."""
+    values = [v for v in curve or [] if v]
+    mean, wanted = sum(values) / len(values) if values else 0, number(average)
+    if not mean or not wanted or not 1.7 < wanted / mean < 2.4:
+        return curve
+    return [None if v is None else v * 2 for v in curve or []]
+
+
 def activity_sets(answer: Any) -> list[dict]:
     sets = []
     for entry in as_list(answer, "exerciseSets"):
@@ -1080,11 +1221,88 @@ def activity_sets(answer: Any) -> list[dict]:
             {
                 "exercise": next((n for n in names if n), ""),
                 "reps": number(entry.get("repetitionCount")),
-                "weight": number(entry.get("weight")),
+                # Garmin gives the weight of a finished set in grams
+                "weight_kg": round(grams / 1000, 2) if (grams := number(entry.get("weight"))) else None,
                 "duration_s": number(entry.get("duration")),
             }
         )
     return sets
+
+
+# Kinds of activity that can hold exercise sets
+SET_WORDS = ("strength", "fitness_equipment", "hiit", "training")
+
+
+def has_sets(kind: str | None) -> bool:
+    return any(word in (kind or "") for word in SET_WORDS)
+
+
+def store_sets(db: Database, activity_id: int, day: str, answer: Any) -> None:
+    """The sets of one activity as an event of their own, for the progress per exercise."""
+    db.put_events("exercise_sets", [(str(activity_id), None, day, {"sets": activity_sets(answer)})])
+
+
+# ----------------------------------------------------------------------
+# Connect IQ: values that Connect IQ apps and data fields recorded with an activity
+# ----------------------------------------------------------------------
+def _connect_iq_value(raw: Any, precision: Any) -> Any:
+    """Garmin sends every value as text ("491.0", "FIT-RW-")."""
+    n = number(raw)
+    if n is None:
+        return None if raw is None else str(raw).strip()
+    if isinstance(precision, int) and precision >= 0:
+        n = round(n, precision)
+    return int(n) if n.is_integer() else n
+
+
+def connect_iq_fields(summary: Any, display_info: Any) -> list[dict]:
+    """The Connect IQ values of an activity, with the names and units their app defines."""
+    apps: dict[str, str] = {}
+    definitions: dict[tuple[str, int], dict] = {}
+    for app in as_list(display_info):
+        app_id = isinstance(app, dict) and (app.get("appId") or app.get("appID"))
+        if not app_id:
+            continue
+        apps[app_id] = app.get("name") or "Connect IQ"
+        contributions = app.get("fitContributionsJSON") or {}
+        if isinstance(contributions, str):
+            try:
+                contributions = json.loads(contributions)
+            except ValueError:
+                continue
+        strings = dig(contributions, "strings", "default") or {}
+        for datafield in as_list(contributions, "datafields"):
+            key = number(datafield.get("id")) if isinstance(datafield, dict) else None
+            if key is not None:
+                label, unit = datafield.get("label-key"), datafield.get("unit-label-key")
+                definitions[(app_id, int(key))] = {
+                    "field": strings.get(label) or label,
+                    "unit": str(strings.get(unit) or "").strip() or None,
+                    "precision": datafield.get("precision"),
+                    "sort": number(datafield.get("sort-order")),
+                }
+    found = []
+    measurements = dig(summary, "connectIQMeasurements") or dig(summary, "summaryDTO", "connectIQMeasurements")
+    for measurement in as_list(measurements):
+        if not isinstance(measurement, dict):
+            continue
+        app_id = measurement.get("appID") or measurement.get("appId")
+        key = number(measurement.get("developerFieldNumber"))
+        if not app_id or key is None:
+            continue
+        definition = definitions.get((app_id, int(key)), {})
+        value = _connect_iq_value(measurement.get("value"), definition.get("precision"))
+        if value is None:
+            continue
+        name = apps.get(app_id, "Connect IQ")
+        field = {
+            "app": name,
+            "field": definition.get("field") or f"Field {int(key)}",
+            "value": value,
+            "unit": definition.get("unit"),
+        }
+        found.append((name, definition.get("sort") or key, len(found), field))
+    return [entry[-1] for entry in sorted(found, key=lambda f: f[:3])]
 
 
 # ----------------------------------------------------------------------
@@ -1098,6 +1316,9 @@ DATASETS: tuple[Dataset, ...] = (
     Dataset("summaries", "daily", "Daily summaries", "range", fetch_summaries, parse_summaries, chunk_days=120),
     Dataset("sleep", "sleep", "Sleep", "range", fetch_sleep, parse_sleep, chunk_days=28),
     Dataset("hrv", "sleep", "HRV", "range", fetch_hrv, parse_hrv, chunk_days=180),
+    Dataset(
+        "health_status", "sleep", "Health Status", "range", fetch_health_status, parse_health_status, chunk_days=28
+    ),
     Dataset(
         "activities",
         "activities",
@@ -1226,9 +1447,19 @@ DATASETS: tuple[Dataset, ...] = (
         "snapshot",
         fetch_planning,
         _snapshot_parse,
-        every_hours=6,
+        # A training plan changes along the way
+        every_hours=3,
     ),
     Dataset("races", "planning", "Races and events", "range", fetch_races, parse_races, chunk_days=365, recent_days=1),
+    Dataset(
+        "move_iq",
+        "activities",
+        "Activities the watch detected by itself",
+        "day",
+        fetch_move_iq,
+        parse_move_iq,
+        recent_days=2,
+    ),
     Dataset(
         "day_more",
         "intraday_more",
@@ -1266,7 +1497,7 @@ GROUP_TITLES = {
     "nutrition": "Nutrition (Connect+)",
     "menstrual": "Menstrual cycle",
     "golf": "Golf",
-    "activity_details": "Activity details (laps, curves, weather, strength sets)",
+    "activity_details": "Activity details (laps, curves, weather, strength sets, Connect IQ)",
     "sleep_detail": "Sleep in detail",
     "intraday_more": "Steps and breathing through the day",
     "planning": "Workouts, training plans and races",
