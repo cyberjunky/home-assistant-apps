@@ -264,7 +264,7 @@ def discovery_messages(node: Node, key: str, prefix: str, base: str) -> list[tup
             "name": name,
             "unique_id": f"{node_id}_{name_key}",
             "state_topic": f"{base}/{key}/state",
-            "value_template": f"{{{{ value_json.{name_key} | default('unknown') }}}}",
+            "value_template": f"{{{{ value_json.{name_key} | default('None') }}}}",
             "icon": icon,
             **common,
         }

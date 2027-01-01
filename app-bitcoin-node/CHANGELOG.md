@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10
+
+**After updating:** nothing to do.
+
+- **No more "non-numeric value" errors in Home Assistant's log:** a sensor whose value isn't known yet, for example the chance of a block while the pool has no hashrate yet, sent the text "unknown", which Home Assistant refuses for a number. It now shows as unknown without an error.
+
 ## 0.1.9
 
 **After updating:** to use the new Explorer page, add `,getblock,getrawtransaction` to the end of the `rpcwhitelist=homeassistant:` line in the node's `bitcoin.conf` and restart Bitcoin Core: see the [node setup guide](https://github.com/cyberjunky/home-assistant-apps/blob/main/app-bitcoin-node/NODE-SETUP.md), "Let the Explorer read blocks". The other pages work without it.

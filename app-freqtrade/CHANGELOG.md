@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+**After updating:** nothing to do.
+
+- **No more "non-numeric value" errors in Home Assistant's log:** a sensor whose value isn't known yet, for example the win rate, sent the text "unknown", which Home Assistant refuses for a number. It now shows as unknown without an error.
+
 ## 0.2.2
 
 **After updating:** nothing to do.
