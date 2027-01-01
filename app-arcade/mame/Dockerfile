@@ -5,7 +5,7 @@
 # ghcr.io/<owner>/arcade/dependency/mame-wasm:<MAME_TAG>-<hash of this folder>; the app's
 # Dockerfile copies /mame from it. WebAssembly is the same on every architecture, so it
 # is compiled once (on the build machine's platform) for all of them.
-ARG EMSDK_VERSION=6.0.5
+ARG EMSDK_VERSION=6.0.13
 FROM --platform=$BUILDPLATFORM emscripten/emsdk:${EMSDK_VERSION} AS build
 ARG MAME_TAG=mame0289
 
