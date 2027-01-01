@@ -627,13 +627,16 @@ class FakeGarmin:
     def get_activity_exercise_sets(self, activity_id):
         r = random.Random(activity_id)
         sets = []
-        for name in ("BENCH_PRESS", "SQUAT", "PULL_UP"):
+        # Activity ids hold the date: the weights go up every three months
+        year, month = activity_id // 100000, activity_id // 1000 % 100
+        months = max(0, (year - CREATED.year) * 12 + month - CREATED.month)
+        for name, start in (("BENCH_PRESS", 40000), ("SQUAT", 60000), ("PULL_UP", 0)):
             for _ in range(3):
                 sets.append(
                     {
                         "setType": "ACTIVE",
                         "repetitionCount": r.randint(6, 12),
-                        "weight": 0 if name == "PULL_UP" else 40000 + activity_id // 10 % 10000 // 100 * 2500,
+                        "weight": start and start + months // 3 * 2500,
                         "duration": 40,
                         "exercises": [{"category": name, "name": name}],
                     }
@@ -766,7 +769,7 @@ class FakeGarmin:
                     "id": 3,
                     "itemType": "fbtAdaptiveWorkout",
                     "date": second.isoformat(),
-                    "title": "Drempel",
+                    "title": "Threshold",
                     "trainingPlanId": 7,
                     "workoutId": None,
                 },

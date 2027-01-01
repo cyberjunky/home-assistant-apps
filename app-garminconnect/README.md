@@ -27,9 +27,12 @@ it creates no sensors.
 ![Today: the day against your usual, heart rate, stress and Body Battery through the day (light theme)](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/today-light.webp)
 
 <details>
-<summary>More screenshots (Insights, Health, Activities, Records, dark theme)</summary>
+<summary>More screenshots (Health Status, Insights, Health, Activities, Strength, Coming workouts, Records, dark theme)</summary>
 
 This app follows Home Assistant's light or dark theme; the screenshots are made with a made-up account.
+
+**Health Status and Move IQ** — last night against your own normal range, and the activities the watch noticed by itself
+![Health Status and Move IQ on Today](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/health-status-light.webp)
 
 **Insights** — fun totals, a calendar of every day, streaks, your nights, what goes with a good night
 ![Insights view](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/insights.webp)
@@ -39,6 +42,15 @@ This app follows Home Assistant's light or dark theme; the screenshots are made 
 
 **Activities** — every activity with its track on the map
 ![Activities view](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/activities.webp)
+
+**Inside an activity** — cadence, power, heart rate zones, laps and the values Connect IQ apps recorded
+![Cadence, power, laps and Connect IQ fields of a ride](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/activity-detail-light.webp)
+
+**Strength progress** — sets, repetitions, volume and heaviest weight per exercise
+![Strength progress on Records](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/strength-light.webp)
+
+**Coming workouts** — your planned workouts with their steps, also from Garmin Coach
+![Coming workouts on Records](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/workouts-light.webp)
 
 **Records** — hours of sport, Eddington numbers, when you train, everywhere you've been
 ![Records view](https://raw.githubusercontent.com/cyberjunky/home-assistant-apps/main/app-garminconnect/screenshots/records.webp)
