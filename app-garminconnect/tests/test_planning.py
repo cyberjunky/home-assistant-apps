@@ -17,7 +17,7 @@ async def test_own_and_plan_workouts_with_steps(signed_in):
     assert repeat["repeat"] == 6 and repeat["steps"][0]["targets"][0]["values"] == [3.8, 4.0]
     assert repeat["steps"][1]["targets"] == [] and cooldown["end"] == "lap.button"
     # The plan workout has another name there, and only its schedule knows the duration
-    assert (plan["title"], plan["duration_s"], plan["plan"], len(plan["steps"])) == ("Drempel", 2400, True, 3)
+    assert (plan["title"], plan["duration_s"], plan["plan"], len(plan["steps"])) == ("Threshold", 2400, True, 3)
 
 
 def test_no_steps_when_in_doubt():
@@ -43,7 +43,7 @@ async def test_calendar_shows_without_details(signed_in, monkeypatch):
     monkeypatch.setattr(signed_in.api, "query_garmin_graphql", refuse)
     reader = ScheduleReader(signed_in)
     rows = await reader.read(date.today())
-    assert [r["title"] for r in rows] == ["Intervals 6x800", "Drempel"] and rows[1]["steps"] == []
+    assert [r["title"] for r in rows] == ["Intervals 6x800", "Threshold"] and rows[1]["steps"] == []
     assert reader.incomplete is False
     monkeypatch.setattr(signed_in.api, "get_workout_by_id", offline)
     reader = ScheduleReader(signed_in)
