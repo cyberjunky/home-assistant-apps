@@ -324,6 +324,8 @@ async def test_mqtt_payload_and_discovery(mock_bot, tmp_path):
     assert isinstance(payload["balance"], float) and 0 <= payload["winrate"] <= 100
     messages = dict(discovery_messages(client, "homeassistant", "freqtrade"))
     assert messages["homeassistant/sensor/freqtrade_test/balance/config"]["unit_of_measurement"] == "USDT"
+    # Home Assistant takes "None" for a value that isn't known; any other text is an error for a number
+    assert all(m["value_template"].endswith("| default('None') }}") for t, m in messages.items() if "/sensor/" in t)
     assert "exit_fill" in messages["homeassistant/event/freqtrade_test/events/config"]["event_types"]
     json.dumps(messages)
 

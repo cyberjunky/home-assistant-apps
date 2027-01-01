@@ -102,7 +102,7 @@ def discovery_messages(bot: BotClient, prefix: str, base: str) -> list[tuple[str
             "name": name,
             "unique_id": f"{node}_{key}",
             "state_topic": f"{base}/{bot.slug}/state",
-            "value_template": f"{{{{ value_json.{key} | default('unknown') }}}}",
+            "value_template": f"{{{{ value_json.{key} | default('None') }}}}",
             "device": device,
             "origin": origin,
             "availability_mode": "all",

@@ -312,6 +312,9 @@ async def test_the_node_is_read_and_served(mock, tmp_path):
         for topic, message in mqtt.discovery_messages(node, key, "homeassistant", "bitcoin_node"):
             assert topic.startswith("homeassistant/") and json.dumps(message)
             ids.append(message["unique_id"])
+            if "/sensor/" in topic:
+                # Home Assistant takes "None" for a value that isn't known; any other text is an error for a number
+                assert message["value_template"].endswith("| default('None') }}")
     assert len(ids) == len(set(ids)) > 40
     event = {"ts": 12.7, "source": "bitcoin", "type": "block", "level": "", "text": "Block 1"}
     assert mqtt.event_payload(event, {"height": 1, "empty": ""}) == {
